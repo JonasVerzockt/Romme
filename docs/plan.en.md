@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.7 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.8 · App: 1.0.0 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -27,11 +27,11 @@
 
 | Phase | Content | Account |
 |---|---|---|
-| **1a – Score keeper (test version)** | Score keeper and rulebook as a PWA, local only. For testing; test-version data is **not carried over** once accounts become mandatory. | no |
+| **1a – Score keeper (test version), app 1.0** | Score keeper and rulebook, local only. **Android app first** (Capacitor, Android 12+), also usable in the browser. For testing; test-version data is **not carried over** once accounts become mandatory. | no |
 | **1b – Server and accounts** | Docker server: accounts, guest players, statistics, sync. **Self-hosting package** (see below). From here on the account rule applies. | from here |
 | **2 – Local play** | The game by the rulebook on one device, only against **real people** (account + guest players). Cards, turns, challenge/automatic validation, timer, options. | yes |
 | **3 – Multiplayer** | Online via the Docker server; the server validates moves. | yes |
-| **4 – Store and desktop apps** | iOS, Android (Capacitor), Windows, macOS, Linux (Tauri). | – |
+| **4 – Store and desktop apps** | Android on Play Store / F-Droid, iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
 | **5 – Computer opponents** | AI opponents, at the very end of all phases. | yes |
 
 ## Phase 1a – Score keeper features
@@ -44,8 +44,16 @@
 - Running total, ranking with shared places on ties, winner after the last round.
 - Correct past rounds; game state is saved locally automatically.
 - **Rulebook in the app** (content of rules.en.md, in all app languages).
-- Languages: German, English, Esperanto, Spanish, French, Italian, Portuguese, Polish, Turkish, Dutch, Russian.
-  First translations are AI-made – **they must be reviewed by native speakers**.
+- Languages: **German and English** first. Esperanto, Spanish, French, Italian, Portuguese, Polish, Turkish, Dutch and Russian follow only **once all phases are complete**.
+  Further translations are AI-made and **must be reviewed by native speakers**.
+
+### Android (app 1.0)
+
+- Minimum **Android 12 (API 31)**, target API 36. App ID `io.github.jonasverzockt.romme`, name "Rommé".
+- Capacitor 8; the device back button navigates back inside the app.
+- Edge-to-edge display as described in the Capacitor SystemBars docs.
+- Own vector app icon (two cards), no third-party artwork.
+- First delivered as a debug APK for direct installation; signed release builds follow with phase 4.
 
 ## Accounts and statistics (server)
 
@@ -97,23 +105,28 @@ Anyone should be able to run the app with their own server.
 | Build | Vite | MIT |
 | App form | Progressive Web App (installable, offline) | – |
 | Local data | IndexedDB (browser standard) | – |
-| Translations | one JSON file per language | – |
-| Store apps iOS/Android | Capacitor | MIT |
+| Translations | one TypeScript file per language (type-checked) | – |
+| Apps iOS/Android | Capacitor 8 | MIT |
 | Desktop apps Windows, macOS, Linux | Tauri | MIT / Apache-2.0 |
 | Server | Node.js + WebSocket, as a Docker container (Docker Compose) | Node.js: MIT · own code: AGPL-3.0 |
 | Database | PostgreSQL | PostgreSQL License (open source) |
 
-### Module layout
+### Module layout (implemented from app 1.0)
 
 ```
-core/      rules as data + pure logic (no UI)
-           - card model, card values, suit order
-           - round list, options (rule configuration)
-           - scoring incl. special cases (phase 1a)
-           - combination validation, turn flow, timer (phase 2)
-app/       Svelte UI, i18n, local persistence, sync
-server/    accounts, statistics, sync (phase 1b), game server (phase 3);
-           uses the same core module
+packages/
+  core/      rules as data + pure logic (no UI), with tests
+             - card model, card values, suit order
+             - round list, options (rule configuration)
+             - scoring incl. special cases (phase 1a)
+             - combination validation, turn flow, timer (phase 2)
+  i18n/      texts per language (de, en); new language = new file
+  storage/   storage interface; IndexedDB (local), later server sync
+  ui/        Svelte UI, one module per screen
+apps/
+  web/       assembles the modules (PWA / content of the native apps)
+  android/   Capacitor shell for Android
+server/      accounts, statistics, sync (phase 1b), game server (phase 3)
 ```
 
 Principle: **rules are data**, not hard-wired into the UI. The core module is used unchanged locally and on the server; in multiplayer the server is authoritative (prevents cheating).
@@ -124,6 +137,9 @@ None at the moment.
 
 ## Technical sources
 
+- Android API levels: https://developer.android.com/tools/releases/platforms
+- Capacitor support policy (minimum versions): https://capacitorjs.com/docs/main/reference/support-policy
+- Capacitor SystemBars (edge-to-edge): https://capacitorjs.com/docs/apis/system-bars
 - Progressive Web Apps: https://web.dev/explore/progressive-web-apps · https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
 - IndexedDB: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
 - Svelte: https://svelte.dev · Vite: https://vite.dev · TypeScript: https://www.typescriptlang.org

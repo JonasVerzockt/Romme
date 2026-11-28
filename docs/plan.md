@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.7 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.8 · App: 1.0.0 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -27,11 +27,11 @@
 
 | Phase | Inhalt | Konto |
 |---|---|---|
-| **1a – Zähler (Testversion)** | Zähler und Regelwerk als PWA, nur lokal. Dient zum Testen; Daten der Testversion werden **nicht übernommen**, sobald die Kontopflicht kommt. | nein |
+| **1a – Zähler (Testversion), App 1.0** | Zähler und Regelwerk, nur lokal. **Zuerst als Android-App** (Capacitor, Android 12+), zusätzlich im Browser nutzbar. Dient zum Testen; Daten der Testversion werden **nicht übernommen**, sobald die Kontopflicht kommt. | nein |
 | **1b – Server und Konten** | Docker-Server: Konten, Gastspieler, Statistik, Synchronisierung. **Self-Hosting-Paket** (siehe unten). Ab hier gilt die Kontopflicht. | ab hier |
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
-| **4 – Store- und Desktop-Apps** | iOS, Android (Capacitor), Windows, macOS, Linux (Tauri). | – |
+| **4 – Store- und Desktop-Apps** | Android im Play Store / F-Droid, iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
 | **5 – Computergegner** | KI-Gegner, ganz am Ende aller Phasen. | ja |
 
 ## Phase 1a – Funktionsumfang Zähler
@@ -44,8 +44,16 @@
 - Laufende Gesamtsumme, Rangliste mit geteilten Plätzen bei Gleichstand, Sieger nach der letzten Runde.
 - Runden nachträglich korrigieren; Spielstand wird automatisch lokal gespeichert.
 - **Regelwerk in der App** lesbar (Inhalt von regeln.md, in allen App-Sprachen).
-- Sprachen: Deutsch, Englisch, Esperanto, Spanisch, Französisch, Italienisch, Portugiesisch, Polnisch, Türkisch, Niederländisch, Russisch.
-  Erste Übersetzungen durch KI erstellt – **müssen von Muttersprachlern geprüft werden**.
+- Sprachen: zunächst **Deutsch und Englisch**. Esperanto, Spanisch, Französisch, Italienisch, Portugiesisch, Polnisch, Türkisch, Niederländisch und Russisch folgen erst, **wenn alle Phasen abgeschlossen sind**.
+  Weitere Übersetzungen werden durch KI erstellt und **müssen von Muttersprachlern geprüft werden**.
+
+### Android (App 1.0)
+
+- Mindestversion **Android 12 (API 31)**, Ziel-API 36. App-ID `io.github.jonasverzockt.romme`, Name „Rommé“.
+- Capacitor 8; Zurück-Taste des Geräts navigiert in der App zurück.
+- Randlose Darstellung (Edge-to-Edge) gemäß Capacitor-SystemBars-Doku.
+- Eigenes Vektor-App-Symbol (zwei Karten), keine Fremdgrafiken.
+- Erste Auslieferung als Debug-APK zum direkten Installieren; signierte Release-Builds folgen mit Phase 4.
 
 ## Konten und Statistik (Server)
 
@@ -97,23 +105,28 @@ Jeder soll die App mit eigenem Server betreiben können.
 | Build | Vite | MIT |
 | App-Form | Progressive Web App (installierbar, offline) | – |
 | Lokale Daten | IndexedDB (Browser-Standard) | – |
-| Übersetzungen | JSON-Dateien je Sprache | – |
-| Store-Apps iOS/Android | Capacitor | MIT |
+| Übersetzungen | TypeScript-Datei je Sprache (typgeprüft) | – |
+| Apps iOS/Android | Capacitor 8 | MIT |
 | Desktop-Apps Windows, macOS, Linux | Tauri | MIT / Apache-2.0 |
 | Server | Node.js + WebSocket, als Docker-Container (Docker Compose) | Node.js: MIT · eigener Code: AGPL-3.0 |
 | Datenbank | PostgreSQL | PostgreSQL License (Open Source) |
 
-### Modulaufbau
+### Modulaufbau (umgesetzt ab App 1.0)
 
 ```
-core/      Regeln als Daten + reine Logik (ohne UI)
-           - Kartenmodell, Kartenwerte, Farbreihenfolge
-           - Rundenliste, Optionen (Regel-Konfiguration)
-           - Wertung inkl. Sonderfälle (Phase 1a)
-           - Kombinations-Prüfung, Zugablauf, Timer (Phase 2)
-app/       Svelte-Oberfläche, i18n, lokale Speicherung, Sync
-server/    Konten, Statistik, Sync (Phase 1b), Spielserver (Phase 3);
-           nutzt dasselbe core-Modul
+packages/
+  core/      Regeln als Daten + reine Logik (ohne UI), mit Tests
+             - Kartenmodell, Kartenwerte, Farbreihenfolge
+             - Rundenliste, Optionen (Regel-Konfiguration)
+             - Wertung inkl. Sonderfälle (Phase 1a)
+             - Kombinations-Prüfung, Zugablauf, Timer (Phase 2)
+  i18n/      Texte je Sprache (de, en); neue Sprache = neue Datei
+  storage/   Speicher-Schnittstelle; IndexedDB (lokal), später Server-Sync
+  ui/        Svelte-Oberfläche, je Bildschirm ein Modul
+apps/
+  web/       setzt die Module zusammen (PWA / Inhalt der nativen Apps)
+  android/   Capacitor-Hülle für Android
+server/      Konten, Statistik, Sync (Phase 1b), Spielserver (Phase 3)
 ```
 
 Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wird lokal und auf dem Server unverändert genutzt; im Multiplayer ist der Server maßgeblich (verhindert Schummeln).
@@ -124,6 +137,9 @@ Derzeit keine.
 
 ## Quellen zur Technik
 
+- Android API-Level: https://developer.android.com/tools/releases/platforms
+- Capacitor Support Policy (Mindestversionen): https://capacitorjs.com/docs/main/reference/support-policy
+- Capacitor SystemBars (Edge-to-Edge): https://capacitorjs.com/docs/apis/system-bars
 - Progressive Web Apps: https://web.dev/explore/progressive-web-apps · https://developer.mozilla.org/de/docs/Web/Progressive_web_apps
 - IndexedDB: https://developer.mozilla.org/de/docs/Web/API/IndexedDB_API
 - Svelte: https://svelte.dev · Vite: https://vite.dev · TypeScript: https://www.typescriptlang.org
