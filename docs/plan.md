@@ -1,14 +1,28 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.3 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.4 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
 - **Phase 1 – Zähler:** Punkte einer Rommé-Partie nach dem Regelwerk zählen.
 - **Phase 2 – Lokal spielen:** das Spiel nach den Regeln auf einem Gerät spielen (Karten, Züge, Prüfung).
 - **Phase 3 – Multiplayer:** online über einen selbst gehosteten Server (Docker-Container des Projektinhabers).
-- Plattformen: **iOS, Android, Windows**; **offline** nutzbar.
+- Plattformen: **iOS, Android, Windows, macOS, Linux**; **offline** nutzbar.
+
+## Plattformen
+
+| Plattform | Auslieferung | Werkzeug |
+|---|---|---|
+| alle | PWA im Browser (installierbar) | – |
+| iOS | App (App Store / TestFlight) | Capacitor |
+| Android | App (Play Store, F-Droid, APK) | Capacitor |
+| Windows | Installer (.msi / .exe) | Tauri |
+| macOS | App (.app / .dmg) | Tauri |
+| Linux | AppImage, .deb, .rpm (optional Flatpak) | Tauri |
+
+- Alle Varianten nutzen **dieselbe Web-Oberfläche** und dasselbe core-Modul.
+- Hinweis: iOS- und macOS-Builds benötigen einen Mac mit Xcode; Store-Veröffentlichung benötigt ein Apple-Entwicklerkonto bzw. ein Google-Play-Konto. Builds können über CI (z. B. GitHub Actions) automatisiert werden.
 - Ausschließlich **Open-Source**-Komponenten.
 
 ## Phase 1 – Funktionsumfang Zähler
@@ -46,7 +60,7 @@
 | Lokale Daten | IndexedDB (Browser-Standard) | – |
 | Übersetzungen | JSON-Dateien je Sprache | – |
 | Store-Apps iOS/Android | Capacitor | MIT |
-| Windows-App | Tauri | MIT / Apache-2.0 |
+| Desktop-Apps Windows, macOS, Linux | Tauri | MIT / Apache-2.0 |
 | Server | Node.js + WebSocket, als Docker-Container | MIT / Apache-2.0 |
 | Datenbank | PostgreSQL | PostgreSQL License (Open Source) |
 
@@ -74,5 +88,7 @@ Derzeit keine.
 - Progressive Web Apps: https://web.dev/explore/progressive-web-apps · https://developer.mozilla.org/de/docs/Web/Progressive_web_apps
 - IndexedDB: https://developer.mozilla.org/de/docs/Web/API/IndexedDB_API
 - Svelte: https://svelte.dev · Vite: https://vite.dev · TypeScript: https://www.typescriptlang.org
-- Capacitor: https://capacitorjs.com · Tauri: https://tauri.app
+- Capacitor: https://capacitorjs.com · iOS-Voraussetzungen: https://capacitorjs.com/docs/ios
+- Tauri: https://tauri.app · Voraussetzungen: https://v2.tauri.app/start/prerequisites/ · Auslieferung: https://v2.tauri.app/distribute/
+- Flatpak: https://flatpak.org · F-Droid: https://f-droid.org
 - Node.js: https://nodejs.org · Docker: https://www.docker.com · PostgreSQL: https://www.postgresql.org/about/licence/

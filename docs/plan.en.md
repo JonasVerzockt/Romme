@@ -1,14 +1,28 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.3 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.4 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
 - **Phase 1 – Score keeper:** count the points of a rummy game according to the rulebook.
 - **Phase 2 – Local play:** play the game by the rules on one device (cards, turns, validation).
 - **Phase 3 – Multiplayer:** online via a self-hosted server (the project owner's Docker container).
-- Platforms: **iOS, Android, Windows**; usable **offline**.
+- Platforms: **iOS, Android, Windows, macOS, Linux**; usable **offline**.
+
+## Platforms
+
+| Platform | Delivery | Tool |
+|---|---|---|
+| all | PWA in the browser (installable) | – |
+| iOS | app (App Store / TestFlight) | Capacitor |
+| Android | app (Play Store, F-Droid, APK) | Capacitor |
+| Windows | installer (.msi / .exe) | Tauri |
+| macOS | app (.app / .dmg) | Tauri |
+| Linux | AppImage, .deb, .rpm (optional Flatpak) | Tauri |
+
+- All variants use **the same web UI** and the same core module.
+- Note: iOS and macOS builds require a Mac with Xcode; store publishing requires an Apple developer account or a Google Play account. Builds can be automated via CI (e.g. GitHub Actions).
 - **Open-source** components only.
 
 ## Phase 1 – Score keeper features
@@ -46,7 +60,7 @@
 | Local data | IndexedDB (browser standard) | – |
 | Translations | one JSON file per language | – |
 | Store apps iOS/Android | Capacitor | MIT |
-| Windows app | Tauri | MIT / Apache-2.0 |
+| Desktop apps Windows, macOS, Linux | Tauri | MIT / Apache-2.0 |
 | Server | Node.js + WebSocket, as a Docker container | MIT / Apache-2.0 |
 | Database | PostgreSQL | PostgreSQL License (open source) |
 
@@ -74,5 +88,7 @@ None at the moment.
 - Progressive Web Apps: https://web.dev/explore/progressive-web-apps · https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps
 - IndexedDB: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
 - Svelte: https://svelte.dev · Vite: https://vite.dev · TypeScript: https://www.typescriptlang.org
-- Capacitor: https://capacitorjs.com · Tauri: https://tauri.app
+- Capacitor: https://capacitorjs.com · iOS requirements: https://capacitorjs.com/docs/ios
+- Tauri: https://tauri.app · prerequisites: https://v2.tauri.app/start/prerequisites/ · distribution: https://v2.tauri.app/distribute/
+- Flatpak: https://flatpak.org · F-Droid: https://f-droid.org
 - Node.js: https://nodejs.org · Docker: https://www.docker.com · PostgreSQL: https://www.postgresql.org/about/licence/
