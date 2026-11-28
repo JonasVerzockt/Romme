@@ -1,7 +1,7 @@
 # Rummy – Rulebook
 
 > Language: English · Deutsche Version: [regeln.md](regeln.md)
-> Status: draft v0.2 – house rules defined by the project owner. Not "official" rules.
+> Status: draft v0.3 – house rules defined by the project owner. Not "official" rules.
 
 ## 1. Equipment and players
 
@@ -56,7 +56,13 @@ If the draw pile is empty, the discard pile is shuffled and used as the new draw
 ### 4.1 Turn timer expired
 If the timer (option 9.3) runs out, the app finishes the turn automatically:
 1. If the player has not drawn yet: draw from the **draw pile**.
-2. Discard a **random** card from the hand.
+2. Discard a **random** card from the hand. Any card is possible, but weighted:
+
+| Card | Weight |
+|---|---|
+| single card that fits no combination | 4 |
+| card belonging to a possible combination | 2 |
+| joker | 1 |
 
 ## 5. Melding ("coming out") and laying off
 
@@ -112,9 +118,17 @@ If the timer (option 9.3) runs out, the app finishes the turn automatically:
 - **Tie:** equal points = equal rank.
 
 ### 8.1 A player leaves the game
+
+**When playing in the app (local and multiplayer):**
 - Leaving counts as unfair play.
-- The player always gets **500 points more than the worst player still in the game** and thus finishes last.
-- Leaving is recorded in the player's account. Repeated leaving is flagged (see [plan.en.md](plan.en.md)).
+- At the end of the game the player gets **500 points more than the total score of the worst player still in the game** and thus finishes last.
+- Leaving is recorded in the player's account. **More than 6 times in the last 3 months** → visible flag on the account, no other consequence.
+- Guest players: nothing is stored on the server.
+
+**When keeping score of a real game (score keeper):**
+- Button **"Player left"**.
+- No penalty points, no storage, no flag.
+- The player is **not listed in the final ranking**, as they quit.
 
 ## 9. Optional rules
 

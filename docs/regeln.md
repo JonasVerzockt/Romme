@@ -1,7 +1,7 @@
 # Rommé – Regelwerk
 
 > Sprache: Deutsch · English version: [rules.en.md](rules.en.md)
-> Status: Entwurf v0.2 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
+> Status: Entwurf v0.3 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
 
 ## 1. Material und Spieler
 
@@ -56,7 +56,13 @@ Ist der Nachziehstapel leer, wird der Ablagestapel gemischt und als neuer Nachzi
 ### 4.1 Zug-Timer abgelaufen
 Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 1. Falls noch nicht gezogen wurde: Karte vom **Nachziehstapel** ziehen.
-2. Eine **zufällige** Karte von der Hand abwerfen.
+2. Eine **zufällige** Karte von der Hand abwerfen. Jede Karte ist möglich, aber gewichtet:
+
+| Karte | Gewicht |
+|---|---|
+| einzelne Karte, die zu keiner Kombination passt | 4 |
+| Karte, die zu einer möglichen Kombination gehört | 2 |
+| Joker | 1 |
 
 ## 5. Auslegen („Rauskommen“) und Anlegen
 
@@ -112,9 +118,17 @@ Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 - **Gleichstand:** gleiche Punkte = gleicher Platz.
 
 ### 8.1 Spieler verlässt das Spiel
+
+**Beim Spielen in der App (lokal und Multiplayer):**
 - Verlassen gilt als unfaires Spiel.
-- Der Spieler erhält **immer 500 Punkte mehr als der schlechteste noch mitspielende Spieler** und landet damit auf dem letzten Platz.
-- Das Verlassen wird im Konto des Spielers gespeichert. Häuft es sich, wird das vermerkt (siehe [plan.md](plan.md)).
+- Der Spieler erhält am Ende der Partie **500 Punkte mehr als die Gesamtpunktzahl des schlechtesten noch mitspielenden Spielers** und landet damit auf dem letzten Platz.
+- Das Verlassen wird im Konto des Spielers gespeichert. **Mehr als 6 Mal in den letzten 3 Monaten** → sichtbare Markierung am Konto, sonst keine Folgen.
+- Gastspieler: keine Speicherung auf dem Server.
+
+**Beim Zählen einer echten Partie (Zähler):**
+- Knopf **„Spieler hat verlassen“**.
+- Keine Strafpunkte, keine Speicherung, keine Markierung.
+- Der Spieler erscheint **nicht in der Endwertung**, da er abgebrochen hat.
 
 ## 9. Optionale Regeln
 
