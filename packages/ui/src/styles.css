@@ -405,6 +405,15 @@ section.row > button {
   color: var(--muted);
 }
 
+.legend-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 3px;
+  background: var(--win);
+  border: 1px solid var(--border);
+  vertical-align: -0.1em;
+}
 .chips {
   list-style: none;
   padding: 0;
@@ -445,6 +454,32 @@ section.row > button {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+.out-toggle {
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 2px solid var(--primary);
+  background: transparent;
+  color: var(--primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.out-toggle.selected {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.out-toggle.attention:not(.selected) {
+  animation: attention 0.9s ease-in-out 2;
+}
+@keyframes attention {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 35%, transparent);
+  }
 }
 .entry .out {
   display: flex;
@@ -516,6 +551,91 @@ section.row > button {
   border: 1px solid var(--border);
   color: var(--text);
   border-radius: 10px;
+}
+.card-cell .face {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.1s ease;
+}
+.card-cell .face:active {
+  transform: scale(0.92);
+}
+.card-cell .face.selected {
+  border: 2px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, var(--bg));
+}
+.face .badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+}
+.tap-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--primary);
+  opacity: 0;
+  animation: tap-flash 0.35s ease-out;
+  pointer-events: none;
+}
+.tap-plus {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 35%;
+  font-weight: 800;
+  color: var(--primary);
+  opacity: 0;
+  animation: tap-plus 0.6s ease-out;
+  pointer-events: none;
+}
+@keyframes tap-flash {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes tap-plus {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-22px) scale(1);
+  }
+}
+.sum.pop {
+  animation: sum-pop 0.25s ease-out;
+}
+@keyframes sum-pop {
+  from {
+    transform: scale(1.12);
+    color: var(--primary);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tap-plus,
+  .sum.pop,
+  .out-toggle.attention {
+    animation: none;
+  }
+  .tap-flash {
+    animation-duration: 0.15s;
+  }
 }
 .card-cell.joker .face {
   border-color: var(--accent);

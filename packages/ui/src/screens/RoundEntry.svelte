@@ -65,6 +65,13 @@
   let instantHand = $state(existing?.instantHand ?? false);
   let picking = $state<Player | null>(null);
   let error = $state<string | null>(null);
+  let needWinner = $state(false);
+
+  function toggleWinner(pid: string) {
+    winnerId = winnerId === pid ? null : pid;
+    needWinner = false;
+    if (error === app.t('round.chooseWinner')) error = null;
+  }
 
   function setPoints(pid: string, value: string) {
     const row = rows[pid]!;
@@ -79,7 +86,10 @@
 
   async function save() {
     error = null;
-    if (!winnerId) return (error = app.t('round.chooseWinner'));
+    if (!winnerId) {
+      needWinner = true;
+      return (error = app.t('round.chooseWinner'));
+    }
     const result: RoundResult = { winnerId, instantHand: bonusPossible && instantHand, entries: {} };
     for (const p of players) {
       const row = rows[p.id]!;
@@ -106,16 +116,22 @@
 <TopBar {app} {title} />
 
 <main class="content">
+  <p class="hint">{app.t('round.howto')}</p>
   <ul class="entries">
     {#each players as p (p.id)}
       {@const isWinner = winnerId === p.id}
       <li class="entry" class:won={isWinner}>
         <div class="entry-head">
           <strong>{p.name}</strong>
-          <label class="out">
-            <input type="radio" name="winner" value={p.id} bind:group={winnerId} />
-            {app.t('round.wentOut')}
-          </label>
+          <button
+            class="out-toggle"
+            class:selected={isWinner}
+            class:attention={needWinner}
+            aria-pressed={isWinner}
+            onclick={() => toggleWinner(p.id)}
+          >
+            {app.t(isWinner ? 'round.wentOutSelected' : 'round.wentOut')}
+          </button>
         </div>
         {#if isWinner}
           <p class="muted">{app.t('round.zero')}</p>

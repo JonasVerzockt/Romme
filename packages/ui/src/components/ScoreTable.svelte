@@ -35,6 +35,7 @@
             {:else}
               <td class:winner={res.winnerId === p.id}>
                 {playerRoundScore(game, r, p.id)}
+                {#if res.winnerId === p.id}<span class="sr-only">({app.t('round.wentOut')})</span>{/if}
               </td>
             {/if}
           {/each}
@@ -51,3 +52,6 @@
     </tfoot>
   </table>
 </div>
+{#if game.results.length > 0}
+  <p class="hint"><span class="legend-swatch" aria-hidden="true"></span> {app.t('game.outMark')}</p>
+{/if}
