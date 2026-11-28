@@ -9,8 +9,10 @@
     "packages/i18n",
     "packages/storage",
     "packages/ui",
+    "packages/api",
     "apps/web",
-    "apps/android"
+    "apps/android",
+    "server"
   ],
   "scripts": {
     "test": "vitest run",
@@ -18,7 +20,8 @@
     "dev": "npm run dev -w @romme/web",
     "build": "npm run build -w @romme/web",
     "android:sync": "npm run build && npm run sync -w @romme/android",
-    "android:apk": "npm run android:sync && npm run apk -w @romme/android"
+    "android:apk": "npm run android:sync && npm run apk -w @romme/android",
+    "server:build": "npm run build -w @romme/server"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.1",

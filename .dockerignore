@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/dist
+apps/android/android
+deploy/.env
+deploy/certs
+*.apk
+*.aab
+*.jks
+*.keystore

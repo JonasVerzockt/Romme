@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { DEFAULT_PORT, RegistrationMode } from '@romme/api';
+
+export interface TlsConfig {
+  certFile: string;
+  keyFile: string;
+  /** How often the certificate files are checked for changes. */
+  pollIntervalMs: number;
+}
+
+export interface ServerConfig {
+  host: string;
+  port: number;
+  databaseUrl: string;
+  /** null = plain HTTP, only allowed with ROMME_ALLOW_HTTP=true (local testing). */
+  tls: TlsConfig | null;
+  registration: RegistrationMode;
+  logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+}
+
+export class ConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid configuration:\n- ${problems.join('\n- ')}`);
+  }
+}
+
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+
+/** Reads the configuration from environment variables (see deploy/.env.example). */
+export function loadConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
+  const problems: string[] = [];
+
+  const port = Number(env.ROMME_LISTEN_PORT ?? DEFAULT_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('ROMME_LISTEN_PORT must be 1–65535');
+
+  const databaseUrl = env.DATABASE_URL ?? '';
+  if (!databaseUrl) problems.push('DATABASE_URL is required');
+
+  const certFile = env.ROMME_TLS_CERT_FILE;
+  const keyFile = env.ROMME_TLS_KEY_FILE;
+  const allowHttp = env.ROMME_ALLOW_HTTP === 'true';
+  let tls: TlsConfig | null = null;
+  if (certFile && keyFile) {
+    const poll = Number(env.ROMME_TLS_POLL_MS ?? 60_000);
+    tls = { certFile, keyFile, pollIntervalMs: Number.isFinite(poll) && poll > 0 ? poll : 60_000 };
+  } else if (certFile || keyFile) {
+    problems.push('Set both ROMME_TLS_CERT_FILE and ROMME_TLS_KEY_FILE');
+  } else if (!allowHttp) {
+    problems.push('TLS is required: set ROMME_TLS_CERT_FILE and ROMME_TLS_KEY_FILE (or ROMME_ALLOW_HTTP=true for local testing)');
+  }
+
+  const registration = RegistrationMode.safeParse(env.ROMME_REGISTRATION ?? 'open');
+  if (!registration.success) problems.push('ROMME_REGISTRATION must be open, invite or closed');
+
+  const logLevel = (env.ROMME_LOG_LEVEL ?? 'info') as ServerConfig['logLevel'];
+  if (!LOG_LEVELS.includes(logLevel)) problems.push(`ROMME_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
+
+  if (problems.length) throw new ConfigError(problems);
+  return {
+    host: env.ROMME_HOST ?? '0.0.0.0',
+    port,
+    databaseUrl,
+    tls,
+    registration: registration.data!,
+    logLevel,
+  };
+}

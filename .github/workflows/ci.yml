@@ -17,6 +17,18 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-trixie
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: romme_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      ROMME_TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/romme_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -27,6 +39,38 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run build
+      - run: npm run server:build
+
+  server-image:
+    needs: test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-trixie
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: romme
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build server image
+        run: docker build -f server/Dockerfile -t romme-server:ci .
+      - name: Smoke test (plain HTTP, CI only)
+        run: |
+          docker run -d --name romme --network host \
+            -e DATABASE_URL=postgres://postgres:test@localhost:5432/romme \
+            -e ROMME_ALLOW_HTTP=true romme-server:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:7843/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:7843/api/v1/info
+          docker exec romme node dist/healthcheck.js
+          docker logs romme
+          docker rm -f romme
 
   android:
     needs: test

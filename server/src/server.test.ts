@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type { Server as HttpsServer } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { connect } from 'node:tls';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { InfoResponse } from '@romme/api';
+import { buildApp } from './app';
+import { ConfigError, loadConfig } from './config';
+import { createDb, migrateToLatest } from './db';
+import { readTls, watchTls } from './tls';
+
+const TEST_DB = process.env.ROMME_TEST_DATABASE_URL;
+const base = { DATABASE_URL: 'postgres://u:p@localhost/db' };
+
+describe('config', () => {
+  it('uses port 7843 and open registration by default', () => {
+    const c = loadConfig({ ...base, ROMME_TLS_CERT_FILE: '/c', ROMME_TLS_KEY_FILE: '/k' });
+    expect(c.port).toBe(7843);
+    expect(c.registration).toBe('open');
+    expect(c.tls).toMatchObject({ certFile: '/c', keyFile: '/k' });
+  });
+
+  it('requires TLS unless plain HTTP is explicitly allowed', () => {
+    expect(() => loadConfig(base)).toThrow(ConfigError);
+    expect(loadConfig({ ...base, ROMME_ALLOW_HTTP: 'true' }).tls).toBeNull();
+    expect(() => loadConfig({ ...base, ROMME_TLS_CERT_FILE: '/c' })).toThrow(/both/);
+  });
+
+  it('reports all problems at once', () => {
+    try {
+      loadConfig({ ROMME_LISTEN_PORT: '70000', ROMME_REGISTRATION: 'public' });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as ConfigError).problems.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+});
+
+describe('without database', () => {
+  it('reports degraded health and still serves info', async () => {
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const health = await app.inject('/health');
+    expect(health.statusCode).toBe(503);
+    expect(health.json()).toEqual({ status: 'degraded', database: 'unavailable' });
+    const info = await app.inject('/api/v1/info');
+    expect(InfoResponse.parse(info.json()).registration).toBe('open');
+    const missing = await app.inject('/nope');
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: 'not_found' });
+    await app.close();
+    await db.destroy();
+  });
+});
+
+describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
+  const db = createDb(TEST_DB ?? '');
+
+  beforeAll(async () => {
+    await sql`drop schema public cascade; create schema public`.execute(db);
+  });
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  it('applies migrations once and is idempotent', async () => {
+    expect(await migrateToLatest(db)).toEqual(['0001_initial']);
+    expect(await migrateToLatest(db)).toEqual([]);
+    const tables = await sql<{ table_name: string }>`
+      select table_name from information_schema.tables where table_schema = 'public' order by table_name`.execute(db);
+    expect(tables.rows.map((r) => r.table_name)).toEqual(
+      expect.arrayContaining(['leave_events', 'sessions', 'users']),
+    );
+  });
+
+  it('enforces display name length 3–12', async () => {
+    const insert = (id: string, name: string) =>
+      db.insertInto('users').values({ id, display_name: name, password_hash: 'x', recovery_hash: 'y' }).execute();
+    await expect(insert('ab', 'Jo')).rejects.toThrow();
+    await expect(insert('cd', 'Dreizehnzeich')).rejects.toThrow();
+    await insert('ef', 'Jonas');
+    await db.deleteFrom('users').execute();
+  });
+
+  it('deletes sessions together with the user', async () => {
+    await db.insertInto('users').values({ id: 'u1', display_name: 'Anna', password_hash: 'x', recovery_hash: 'y' }).execute();
+    await db.insertInto('sessions').values({ token_hash: 't1', user_id: 'u1', expires_at: new Date(Date.now() + 1000) }).execute();
+    await db.deleteFrom('users').where('id', '=', 'u1').execute();
+    expect(await db.selectFrom('sessions').selectAll().execute()).toEqual([]);
+  });
+
+  it('reports healthy', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const res = await app.inject('/health');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok', database: 'ok' });
+    await app.close();
+  });
+});
+
+function hasOpenssl(): boolean {
+  try {
+    execFileSync('openssl', ['version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function makeCert(dir: string, name: string): { cert: string; key: string } {
+  const cert = join(dir, `${name}.crt`);
+  const key = join(dir, `${name}.key`);
+  execFileSync('openssl', [
+    'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
+    '-nodes', '-days', '1', '-subj', `/CN=${name}`, '-keyout', key, '-out', cert,
+  ], { stdio: 'ignore' });
+  return { cert, key };
+}
+
+function peerCn(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const s = connect({ host: '127.0.0.1', port, rejectUnauthorized: false }, () => {
+      const cn = s.getPeerCertificate().subject?.CN;
+      s.end();
+      resolve(String(cn));
+    });
+    s.on('error', reject);
+  });
+}
+
+describe.skipIf(!hasOpenssl())('TLS', () => {
+  it('serves HTTPS and reloads a renewed certificate without restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'romme-tls-'));
+    try {
+      const a = makeCert(dir, 'first');
+      const b = makeCert(dir, 'second');
+      const live = { certFile: join(dir, 'live.crt'), keyFile: join(dir, 'live.key'), pollIntervalMs: 50 };
+      const { readFileSync } = await import('node:fs');
+      writeFileSync(live.certFile, readFileSync(a.cert));
+      writeFileSync(live.keyFile, readFileSync(a.key));
+
+      const creds = readTls(live);
+      const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+      const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: creds });
+      await app.listen({ host: '127.0.0.1', port: 0 });
+      const port = (app.server.address() as { port: number }).port;
+      expect(await peerCn(port)).toBe('first');
+
+      let reloaded = 0;
+      const stop = watchTls(live, creds, (next) => {
+        (app.server as HttpsServer).setSecureContext(next);
+        reloaded++;
+      }, () => {});
+      // Renewal: write the new pair (key first, like many ACME tools do).
+      writeFileSync(live.keyFile, readFileSync(b.key));
+      writeFileSync(live.certFile, readFileSync(b.cert));
+      for (let i = 0; i < 60 && reloaded === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      stop();
+      expect(reloaded).toBeGreaterThanOrEqual(1);
+      expect(await peerCn(port)).toBe('second');
+
+      await app.close();
+      await db.destroy();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a key that does not match the certificate', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'romme-tls-'));
+    try {
+      const a = makeCert(dir, 'one');
+      const b = makeCert(dir, 'two');
+      expect(() => readTls({ certFile: a.cert, keyFile: b.key, pollIntervalMs: 50 })).toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

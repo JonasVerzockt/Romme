@@ -1,0 +1,22 @@
+{
+  "name": "@romme/server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rommé server: accounts, statistics, later multiplayer",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@romme/api": "1.0.0",
+    "fastify": "5.12.8",
+    "kysely": "0.29.9",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "esbuild": "0.28.2"
+  }
+}

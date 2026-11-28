@@ -126,7 +126,7 @@ deploy/            docker-compose.yml, .env.example, Proxy-Beispiel
 
 ### Schritte
 
-1. **1b.1** – Server-Grundgerüst, `/health`, Datenbank + Migrationen, Docker Compose, CI-Tests mit PostgreSQL.
+1. **1b.1** ✅ – Server-Grundgerüst, `/health`, `/api/v1/info`, Datenbank + Migrationen, TLS aus Dateien (Neuladen ohne Neustart), Docker-Image + Compose, CI-Tests mit PostgreSQL.
 2. **1b.2** – Registrierung (Konto-ID, Wiederherstellungscode), Anmeldung, Sitzungen, Rate-Limits, `romme-admin`, TLS aus Dateien, Tests.
 3. **1b.3** – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto, „Kopieren / Teilen“ für ID und Code.
 4. **1b.4** – Kontolöschung, Datenexport, Passwort-Wiederherstellung, Datenschutz-Vorlage.

@@ -126,7 +126,7 @@ deploy/            docker-compose.yml, .env.example, proxy example
 
 ### Steps
 
-1. **1b.1** – server skeleton, `/health`, database + migrations, Docker Compose, CI tests with PostgreSQL.
+1. **1b.1** ✅ – server skeleton, `/health`, `/api/v1/info`, database + migrations, TLS from files (reload without restart), Docker image + Compose, CI tests with PostgreSQL.
 2. **1b.2** – registration (account ID, recovery code), sign-in, sessions, rate limits, `romme-admin`, TLS from files, tests.
 3. **1b.3** – app: settings with server address, sign in/register/account, "Copy / Share" for ID and code.
 4. **1b.4** – account deletion, data export, password recovery, privacy template.

@@ -45,10 +45,12 @@ packages/core      rules and scoring (pure TypeScript, tested)
 packages/i18n      texts (de, en)
 packages/storage   storage interface + IndexedDB
 packages/ui        Svelte screens and components
+packages/api       shared API schemas (Zod) for app and server
 apps/web           assembles the modules (browser / app content)
 apps/android       Capacitor Android project
+server/            Fastify server + PostgreSQL (AGPL-3.0)
+deploy/            Docker Compose, .env.example, self-hosting notes
 docs/              rulebook and plan (de, en)
-server/            server (phase 1b, AGPL-3.0)
 ```
 
 ## Development
@@ -61,7 +63,12 @@ npm test            # unit tests
 npm run check       # type check (svelte-check)
 npm run dev         # run in the browser
 npm run build       # production build of the web app
+npm run server:build  # bundle the server into server/dist
 ```
+
+Server tests that need PostgreSQL run when `ROMME_TEST_DATABASE_URL` is set
+(e.g. `postgres://postgres:test@localhost:5432/romme_test`); otherwise they are skipped.
+Self-hosting: see [deploy/README.md](deploy/README.md).
 
 ### Android (Android 12 / API 31 or newer)
 
@@ -80,7 +87,8 @@ The version is defined once in the root `package.json` and used for the app, the
 ## CI and releases (GitHub Actions)
 
 - **CI** (`.github/workflows/ci.yml`): on every push to `main`/`beta` and on pull requests –
-  unit tests, type check, web build and a debug APK (downloadable as a workflow artifact for 14 days).
+  unit tests (server tests against PostgreSQL), type check, web and server build, a server
+  Docker image with smoke test, and a debug APK (downloadable as a workflow artifact for 14 days).
 - **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` that matches `package.json`
   builds the APK and attaches it with `SHA256SUMS.txt` to a GitHub release.
   If the tagged commit is already on `main`, it becomes a normal release; otherwise
