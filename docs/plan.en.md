@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.4 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.5 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -17,12 +17,12 @@
 | all | PWA in the browser (installable) | – |
 | iOS | app (App Store / TestFlight) | Capacitor |
 | Android | app (Play Store, F-Droid, APK) | Capacitor |
-| Windows | installer (.msi / .exe) | Tauri |
-| macOS | app (.app / .dmg) | Tauri |
-| Linux | AppImage, .deb, .rpm (optional Flatpak) | Tauri |
+| Windows | Windows Installer (.msi / .exe), optional Microsoft Store | Tauri |
+| macOS | App Bundle (.app) / DMG | Tauri |
+| Linux | AppImage, Debian (.deb), RPM; optional Flatpak, Snap, AUR | Tauri |
 
 - All variants use **the same web UI** and the same core module.
-- Note: iOS and macOS builds require a Mac with Xcode; store publishing requires an Apple developer account or a Google Play account. Builds can be automated via CI (e.g. GitHub Actions).
+- Note: iOS builds require Xcode, which is only available on macOS (Capacitor: Xcode 26.0+; per the Tauri and Capacitor docs, retrieved 2026-11-28). For macOS desktop builds Tauri says the Xcode Command Line Tools are enough; store publishing requires an Apple developer account or a Google Play account. Builds can be automated via CI (e.g. GitHub Actions).
 - **Open-source** components only.
 
 ## Phase 1 – Score keeper features

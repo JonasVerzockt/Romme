@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.4 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.5 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -17,12 +17,12 @@
 | alle | PWA im Browser (installierbar) | – |
 | iOS | App (App Store / TestFlight) | Capacitor |
 | Android | App (Play Store, F-Droid, APK) | Capacitor |
-| Windows | Installer (.msi / .exe) | Tauri |
-| macOS | App (.app / .dmg) | Tauri |
-| Linux | AppImage, .deb, .rpm (optional Flatpak) | Tauri |
+| Windows | Windows Installer (.msi / .exe), optional Microsoft Store | Tauri |
+| macOS | App Bundle (.app) / DMG | Tauri |
+| Linux | AppImage, Debian (.deb), RPM; optional Flatpak, Snap, AUR | Tauri |
 
 - Alle Varianten nutzen **dieselbe Web-Oberfläche** und dasselbe core-Modul.
-- Hinweis: iOS- und macOS-Builds benötigen einen Mac mit Xcode; Store-Veröffentlichung benötigt ein Apple-Entwicklerkonto bzw. ein Google-Play-Konto. Builds können über CI (z. B. GitHub Actions) automatisiert werden.
+- Hinweis: iOS-Builds benötigen Xcode, das nur unter macOS verfügbar ist (Capacitor: Xcode 26.0+; laut Tauri- und Capacitor-Doku, abgerufen 28.11.2026). Für macOS-Desktop-Builds reichen laut Tauri die Xcode Command Line Tools; Store-Veröffentlichung benötigt ein Apple-Entwicklerkonto bzw. ein Google-Play-Konto. Builds können über CI (z. B. GitHub Actions) automatisiert werden.
 - Ausschließlich **Open-Source**-Komponenten.
 
 ## Phase 1 – Funktionsumfang Zähler
