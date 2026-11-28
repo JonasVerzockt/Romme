@@ -1,0 +1,43 @@
+<script lang="ts">
+  import type { AppState } from './state.svelte';
+  import Home from './screens/Home.svelte';
+  import Setup from './screens/Setup.svelte';
+  import Game from './screens/Game.svelte';
+  import RoundEntry from './screens/RoundEntry.svelte';
+  import Result from './screens/Result.svelte';
+  import Rules from './screens/Rules.svelte';
+  import About from './screens/About.svelte';
+
+  let { app }: { app: AppState } = $props();
+  const screen = $derived(app.screen);
+</script>
+
+<div class="app">
+  {#if !app.config.persistent}
+    <p class="banner warn">{app.t('common.noStorage')}</p>
+  {/if}
+  {#if app.error}
+    <p class="banner error" role="alert">
+      {app.error}
+      <button class="link" onclick={() => (app.error = null)}>{app.t('common.close')}</button>
+    </p>
+  {/if}
+
+  {#key screen}
+    {#if screen.name === 'home'}
+      <Home {app} />
+    {:else if screen.name === 'setup'}
+      <Setup {app} />
+    {:else if screen.name === 'game'}
+      <Game {app} id={screen.id} />
+    {:else if screen.name === 'round'}
+      <RoundEntry {app} id={screen.id} roundIndex={screen.roundIndex} />
+    {:else if screen.name === 'result'}
+      <Result {app} id={screen.id} />
+    {:else if screen.name === 'rules'}
+      <Rules {app} />
+    {:else if screen.name === 'about'}
+      <About {app} />
+    {/if}
+  {/key}
+</div>

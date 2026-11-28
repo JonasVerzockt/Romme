@@ -72,7 +72,46 @@ npm run android:apk
 ```
 
 The debug APK is signed with the Android debug key and can be installed directly
-(allow "install unknown apps" on the phone). Signed release builds come with phase 4.
+(allow "install unknown apps" on the phone).
+
+The version is defined once in the root `package.json` and used for the app, the APK
+(`versionName`, `versionCode = major·10000 + minor·100 + patch`) and the release tag.
+
+## CI and releases (GitHub Actions)
+
+- **CI** (`.github/workflows/ci.yml`): on every push to `main`/`beta` and on pull requests –
+  unit tests, type check, web build and a debug APK (downloadable as a workflow artifact for 14 days).
+- **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` that matches `package.json`
+  builds the APK and attaches it with `SHA256SUMS.txt` to a GitHub release.
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+### Signing key (recommended before the first real release)
+
+Without signing secrets the release contains a **debug APK** and is marked as pre-release.
+Debug keys differ between machines, so such APKs cannot update each other – the app must be
+uninstalled first, which **deletes its local data**. A fixed release key avoids this:
+
+```bash
+keytool -genkeypair -v -keystore romme-release.jks -alias romme \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 romme-release.jks > romme-release.jks.b64
+```
+
+Add these repository secrets (*Settings → Secrets and variables → Actions*):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | content of `romme-release.jks.b64` |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | `romme` |
+| `ANDROID_KEY_PASSWORD` | key password |
+
+Keep the keystore and passwords safe outside the repository – **if the key is lost, the app
+can no longer be updated** (only reinstalled). Never commit it.
 
 ## Contributing
 
