@@ -83,6 +83,8 @@ The version is defined once in the root `package.json` and used for the app, the
   unit tests, type check, web build and a debug APK (downloadable as a workflow artifact for 14 days).
 - **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` that matches `package.json`
   builds the APK and attaches it with `SHA256SUMS.txt` to a GitHub release.
+  If the tagged commit is already on `main`, it becomes a normal release; otherwise
+  (e.g. tagged on `beta`) it is published as a **pre-release** "(Beta)".
 
 ```bash
 git tag v1.0.0

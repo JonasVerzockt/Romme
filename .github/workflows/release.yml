@@ -5,6 +5,9 @@
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 #   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # Without them a debug APK is built and the release is marked as pre-release.
+#
+# Channel: if the tagged commit is already on main, the release is a normal
+# release; otherwise (e.g. tagged on beta) it is a pre-release.
 name: Release
 
 on:
@@ -19,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # needed to check whether the tag is on main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -37,6 +42,14 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Determine channel (main = release, otherwise pre-release)
+        run: |
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "CHANNEL=stable" >> "$GITHUB_ENV"
+          else
+            echo "CHANNEL=beta" >> "$GITHUB_ENV"
+          fi
 
       - name: Install Android SDK packages
         run: |
@@ -63,7 +76,7 @@ jobs:
             sh ./gradlew assembleRelease
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Romme-$VERSION.apk"
             rm -f "$RUNNER_TEMP/release.jks"
-            echo "PRERELEASE=" >> "$GITHUB_ENV"
+            if [ "$CHANNEL" = stable ]; then echo "PRERELEASE=" >> "$GITHUB_ENV"; else echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"; fi
           else
             echo "::warning::No signing secrets set – building a debug APK."
             sh ./gradlew assembleDebug
@@ -79,6 +92,8 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/* --clobber
           else
+            TITLE="Rommé $VERSION"
+            [ -n "$PRERELEASE" ] && TITLE="$TITLE (Beta)"
             gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/* \
-              --title "Rommé $VERSION" --generate-notes --verify-tag $PRERELEASE
+              --title "$TITLE" --generate-notes --verify-tag $PRERELEASE
           fi

@@ -7,6 +7,10 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Switch from the launch (splash) theme to the app theme *before* the
+        // window decor is created. The launch theme inherits
+        // Theme.DeviceDefault.DayNight on Android 12+, which has an action bar.
+        setTheme(R.style.AppTheme_NoActionBar);
         // Edge-to-edge display, as recommended by the Capacitor SystemBars docs.
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
