@@ -3,7 +3,7 @@
 An open-source app for **Rommé** (German contract rummy, played in 8 rounds with fixed contracts):
 a score keeper first, later the full game – locally on one device and online multiplayer.
 
-> **Status:** planning (v0.7). No app code yet.
+> **Status:** app **1.0.0** – score keeper (phase 1a), Android first. Plan: v0.8.
 
 ## Planned features
 
@@ -12,7 +12,7 @@ a score keeper first, later the full game – locally on one device and online m
 - **Local play** – play by the rules on one device against real people (account + guest players).
 - **Online multiplayer** – via a self-hostable server.
 - **Offline first** – works without a connection, syncs later.
-- **11 languages** – German, English, Esperanto, Spanish, French, Italian, Portuguese, Polish, Turkish, Dutch, Russian.
+- **Languages** – German and English; Esperanto, Spanish, French, Italian, Portuguese, Polish, Turkish, Dutch and Russian once all phases are done.
 - **Platforms** – iOS, Android, Windows, macOS, Linux, and any modern browser (PWA).
 - **Self-hosting** – Docker Compose package (server + PostgreSQL).
 
@@ -20,7 +20,7 @@ a score keeper first, later the full game – locally on one device and online m
 
 | Phase | Content |
 |---|---|
-| 1a | Score keeper + rulebook as a PWA (test version, local only, no account) |
+| 1a | Score keeper + rulebook (app 1.0, Android first, local only, no account) |
 | 1b | Server and accounts, statistics, sync, Docker self-hosting package |
 | 2 | Local play by the rules (real people only) |
 | 3 | Online multiplayer |
@@ -34,9 +34,45 @@ Details: [docs/plan.en.md](docs/plan.en.md) · Deutsch: [docs/plan.md](docs/plan
 - English: [docs/rules.en.md](docs/rules.en.md)
 - Deutsch: [docs/regeln.md](docs/regeln.md)
 
-## Tech stack (planned)
+## Tech stack
 
-TypeScript · Svelte · Vite · IndexedDB · Capacitor · Tauri · Node.js · PostgreSQL · Docker — all open source.
+TypeScript · Svelte 5 · Vite · IndexedDB · Capacitor 8 (Android) — later Tauri, Node.js, PostgreSQL, Docker. All open source.
+
+## Project structure
+
+```
+packages/core      rules and scoring (pure TypeScript, tested)
+packages/i18n      texts (de, en)
+packages/storage   storage interface + IndexedDB
+packages/ui        Svelte screens and components
+apps/web           assembles the modules (browser / app content)
+apps/android       Capacitor Android project
+docs/              rulebook and plan (de, en)
+server/            server (phase 1b, AGPL-3.0)
+```
+
+## Development
+
+Requirements: **Node.js ≥ 24 with npm ≥ 11** (npm 10 fails to install vitest with an internal error), and for Android **JDK 21** and the **Android SDK** (platform 36).
+
+```bash
+npm install
+npm test            # unit tests
+npm run check       # type check (svelte-check)
+npm run dev         # run in the browser
+npm run build       # production build of the web app
+```
+
+### Android (Android 12 / API 31 or newer)
+
+```bash
+export ANDROID_HOME=/path/to/android-sdk
+npm run android:apk
+# APK: apps/android/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The debug APK is signed with the Android debug key and can be installed directly
+(allow "install unknown apps" on the phone). Signed release builds come with phase 4.
 
 ## Contributing
 
