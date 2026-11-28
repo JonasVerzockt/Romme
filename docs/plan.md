@@ -88,7 +88,7 @@ Ein selbst hostbarer Server mit Konten. Die App kann sich anmelden; Zähler und 
 | Rate-Limit | @fastify/rate-limit | MIT |
 | Datenbankzugriff | Kysely (typsicherer SQL-Builder) + pg | MIT |
 | Eingabeprüfung | Zod (gemeinsame Schemas für App und Server) | MIT |
-| Passwort-Hashing | argon2 (Argon2id) | MIT |
+| Passwort-Hashing | Argon2id aus Node.js selbst (`crypto.argon2`, seit Node 24.7) – kein Zusatzpaket | MIT |
 | Logging | pino | MIT |
 | Teilen/Kopieren (App) | @capacitor/share, @capacitor/clipboard | MIT |
 | Später Multiplayer | @fastify/websocket | MIT |
@@ -110,8 +110,10 @@ Ein selbst hostbarer Server mit Konten. Die App kann sich anmelden; Zähler und 
 | POST | `/api/v1/auth/register` | Konto anlegen → Konto-ID + Wiederherstellungscode |
 | POST | `/api/v1/auth/login` | Anmelden → Token |
 | POST | `/api/v1/auth/logout` | Sitzung beenden |
+| POST | `/api/v1/auth/logout-all` | alle Sitzungen beenden |
 | POST | `/api/v1/auth/recover` | neues Passwort mit Wiederherstellungscode → neuer Code |
-| GET/PATCH | `/api/v1/me` | eigenes Konto lesen/ändern (Anzeigename, Passwort; Konto-ID ist fest) |
+| GET/PATCH | `/api/v1/me` | eigenes Konto lesen / Anzeigenamen ändern (Konto-ID ist fest) |
+| POST | `/api/v1/me/password` | Passwort ändern (andere Geräte werden abgemeldet) |
 | GET | `/api/v1/me/export` | Datenexport |
 | DELETE | `/api/v1/me` | Konto löschen |
 
@@ -127,7 +129,7 @@ deploy/            docker-compose.yml, .env.example, Proxy-Beispiel
 ### Schritte
 
 1. **1b.1** ✅ – Server-Grundgerüst, `/health`, `/api/v1/info`, Datenbank + Migrationen, TLS aus Dateien (Neuladen ohne Neustart), Docker-Image + Compose, CI-Tests mit PostgreSQL.
-2. **1b.2** – Registrierung (Konto-ID, Wiederherstellungscode), Anmeldung, Sitzungen, Rate-Limits, `romme-admin`, TLS aus Dateien, Tests.
+2. **1b.2** ✅ – Registrierung (Konto-ID, Wiederherstellungscode), Anmeldung, Sitzungen, Rate-Limits, `romme-admin`, TLS aus Dateien, Tests.
 3. **1b.3** – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto, „Kopieren / Teilen“ für ID und Code.
 4. **1b.4** – Kontolöschung, Datenexport, Passwort-Wiederherstellung, Datenschutz-Vorlage.
 5. **1b.5** – Image in der GitHub Container Registry, Self-Hosting-Anleitung (inkl. Proxmox-LXC), Backup-Anleitung.
@@ -142,6 +144,9 @@ Die App-Version steigt mit 1b auf **1.1.0**.
 | Konto-ID | **Zufällig erzeugt, merkbar, nicht änderbar**, z. B. `bako-tiru-57` (zwei Silbengruppen + zwei Ziffern; ohne Wortliste). Dient zur Anmeldung. |
 | Anzeigename | **3–12 Zeichen**, frei wählbar, darf doppelt vorkommen, jederzeit änderbar. |
 | Anmeldung | Konto-ID + Passwort. |
+| Passwort | **15–128 Zeichen**, keine Zusammensetzungsregeln (NIST SP 800-63B-4: mindestens 15 Zeichen, wenn das Passwort der einzige Faktor ist). |
+| Sitzungen | 90 Tage gültig ab letzter Nutzung; „überall abmelden“ möglich; Passwortänderung meldet andere Geräte ab. |
+| Rate-Limits | pro IP: Registrierung 5/Stunde, Anmeldung 10/Minute, Wiederherstellung 5/Stunde, Konto-Aufrufe 60/Minute. |
 | Passwort vergessen | **Wiederherstellungscode** (einmalig bei der Registrierung angezeigt, nur als Hash gespeichert; nach Benutzung wird ein neuer erzeugt) + **Konsolenbefehl** für den Betreiber (`romme-admin reset-password <id>`). |
 | Sichern/Teilen | Nach der Registrierung: Knopf **„Kopieren / Teilen“** für Konto-ID + Wiederherstellungscode (Capacitor Share und Clipboard, beide MIT). |
 | Registrierung | **Offen für alle**, mit Rate-Limits pro IP-Adresse. |
@@ -232,6 +237,8 @@ Derzeit keine (Entscheidungen zu Phase 1b siehe oben).
 
 ## Quellen zur Technik
 
+- NIST SP 800-63B-4 (Passwortlänge): https://pages.nist.gov/800-63-4/sp800-63b.html
+- Node.js `crypto.argon2`: https://nodejs.org/api/crypto.html
 - OWASP Password Storage Cheat Sheet (Argon2id): https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Capacitor Share/Clipboard: https://capacitorjs.com/docs/apis/share · https://capacitorjs.com/docs/apis/clipboard
 - DSGVO Art. 17 (Löschung), Art. 20 (Datenübertragbarkeit): https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679

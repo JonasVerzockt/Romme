@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { ACCOUNT_ID_PATTERN, RECOVERY_CODE_PATTERN, RegisterResponse } from '@romme/api';
+import type { FastifyInstance } from 'fastify';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { runAdmin } from './admin';
+import { buildApp } from './app';
+import { createDb, migrateToLatest } from './db';
+import {
+  generateAccountId,
+  generateRecoveryCode,
+  hashSecret,
+  needsRehash,
+  verifySecret,
+} from './secrets';
+import { generateTemporaryPassword } from './temporary-password';
+
+const TEST_DB = process.env.ROMME_TEST_DATABASE_URL;
+const PW = 'korrekt-pferd-batterie';
+const PW2 = 'ein-ganz-neues-passwort';
+
+describe('secrets', () => {
+  it('generates memorable account IDs', () => {
+    for (let i = 0; i < 200; i++) expect(generateAccountId()).toMatch(ACCOUNT_ID_PATTERN);
+  });
+
+  it('generates recovery codes without ambiguous characters', () => {
+    for (let i = 0; i < 200; i++) expect(generateRecoveryCode()).toMatch(RECOVERY_CODE_PATTERN);
+  });
+
+  it('hashes with Argon2id (OWASP parameters) and verifies', async () => {
+    const h = await hashSecret('geheim');
+    expect(h).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+    expect(await verifySecret(h, 'geheim')).toBe(true);
+    expect(await verifySecret(h, 'Geheim')).toBe(false);
+    expect(await verifySecret('kaputt', 'geheim')).toBe(false);
+    expect(needsRehash(h)).toBe(false);
+    expect(needsRehash(h.replace('m=19456', 'm=4096'))).toBe(true);
+    // Unicode normalisation: composed and decomposed "ü" are the same password.
+    const u = await hashSecret('Grüße');
+    expect(await verifySecret(u, 'Grüße')).toBe(true);
+  });
+
+  it('makes temporary passwords that satisfy the password rule', () => {
+    expect(generateTemporaryPassword().replace(/-/g, '').length).toBeGreaterThanOrEqual(15);
+  });
+});
+
+describe('registration modes (no database needed)', () => {
+  const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+  afterAll(() => db.destroy());
+
+  it('rejects registration when closed or invite-only', async () => {
+    for (const [mode, error] of [['closed', 'registration_closed'], ['invite', 'registration_invite_only']] as const) {
+      const app = buildApp({ config: { registration: mode, logLevel: 'silent' }, db, tls: null });
+      const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { displayName: 'Anna', password: PW } });
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ error });
+      await app.close();
+    }
+  });
+
+  it('validates the request body', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { displayName: 'Jo', password: 'kurz' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe('validation_failed');
+    expect(res.json().issues.length).toBe(2);
+    await app.close();
+  });
+
+  it('requires a session for /me', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    expect((await app.inject('/api/v1/me')).statusCode).toBe(401);
+    await app.close();
+  });
+});
+
+describe.skipIf(!TEST_DB)('accounts with database', () => {
+  const db = createDb(TEST_DB ?? '');
+  let app: FastifyInstance;
+
+  const post = (url: string, payload: unknown, token?: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/v1${url}`,
+      payload: payload as object,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+  const get = (url: string, token?: string) =>
+    app.inject({ method: 'GET', url: `/api/v1${url}`, headers: token ? { authorization: `Bearer ${token}` } : {} });
+  const register = async (displayName = 'Anna', password = PW) => {
+    const res = await post('/auth/register', { displayName, password });
+    expect(res.statusCode).toBe(201);
+    return RegisterResponse.parse(res.json());
+  };
+
+  beforeAll(async () => {
+    await sql`drop schema public cascade; create schema public`.execute(db);
+    await migrateToLatest(db);
+  });
+  beforeEach(async () => {
+    await db.deleteFrom('users').execute();
+    app?.close();
+    app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null, disableRateLimit: true });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await db.destroy();
+  });
+
+  it('registers with a random ID and a recovery code; stores only hashes', async () => {
+    const r = await register('  Anna  ');
+    expect(r.accountId).toMatch(ACCOUNT_ID_PATTERN);
+    expect(r.recoveryCode).toMatch(RECOVERY_CODE_PATTERN);
+    expect(r.displayName).toBe('Anna');
+    const row = await db.selectFrom('users').selectAll().where('id', '=', r.accountId).executeTakeFirstOrThrow();
+    expect(row.password_hash).not.toContain(PW);
+    expect(row.recovery_hash).not.toContain(r.recoveryCode);
+    const sess = await db.selectFrom('sessions').selectAll().execute();
+    expect(sess).toHaveLength(1);
+    expect(sess[0]!.token_hash).not.toBe(r.session.token);
+  });
+
+  it('allows the same display name twice, with different IDs', async () => {
+    const a = await register('Anna');
+    const b = await register('Anna');
+    expect(a.accountId).not.toBe(b.accountId);
+  });
+
+  it('signs in with ID (case-insensitive) and password', async () => {
+    const r = await register();
+    const ok = await post('/auth/login', { accountId: r.accountId.toUpperCase(), password: PW });
+    expect(ok.statusCode).toBe(200);
+    const me = await get('/me', ok.json().session.token);
+    expect(me.json()).toMatchObject({ accountId: r.accountId, displayName: 'Anna' });
+  });
+
+  it('answers the same for a wrong password and an unknown ID', async () => {
+    const r = await register();
+    const wrong = await post('/auth/login', { accountId: r.accountId, password: 'falsch-falsch-falsch' });
+    const unknown = await post('/auth/login', { accountId: 'zzzz-zzzz-00', password: PW });
+    expect(wrong.statusCode).toBe(401);
+    expect(unknown.statusCode).toBe(401);
+    expect(wrong.json()).toEqual(unknown.json());
+  });
+
+  it('logs out one session or all sessions', async () => {
+    const r = await register();
+    const second = (await post('/auth/login', { accountId: r.accountId, password: PW })).json().session.token;
+    expect((await post('/auth/logout', {}, r.session.token)).statusCode).toBe(204);
+    expect((await get('/me', r.session.token)).statusCode).toBe(401);
+    expect((await get('/me', second)).statusCode).toBe(200);
+    const third = (await post('/auth/login', { accountId: r.accountId, password: PW })).json().session.token;
+    expect((await post('/auth/logout-all', {}, third)).statusCode).toBe(204);
+    expect((await get('/me', second)).statusCode).toBe(401);
+    expect((await get('/me', third)).statusCode).toBe(401);
+  });
+
+  it('rejects expired sessions', async () => {
+    const r = await register();
+    await db.updateTable('sessions').set({ expires_at: new Date(Date.now() - 1000) }).execute();
+    expect((await get('/me', r.session.token)).statusCode).toBe(401);
+    expect(await db.selectFrom('sessions').selectAll().execute()).toHaveLength(0);
+  });
+
+  it('changes the display name (3–12 characters)', async () => {
+    const r = await register();
+    const ok = await app.inject({
+      method: 'PATCH', url: '/api/v1/me', payload: { displayName: 'Anna-Lena' },
+      headers: { authorization: `Bearer ${r.session.token}` },
+    });
+    expect(ok.json().displayName).toBe('Anna-Lena');
+    const bad = await app.inject({
+      method: 'PATCH', url: '/api/v1/me', payload: { displayName: 'A' },
+      headers: { authorization: `Bearer ${r.session.token}` },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('recovers with the recovery code, which is then replaced; other sessions end', async () => {
+    const r = await register();
+    const rec = await post('/auth/recover', {
+      accountId: r.accountId,
+      recoveryCode: r.recoveryCode.toLowerCase().replace(/-/g, ' '),
+      newPassword: PW2,
+    });
+    expect(rec.statusCode).toBe(200);
+    const next = rec.json();
+    expect(next.recoveryCode).toMatch(RECOVERY_CODE_PATTERN);
+    expect(next.recoveryCode).not.toBe(r.recoveryCode);
+    expect((await get('/me', r.session.token)).statusCode).toBe(401);
+    expect((await get('/me', next.session.token)).statusCode).toBe(200);
+    expect((await post('/auth/login', { accountId: r.accountId, password: PW })).statusCode).toBe(401);
+    expect((await post('/auth/login', { accountId: r.accountId, password: PW2 })).statusCode).toBe(200);
+    // The old code no longer works.
+    const again = await post('/auth/recover', { accountId: r.accountId, recoveryCode: r.recoveryCode, newPassword: PW });
+    expect(again.statusCode).toBe(401);
+  });
+
+  it('changes the password and signs out other devices', async () => {
+    const r = await register();
+    const other = (await post('/auth/login', { accountId: r.accountId, password: PW })).json().session.token;
+    expect((await post('/me/password', { currentPassword: 'falsch-falsch-falsch', newPassword: PW2 }, r.session.token)).statusCode).toBe(401);
+    expect((await post('/me/password', { currentPassword: PW, newPassword: PW2 }, r.session.token)).statusCode).toBe(204);
+    expect((await get('/me', r.session.token)).statusCode).toBe(200);
+    expect((await get('/me', other)).statusCode).toBe(401);
+  });
+
+  it('romme-admin resets a password and signs out everywhere', async () => {
+    const r = await register();
+    const res = await runAdmin(db, ['reset-password', r.accountId.toUpperCase()]);
+    expect(res.exitCode).toBe(0);
+    const temp = res.output.split('\n').find((l) => l.startsWith('  '))!.trim();
+    expect((await get('/me', r.session.token)).statusCode).toBe(401);
+    expect((await post('/auth/login', { accountId: r.accountId, password: temp })).statusCode).toBe(200);
+    expect((await runAdmin(db, ['reset-password', 'zzzz-zzzz-00'])).exitCode).toBe(1);
+    expect((await runAdmin(db, ['reset-password', 'kaputt'])).exitCode).toBe(2);
+    expect((await runAdmin(db, ['unbekannt'])).exitCode).toBe(2);
+  });
+
+  it('limits sign-in attempts per IP address', async () => {
+    const limited = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const codes: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await limited.inject({
+        method: 'POST', url: '/api/v1/auth/login',
+        payload: { accountId: 'zzzz-zzzz-00', password: 'x' },
+      });
+      codes.push(res.statusCode);
+    }
+    expect(codes.slice(0, 10).every((c) => c === 401)).toBe(true);
+    expect(codes[10]).toBe(429);
+    await limited.close();
+  });
+});

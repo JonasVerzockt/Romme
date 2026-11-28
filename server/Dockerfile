@@ -16,6 +16,9 @@ WORKDIR /app
 # The bundle contains all dependencies; no node_modules needed at runtime.
 COPY --from=build /src/server/dist ./dist
 COPY server/LICENSE ./LICENSE
+# Operator command: docker compose exec server romme-admin help
+RUN printf '#!/bin/sh\nexec node /app/dist/admin.js "$@"\n' > /usr/local/bin/romme-admin \
+ && chmod 755 /usr/local/bin/romme-admin
 USER node
 EXPOSE 7843
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

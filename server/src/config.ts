@@ -15,6 +15,8 @@ export interface ServerConfig {
   /** null = plain HTTP, only allowed with ROMME_ALLOW_HTTP=true (local testing). */
   tls: TlsConfig | null;
   registration: RegistrationMode;
+  /** Trust X-Forwarded-For (only behind your own reverse proxy). */
+  trustProxy: boolean;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -62,6 +64,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseUrl,
     tls,
     registration: registration.data!,
+    trustProxy: env.ROMME_TRUST_PROXY === 'true',
     logLevel,
   };
 }

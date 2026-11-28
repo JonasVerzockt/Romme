@@ -88,7 +88,7 @@ A self-hostable server with accounts. The app can sign in; the score keeper and 
 | Rate limiting | @fastify/rate-limit | MIT |
 | Database access | Kysely (type-safe SQL builder) + pg | MIT |
 | Input validation | Zod (shared schemas for app and server) | MIT |
-| Password hashing | argon2 (Argon2id) | MIT |
+| Password hashing | Argon2id built into Node.js (`crypto.argon2`, since Node 24.7) – no extra package | MIT |
 | Logging | pino | MIT |
 | Share/copy (app) | @capacitor/share, @capacitor/clipboard | MIT |
 | Later multiplayer | @fastify/websocket | MIT |
@@ -110,8 +110,10 @@ A self-hostable server with accounts. The app can sign in; the score keeper and 
 | POST | `/api/v1/auth/register` | create account → account ID + recovery code |
 | POST | `/api/v1/auth/login` | sign in → token |
 | POST | `/api/v1/auth/logout` | end session |
+| POST | `/api/v1/auth/logout-all` | end all sessions |
 | POST | `/api/v1/auth/recover` | new password with recovery code → new code |
-| GET/PATCH | `/api/v1/me` | read/change own account (display name, password; account ID is fixed) |
+| GET/PATCH | `/api/v1/me` | read own account / change display name (account ID is fixed) |
+| POST | `/api/v1/me/password` | change password (other devices are signed out) |
 | GET | `/api/v1/me/export` | data export |
 | DELETE | `/api/v1/me` | delete account |
 
@@ -127,7 +129,7 @@ deploy/            docker-compose.yml, .env.example, proxy example
 ### Steps
 
 1. **1b.1** ✅ – server skeleton, `/health`, `/api/v1/info`, database + migrations, TLS from files (reload without restart), Docker image + Compose, CI tests with PostgreSQL.
-2. **1b.2** – registration (account ID, recovery code), sign-in, sessions, rate limits, `romme-admin`, TLS from files, tests.
+2. **1b.2** ✅ – registration (account ID, recovery code), sign-in, sessions, rate limits, `romme-admin`, TLS from files, tests.
 3. **1b.3** – app: settings with server address, sign in/register/account, "Copy / Share" for ID and code.
 4. **1b.4** – account deletion, data export, password recovery, privacy template.
 5. **1b.5** – image in the GitHub Container Registry, self-hosting guide (incl. Proxmox LXC), backup guide.
@@ -142,6 +144,9 @@ The app version goes to **1.1.0** with 1b.
 | Account ID | **Randomly generated, memorable, not changeable**, e.g. `bako-tiru-57` (two syllable groups + two digits; no word list). Used to sign in. |
 | Display name | **3–12 characters**, free choice, may repeat, changeable at any time. |
 | Sign-in | account ID + password. |
+| Password | **15–128 characters**, no composition rules (NIST SP 800-63B-4: at least 15 characters when the password is the only factor). |
+| Sessions | valid for 90 days from last use; "sign out everywhere" available; changing the password signs out other devices. |
+| Rate limits | per IP: registration 5/hour, sign-in 10/minute, recovery 5/hour, account calls 60/minute. |
 | Forgot password | **Recovery code** (shown once at registration, stored only as a hash; a new one is issued after use) + **console command** for the operator (`romme-admin reset-password <id>`). |
 | Save/share | After registration: a **"Copy / Share"** button for account ID + recovery code (Capacitor Share and Clipboard, both MIT). |
 | Registration | **Open to everyone**, with rate limits per IP address. |
@@ -232,6 +237,8 @@ None at the moment (decisions for phase 1b see above).
 
 ## Technical sources
 
+- NIST SP 800-63B-4 (password length): https://pages.nist.gov/800-63-4/sp800-63b.html
+- Node.js `crypto.argon2`: https://nodejs.org/api/crypto.html
 - OWASP Password Storage Cheat Sheet (Argon2id): https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Capacitor Share/Clipboard: https://capacitorjs.com/docs/apis/share · https://capacitorjs.com/docs/apis/clipboard
 - GDPR Art. 17 (erasure), Art. 20 (data portability): https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679

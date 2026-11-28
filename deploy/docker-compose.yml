@@ -34,6 +34,7 @@ services:
       ROMME_TLS_KEY_FILE: /certs/${ROMME_KEY_NAME:-privkey.pem}
       ROMME_REGISTRATION: ${ROMME_REGISTRATION:-open}
       ROMME_LOG_LEVEL: ${ROMME_LOG_LEVEL:-info}
+      ROMME_TRUST_PROXY: ${ROMME_TRUST_PROXY:-false}
     volumes:
       # Certificate and key from the operator's own ACME tool (read-only).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro

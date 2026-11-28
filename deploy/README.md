@@ -1,6 +1,6 @@
-# Self-hosting (preview, phase 1b.1)
+# Self-hosting (preview, phase 1b.2)
 
-> The server currently offers only `/health` and `/api/v1/info`. Accounts follow in 1b.2.
+> The server offers accounts (register, sign in, recovery) but the app cannot use them yet (1b.3).
 > A full guide (incl. Proxmox LXC and backups) follows in 1b.5.
 
 ## Requirements
@@ -23,6 +23,17 @@ curl https://your-domain:7843/health
 The server reloads renewed certificate files automatically (checked every 60 s),
 no restart needed. Database migrations run automatically on start-up.
 
+## Administration
+
+```bash
+docker compose exec server romme-admin help
+docker compose exec server romme-admin reset-password bako-tiru-57
+```
+
+`reset-password` prints a temporary password and signs the account out everywhere.
+Give it to the user privately; they should change it afterwards. Users can also reset
+their password themselves with their recovery code.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -33,6 +44,7 @@ no restart needed. Database migrations run automatically on start-up.
 | `ROMME_CERT_NAME` / `ROMME_KEY_NAME` | `fullchain.pem` / `privkey.pem` | file names |
 | `ROMME_REGISTRATION` | `open` | `open`, `invite` or `closed` |
 | `ROMME_LOG_LEVEL` | `info` | log level |
+| `ROMME_TRUST_PROXY` | `false` | `true` only behind your own reverse proxy (for correct client IPs in rate limits) |
 
 Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
 `ROMME_TLS_KEY_FILE`, `ROMME_LISTEN_PORT` (port inside the container, 7843),

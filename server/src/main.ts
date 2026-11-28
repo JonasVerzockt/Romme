@@ -3,6 +3,7 @@ import type { Server as HttpsServer } from 'node:https';
 import { buildApp } from './app';
 import { ConfigError, loadConfig } from './config';
 import { createDb, migrateToLatest, waitForDb } from './db';
+import { deleteExpiredSessions } from './sessions';
 import { readTls, watchTls } from './tls';
 import { VERSION } from './version';
 
@@ -42,8 +43,17 @@ async function main() {
     );
   }
 
+  // Remove expired sessions once per hour.
+  const cleanup = setInterval(() => {
+    deleteExpiredSessions(db)
+      .then((n) => n && log.info({ removed: n }, 'Expired sessions removed'))
+      .catch((err) => log.warn({ err }, 'Session cleanup failed'));
+  }, 60 * 60 * 1000);
+  cleanup.unref();
+
   const shutdown = async (signal: string) => {
     log.info({ signal }, 'Shutting down');
+    clearInterval(cleanup);
     stopWatching();
     await app.close();
     await db.destroy();

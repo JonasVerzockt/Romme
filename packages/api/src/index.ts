@@ -33,3 +33,116 @@ export const ErrorResponse = z.object({
   message: z.string().optional(),
 });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
+
+// ---------------------------------------------------------------------------
+// Accounts and sign-in (phase 1b.2)
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimum password length. NIST SP 800-63B-4 requires at least 15 characters
+ * for passwords used as the only authentication factor.
+ */
+export const PASSWORD_MIN_LENGTH = 15;
+export const PASSWORD_MAX_LENGTH = 128;
+export const DISPLAY_NAME_MIN = 3;
+export const DISPLAY_NAME_MAX = 12;
+
+/** Account IDs look like "bako-tiru-57": two syllable groups and two digits. */
+export const ACCOUNT_ID_PATTERN = /^[a-z]{4}-[a-z]{4}-\d{2}$/;
+/** Recovery codes look like "ABCD-EFGH-JKLM-NPQR" (no 0/O/1/I). */
+export const RECOVERY_CODE_PATTERN = /^[2-9A-HJ-NP-Z]{4}(-[2-9A-HJ-NP-Z]{4}){3}$/;
+
+/** Number of user-visible characters (code points), as PostgreSQL counts them. */
+export function charCount(s: string): number {
+  return [...s].length;
+}
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+
+export const DisplayName = z
+  .string()
+  .transform((s) => s.trim().replace(/\s+/g, ' '))
+  .refine((s) => !CONTROL_CHARS.test(s), 'invalid_characters')
+  .refine((s) => charCount(s) >= DISPLAY_NAME_MIN && charCount(s) <= DISPLAY_NAME_MAX, 'invalid_length');
+
+export const Password = z
+  .string()
+  .refine((s) => charCount(s) >= PASSWORD_MIN_LENGTH, 'too_short')
+  .refine((s) => charCount(s) <= PASSWORD_MAX_LENGTH, 'too_long');
+
+/** Accepts upper case and surrounding spaces, e.g. "Bako-Tiru-57 ". */
+export const AccountId = z
+  .string()
+  .transform((s) => s.trim().toLowerCase())
+  .refine((s) => ACCOUNT_ID_PATTERN.test(s), 'invalid_account_id');
+
+/** Accepts lower case, spaces and missing dashes, e.g. "abcd efgh jklm npqr". */
+export const RecoveryCode = z
+  .string()
+  .transform((s) => s.toUpperCase().replace(/[^0-9A-Z]/g, ''))
+  .refine((s) => s.length === 16, 'invalid_recovery_code')
+  .transform((s) => s.match(/.{4}/g)!.join('-'))
+  .refine((s) => RECOVERY_CODE_PATTERN.test(s), 'invalid_recovery_code');
+
+export const Session = z.object({
+  token: z.string(),
+  expiresAt: z.string(),
+});
+export type Session = z.infer<typeof Session>;
+
+export const RegisterRequest = z.object({ displayName: DisplayName, password: Password });
+export type RegisterRequest = z.input<typeof RegisterRequest>;
+export const RegisterResponse = z.object({
+  accountId: z.string(),
+  displayName: z.string(),
+  /** Shown once; the server keeps only a hash. */
+  recoveryCode: z.string(),
+  session: Session,
+});
+export type RegisterResponse = z.infer<typeof RegisterResponse>;
+
+export const LoginRequest = z.object({ accountId: AccountId, password: z.string().max(PASSWORD_MAX_LENGTH * 4) });
+export type LoginRequest = z.input<typeof LoginRequest>;
+export const LoginResponse = z.object({ session: Session });
+export type LoginResponse = z.infer<typeof LoginResponse>;
+
+export const RecoverRequest = z.object({
+  accountId: AccountId,
+  recoveryCode: RecoveryCode,
+  newPassword: Password,
+});
+export type RecoverRequest = z.input<typeof RecoverRequest>;
+export const RecoverResponse = z.object({
+  /** The old code is used up; this new one replaces it. */
+  recoveryCode: z.string(),
+  session: Session,
+});
+export type RecoverResponse = z.infer<typeof RecoverResponse>;
+
+export const MeResponse = z.object({
+  accountId: z.string(),
+  displayName: z.string(),
+  createdAt: z.string(),
+});
+export type MeResponse = z.infer<typeof MeResponse>;
+
+export const UpdateMeRequest = z.object({ displayName: DisplayName });
+export type UpdateMeRequest = z.input<typeof UpdateMeRequest>;
+
+export const ChangePasswordRequest = z.object({
+  currentPassword: z.string().max(PASSWORD_MAX_LENGTH * 4),
+  newPassword: Password,
+});
+export type ChangePasswordRequest = z.input<typeof ChangePasswordRequest>;
+
+/** Error codes returned as `{ "error": "<code>" }`. */
+export type ErrorCode =
+  | 'not_found'
+  | 'validation_failed'
+  | 'registration_closed'
+  | 'registration_invite_only'
+  | 'invalid_credentials'
+  | 'unauthorized'
+  | 'rate_limited'
+  | 'internal_error';
