@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "sync": "cap sync android",
-    "apk": "cd android && ./gradlew assembleDebug"
+    "apk": "cd android && sh ./gradlew assembleDebug"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",

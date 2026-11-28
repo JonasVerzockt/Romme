@@ -27,7 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+          cache: gradle
 
       - name: Check that the tag matches package.json
         run: |
@@ -60,13 +60,13 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
             export ROMME_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
-            ./gradlew assembleRelease
+            sh ./gradlew assembleRelease
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Romme-$VERSION.apk"
             rm -f "$RUNNER_TEMP/release.jks"
             echo "PRERELEASE=" >> "$GITHUB_ENV"
           else
             echo "::warning::No signing secrets set – building a debug APK."
-            ./gradlew assembleDebug
+            sh ./gradlew assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/Romme-$VERSION-debug.apk"
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
