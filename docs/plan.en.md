@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.6 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.7 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -28,7 +28,7 @@
 | Phase | Content | Account |
 |---|---|---|
 | **1a – Score keeper (test version)** | Score keeper and rulebook as a PWA, local only. For testing; test-version data is **not carried over** once accounts become mandatory. | no |
-| **1b – Server and accounts** | Docker server: accounts, guest players, statistics, sync. From here on the account rule applies (see below). | from here |
+| **1b – Server and accounts** | Docker server: accounts, guest players, statistics, sync. **Self-hosting package** (see below). From here on the account rule applies. | from here |
 | **2 – Local play** | The game by the rulebook on one device, only against **real people** (account + guest players). Cards, turns, challenge/automatic validation, timer, options. | yes |
 | **3 – Multiplayer** | Online via the Docker server; the server validates moves. | yes |
 | **4 – Store and desktop apps** | iOS, Android (Capacitor), Windows, macOS, Linux (Tauri). | – |
@@ -51,6 +51,7 @@
 
 - **Without an account** (from phase 1b): only the **score keeper** and the **rulebook** can be used; everything stays local.
 - **With an account:** playing (local and multiplayer) and statistics on the server.
+- **Score-keeper games always stay local** – also for signed-in users; they are not included in the server statistics.
 - The **first sign-in** needs a connection to the server; afterwards the app works offline.
 - **Guest players:** one account per device plus any number of guests. Guest statistics stay **local only** on the device.
 - Statistics of both modes are stored on the server in the Docker container (games, placements, points, games left, false challenges).
@@ -59,6 +60,33 @@
 - Practice-mode games (9.14) are not counted in statistics.
 - Note: accounts and statistics are personal data; for users in the EU the GDPR applies
   (source: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679). Plan a privacy policy and a delete function.
+
+## Self-hosting (Docker, from phase 1b)
+
+Anyone should be able to run the app with their own server.
+
+| Service | Purpose |
+|---|---|
+| `romme-server` | Node.js: accounts, statistics, sync, later multiplayer; also serves the PWA |
+| `romme-db` | PostgreSQL |
+| `proxy` (optional) | HTTPS, e.g. Caddy or Traefik |
+
+- In the repo: `Dockerfile`, `docker-compose.yml`, `.env.example` (no real passwords in the repo), self-hosting guide.
+- Prebuilt images via the GitHub Container Registry, built with GitHub Actions.
+- **Server address configurable in the app:** default is the project's server; an own instance can be entered. Accounts are valid only on the server where they were created.
+- Operators of their own instance are responsible for data protection (GDPR) themselves.
+
+## Licenses
+
+| Part | License | File |
+|---|---|---|
+| App, core module, documentation (everything except `server/`) | MIT | `LICENSE` |
+| Server (`server/`) | AGPL-3.0 | `server/LICENSE` |
+
+- MIT keeps the app suitable for the stores (App Store, Play Store).
+- AGPL-3.0 ensures that modified, publicly operated servers must publish their source code.
+- The building blocks used (Svelte, Vite, Capacitor, Tauri, TypeScript, Node.js, PostgreSQL) are MIT, Apache-2.0 or PostgreSQL License and therefore compatible with both licenses; their license notices are shipped with the build (`THIRD-PARTY-NOTICES`). The Tauri logo (CC-BY-NC-ND) is not used.
+- Note: not legal advice.
 
 ## Architecture
 
@@ -72,7 +100,7 @@
 | Translations | one JSON file per language | – |
 | Store apps iOS/Android | Capacitor | MIT |
 | Desktop apps Windows, macOS, Linux | Tauri | MIT / Apache-2.0 |
-| Server | Node.js + WebSocket, as a Docker container | MIT / Apache-2.0 |
+| Server | Node.js + WebSocket, as a Docker container (Docker Compose) | Node.js: MIT · own code: AGPL-3.0 |
 | Database | PostgreSQL | PostgreSQL License (open source) |
 
 ### Module layout
@@ -92,7 +120,7 @@ Principle: **rules are data**, not hard-wired into the UI. The core module is us
 
 ## Open questions
 
-1. **Score keeper with an account:** should games counted with the score keeper also go into the server statistics for signed-in users, or do score-keeper games always stay local?
+None at the moment.
 
 ## Technical sources
 
@@ -102,4 +130,6 @@ Principle: **rules are data**, not hard-wired into the UI. The core module is us
 - Capacitor: https://capacitorjs.com · iOS requirements: https://capacitorjs.com/docs/ios
 - Tauri: https://tauri.app · prerequisites: https://v2.tauri.app/start/prerequisites/ · distribution: https://v2.tauri.app/distribute/
 - Flatpak: https://flatpak.org · F-Droid: https://f-droid.org
-- Node.js: https://nodejs.org · Docker: https://www.docker.com · PostgreSQL: https://www.postgresql.org/about/licence/
+- Node.js: https://nodejs.org · Docker: https://www.docker.com · Docker Compose: https://docs.docker.com/compose/
+- GitHub Container Registry: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
+- Licenses: https://choosealicense.com/licenses/mit/ · https://choosealicense.com/licenses/agpl-3.0/ · https://www.gnu.org/licenses/agpl-3.0.txt · Apache/GPL compatibility: https://www.apache.org/licenses/GPL-compatibility.html · PostgreSQL: https://www.postgresql.org/about/licence/

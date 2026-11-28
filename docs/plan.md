@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.6 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.7 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -28,7 +28,7 @@
 | Phase | Inhalt | Konto |
 |---|---|---|
 | **1a – Zähler (Testversion)** | Zähler und Regelwerk als PWA, nur lokal. Dient zum Testen; Daten der Testversion werden **nicht übernommen**, sobald die Kontopflicht kommt. | nein |
-| **1b – Server und Konten** | Docker-Server: Konten, Gastspieler, Statistik, Synchronisierung. Ab hier gilt die Kontopflicht (siehe unten). | ab hier |
+| **1b – Server und Konten** | Docker-Server: Konten, Gastspieler, Statistik, Synchronisierung. **Self-Hosting-Paket** (siehe unten). Ab hier gilt die Kontopflicht. | ab hier |
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
 | **4 – Store- und Desktop-Apps** | iOS, Android (Capacitor), Windows, macOS, Linux (Tauri). | – |
@@ -51,6 +51,7 @@
 
 - **Ohne Konto** (ab Phase 1b): nur **Zähler** und **Regelwerk** nutzbar, alles bleibt lokal.
 - **Mit Konto:** Spielen (lokal und Multiplayer) und Statistik auf dem Server.
+- **Zähler-Partien bleiben immer lokal** – auch bei angemeldeten Nutzern; sie gehen nicht in die Server-Statistik ein.
 - Die **erste Anmeldung** braucht eine Verbindung zum Server; danach ist die App offline nutzbar.
 - **Gastspieler:** Ein Konto pro Gerät, dazu beliebig viele Gäste. Gast-Statistiken bleiben **nur lokal** auf dem Gerät.
 - Statistiken beider Modi werden auf dem Server im Docker-Container gespeichert (Spiele, Platzierungen, Punkte, Verlassen von Spielen, Fehlmeldungen).
@@ -59,6 +60,33 @@
 - Spiele im Übungsmodus (9.14) zählen nicht in die Statistik.
 - Hinweis: Konten und Statistiken sind personenbezogene Daten; bei Nutzern in der EU gilt die DSGVO
   (Quelle: https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679). Datenschutzerklärung und Löschfunktion einplanen.
+
+## Self-Hosting (Docker, ab Phase 1b)
+
+Jeder soll die App mit eigenem Server betreiben können.
+
+| Dienst | Aufgabe |
+|---|---|
+| `romme-server` | Node.js: Konten, Statistik, Synchronisierung, später Multiplayer; liefert auch die PWA aus |
+| `romme-db` | PostgreSQL |
+| `proxy` (optional) | HTTPS, z. B. Caddy oder Traefik |
+
+- Im Repo: `Dockerfile`, `docker-compose.yml`, `.env.example` (keine echten Passwörter im Repo), Self-Hosting-Anleitung.
+- Fertige Images über die GitHub Container Registry, gebaut per GitHub Actions.
+- **Server-Adresse in der App einstellbar:** Standard ist der Server des Projekts, eine eigene Instanz kann eingetragen werden. Konten gelten jeweils nur auf dem Server, auf dem sie angelegt wurden.
+- Betreiber einer eigenen Instanz sind selbst für Datenschutz (DSGVO) verantwortlich.
+
+## Lizenzen
+
+| Teil | Lizenz | Datei |
+|---|---|---|
+| App, core-Modul, Dokumentation (alles außer `server/`) | MIT | `LICENSE` |
+| Server (`server/`) | AGPL-3.0 | `server/LICENSE` |
+
+- MIT hält die App store-tauglich (App Store, Play Store).
+- AGPL-3.0 sorgt dafür, dass veränderte, öffentlich betriebene Server ihren Quellcode offenlegen müssen.
+- Verwendete Bausteine (Svelte, Vite, Capacitor, Tauri, TypeScript, Node.js, PostgreSQL) sind MIT, Apache-2.0 oder PostgreSQL License und damit mit beiden Lizenzen verträglich; ihre Lizenzhinweise werden im Build mitgeliefert (`THIRD-PARTY-NOTICES`). Das Tauri-Logo (CC-BY-NC-ND) wird nicht verwendet.
+- Hinweis: keine Rechtsberatung.
 
 ## Architektur
 
@@ -72,7 +100,7 @@
 | Übersetzungen | JSON-Dateien je Sprache | – |
 | Store-Apps iOS/Android | Capacitor | MIT |
 | Desktop-Apps Windows, macOS, Linux | Tauri | MIT / Apache-2.0 |
-| Server | Node.js + WebSocket, als Docker-Container | MIT / Apache-2.0 |
+| Server | Node.js + WebSocket, als Docker-Container (Docker Compose) | Node.js: MIT · eigener Code: AGPL-3.0 |
 | Datenbank | PostgreSQL | PostgreSQL License (Open Source) |
 
 ### Modulaufbau
@@ -92,7 +120,7 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-1. **Zähler mit Konto:** Sollen Partien, die mit dem Zähler gezählt werden, bei angemeldeten Nutzern ebenfalls in die Server-Statistik eingehen, oder bleiben Zähler-Partien immer lokal?
+Derzeit keine.
 
 ## Quellen zur Technik
 
@@ -102,4 +130,6 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 - Capacitor: https://capacitorjs.com · iOS-Voraussetzungen: https://capacitorjs.com/docs/ios
 - Tauri: https://tauri.app · Voraussetzungen: https://v2.tauri.app/start/prerequisites/ · Auslieferung: https://v2.tauri.app/distribute/
 - Flatpak: https://flatpak.org · F-Droid: https://f-droid.org
-- Node.js: https://nodejs.org · Docker: https://www.docker.com · PostgreSQL: https://www.postgresql.org/about/licence/
+- Node.js: https://nodejs.org · Docker: https://www.docker.com · Docker Compose: https://docs.docker.com/compose/
+- GitHub Container Registry: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
+- Lizenzen: https://choosealicense.com/licenses/mit/ · https://choosealicense.com/licenses/agpl-3.0/ · https://www.gnu.org/licenses/agpl-3.0.txt · Apache/GPL-Verträglichkeit: https://www.apache.org/licenses/GPL-compatibility.html · PostgreSQL: https://www.postgresql.org/about/licence/
