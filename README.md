@@ -3,7 +3,7 @@
 An open-source app for **Rommé** (German contract rummy, played in 8 rounds with fixed contracts):
 a score keeper first, later the full game – locally on one device and online multiplayer.
 
-> **Status:** app **1.0.2** – score keeper (phase 1a), Android first. Plan: v0.9.
+> **Status:** app **1.0.2** – score keeper (phase 1a), Android first. Plan: v0.10.
 
 ## Planned features
 

@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.9 · App: 1.0.2 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.10 · App: 1.0.2 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -27,7 +27,7 @@
 
 | Phase | Inhalt | Konto |
 |---|---|---|
-| **1a – Zähler (Testversion), App 1.0** | Zähler und Regelwerk, nur lokal. **Zuerst als Android-App** (Capacitor, Android 12+), zusätzlich im Browser nutzbar. Dient zum Testen; Daten der Testversion werden **nicht übernommen**, sobald die Kontopflicht kommt. | nein |
+| **1a – Zähler (Testversion), App 1.0** | Zähler und Regelwerk, nur lokal. **Zuerst als Android-App** (Capacitor, Android 12+), zusätzlich im Browser nutzbar. Die Daten der Testversion **bleiben erhalten**. | nein |
 | **1b – Server und Konten** | Docker-Server: Konten, Gastspieler, Statistik, Synchronisierung. **Self-Hosting-Paket** (siehe unten). Ab hier gilt die Kontopflicht. | ab hier |
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
@@ -90,16 +90,16 @@ Ein selbst hostbarer Server mit Konten. Die App kann sich anmelden; Zähler und 
 | Eingabeprüfung | Zod (gemeinsame Schemas für App und Server) | MIT |
 | Passwort-Hashing | argon2 (Argon2id) | MIT |
 | Logging | pino | MIT |
-| E-Mail (optional) | Nodemailer über SMTP des Betreibers | MIT-0 |
+| Teilen/Kopieren (App) | @capacitor/share, @capacitor/clipboard | MIT |
 | Später Multiplayer | @fastify/websocket | MIT |
 
 ### Sicherheit und Datenschutz
 
 - Passwörter mit **Argon2id**, mindestens 19 MiB Speicher, 2 Iterationen, Parallelität 1 (OWASP-Empfehlung).
 - Sitzungen als zufällige Tokens; in der Datenbank nur als Hash gespeichert, ablaufend, einzeln widerrufbar (z. B. „überall abmelden“).
-- Nur **HTTPS** (Android blockiert unverschlüsseltes HTTP standardmäßig); TLS über den Proxy.
+- Nur **HTTPS** (Android blockiert unverschlüsseltes HTTP standardmäßig); TLS direkt im Server oder über einen optionalen Proxy.
 - Rate-Limits für Anmeldung und Registrierung.
-- **DSGVO:** Datensparsamkeit (nur Anmeldename, Anzeigename, Passwort-Hash, ggf. E-Mail), Konto löschen (Art. 17), Datenexport als JSON (Art. 20), Datenschutzerklärung als Vorlage für Betreiber. Rechtliche Pflichten (z. B. Impressum) muss jeder Betreiber selbst prüfen – keine Rechtsberatung.
+- **DSGVO:** Datensparsamkeit (nur Konto-ID, Anzeigename, Passwort- und Wiederherstellungscode-Hash, keine E-Mail), Konto löschen (Art. 17), Datenexport als JSON (Art. 20), Datenschutzerklärung als Vorlage für Betreiber. Rechtliche Pflichten (z. B. Impressum) muss jeder Betreiber selbst prüfen – keine Rechtsberatung.
 
 ### API (Entwurf)
 
@@ -107,10 +107,11 @@ Ein selbst hostbarer Server mit Konten. Die App kann sich anmelden; Zähler und 
 |---|---|---|
 | GET | `/health` | Lebenszeichen für Docker/Monitoring |
 | GET | `/api/v1/info` | Server-Version, Registrierungsmodus |
-| POST | `/api/v1/auth/register` | Konto anlegen |
+| POST | `/api/v1/auth/register` | Konto anlegen → Konto-ID + Wiederherstellungscode |
 | POST | `/api/v1/auth/login` | Anmelden → Token |
 | POST | `/api/v1/auth/logout` | Sitzung beenden |
-| GET/PATCH | `/api/v1/me` | eigenes Konto lesen/ändern (Anzeigename, Passwort) |
+| POST | `/api/v1/auth/recover` | neues Passwort mit Wiederherstellungscode → neuer Code |
+| GET/PATCH | `/api/v1/me` | eigenes Konto lesen/ändern (Anzeigename, Passwort; Konto-ID ist fest) |
 | GET | `/api/v1/me/export` | Datenexport |
 | DELETE | `/api/v1/me` | Konto löschen |
 
@@ -126,21 +127,28 @@ deploy/            docker-compose.yml, .env.example, Proxy-Beispiel
 ### Schritte
 
 1. **1b.1** – Server-Grundgerüst, `/health`, Datenbank + Migrationen, Docker Compose, CI-Tests mit PostgreSQL.
-2. **1b.2** – Registrierung, Anmeldung, Sitzungen, Rate-Limits, Tests.
-3. **1b.3** – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto.
-4. **1b.4** – Kontolöschung, Datenexport, Datenschutz-Vorlage.
-5. **1b.5** – Image in der GitHub Container Registry, Self-Hosting-Anleitung, Backup-Anleitung.
+2. **1b.2** – Registrierung (Konto-ID, Wiederherstellungscode), Anmeldung, Sitzungen, Rate-Limits, `romme-admin`, TLS aus Dateien, Tests.
+3. **1b.3** – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto, „Kopieren / Teilen“ für ID und Code.
+4. **1b.4** – Kontolöschung, Datenexport, Passwort-Wiederherstellung, Datenschutz-Vorlage.
+5. **1b.5** – Image in der GitHub Container Registry, Self-Hosting-Anleitung (inkl. Proxmox-LXC), Backup-Anleitung.
 
 Die App-Version steigt mit 1b auf **1.1.0**.
 
-### Offene Fragen zu Phase 1b
+### Entscheidungen zu Phase 1b
 
-1. **Anmeldung:** Anmeldename + Passwort, oder E-Mail + Passwort?
-2. **E-Mail-Versand:** Gibt es SMTP für Bestätigung und „Passwort vergessen“? Ohne E-Mail ist ein Passwort-Reset nur über den Betreiber möglich.
-3. **Hosting:** Domain und HTTPS für den Projekt-Server vorhanden? Läuft dort schon ein Reverse-Proxy?
-4. **Daten der Testversion:** Da Zähler-Partien ohnehin lokal bleiben und der Zähler ohne Konto nutzbar ist – sollen die Daten aus 1.0.x erhalten bleiben (statt verworfen zu werden)?
-5. **Registrierung** auf dem Projekt-Server: offen für alle oder nur mit Einladung?
-6. **Anzeigenamen:** eindeutig auf dem Server oder frei wählbar?
+| Thema | Entscheidung |
+|---|---|
+| E-Mail | **Kein E-Mail-Versand.** Keine E-Mail-Adresse im Konto. |
+| Konto-ID | **Zufällig erzeugt, merkbar, nicht änderbar**, z. B. `bako-tiru-57` (zwei Silbengruppen + zwei Ziffern; ohne Wortliste). Dient zur Anmeldung. |
+| Anzeigename | **3–12 Zeichen**, frei wählbar, darf doppelt vorkommen, jederzeit änderbar. |
+| Anmeldung | Konto-ID + Passwort. |
+| Passwort vergessen | **Wiederherstellungscode** (einmalig bei der Registrierung angezeigt, nur als Hash gespeichert; nach Benutzung wird ein neuer erzeugt) + **Konsolenbefehl** für den Betreiber (`romme-admin reset-password <id>`). |
+| Sichern/Teilen | Nach der Registrierung: Knopf **„Kopieren / Teilen“** für Konto-ID + Wiederherstellungscode (Capacitor Share und Clipboard, beide MIT). |
+| Registrierung | **Offen für alle**, mit Rate-Limits pro IP-Adresse. |
+| Daten der Testversion | **Bleiben erhalten** (Zähler-Partien sind ohnehin lokal). |
+| Projekt-Server | **Proxmox-LXC mit Debian 13**, Container-Optionen `nesting=1` und `keyctl=1`, darin Docker. |
+| HTTPS | Ohne Reverse-Proxy: Der Server liest **Zertifikat und Schlüssel aus Dateien** (Pfade per `.env`) und lädt sie bei Erneuerung neu. Wie das Zertifikat beschafft wird, entscheidet der Betreiber (beim Projekt-Server: eigenes ACME-Werkzeug per DNS-API). |
+| Port | **Nicht 443, 8443 oder 4443.** Standard `7843`, per `.env` änderbar. Die App-Adresse lautet dann z. B. `https://romme.example.de:7843`. |
 
 ## Konten und Statistik (Server)
 
@@ -164,7 +172,7 @@ Jeder soll die App mit eigenem Server betreiben können.
 |---|---|
 | `romme-server` | Node.js: Konten, Statistik, Synchronisierung, später Multiplayer; liefert auch die PWA aus |
 | `romme-db` | PostgreSQL |
-| `proxy` (optional) | HTTPS, z. B. Caddy oder Traefik |
+| `proxy` (optional) | Reverse-Proxy, z. B. Caddy oder Traefik – nicht nötig, der Server kann TLS selbst (Zertifikat aus Dateien) |
 
 - Im Repo: `Dockerfile`, `docker-compose.yml`, `.env.example` (keine echten Passwörter im Repo), Self-Hosting-Anleitung.
 - Fertige Images über die GitHub Container Registry, gebaut per GitHub Actions.
@@ -220,14 +228,17 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-Siehe „Offene Fragen zu Phase 1b“.
+Derzeit keine (Entscheidungen zu Phase 1b siehe oben).
 
 ## Quellen zur Technik
 
 - OWASP Password Storage Cheat Sheet (Argon2id): https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
-- Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Nodemailer: https://nodemailer.com
+- Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Capacitor Share/Clipboard: https://capacitorjs.com/docs/apis/share · https://capacitorjs.com/docs/apis/clipboard
 - DSGVO Art. 17 (Löschung), Art. 20 (Datenübertragbarkeit): https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679
 - Android-Entwickler-Verifizierung: https://developer.android.com/developer-verification
+- Proxmox: Docker im LXC (`nesting`, `keyctl`): https://pve.proxmox.com/wiki/Linux_Container · Empfehlung VM für maximale Isolation: https://pve.proxmox.com/pve-docs/chapter-pct.html
+- Let's Encrypt Challenge-Typen (HTTP-01 nur Port 80, TLS-ALPN-01 nur 443, DNS-01): https://letsencrypt.org/docs/challenge-types/
+- Node.js TLS `setSecureContext` (Zertifikat ohne Neustart tauschen): https://nodejs.org/api/tls.html
 - Android API-Level: https://developer.android.com/tools/releases/platforms
 - Capacitor Support Policy (Mindestversionen): https://capacitorjs.com/docs/main/reference/support-policy
 - Capacitor SystemBars (Edge-to-Edge): https://capacitorjs.com/docs/apis/system-bars
