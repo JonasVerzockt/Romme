@@ -1,13 +1,11 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.5 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.6 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
-- **Phase 1 – Zähler:** Punkte einer Rommé-Partie nach dem Regelwerk zählen.
-- **Phase 2 – Lokal spielen:** das Spiel nach den Regeln auf einem Gerät spielen (Karten, Züge, Prüfung).
-- **Phase 3 – Multiplayer:** online über einen selbst gehosteten Server (Docker-Container des Projektinhabers).
+- Punkte echter Rommé-Partien zählen, das Spiel nach dem Regelwerk lokal und online spielen.
 - Plattformen: **iOS, Android, Windows, macOS, Linux**; **offline** nutzbar.
 
 ## Plattformen
@@ -25,7 +23,18 @@
 - Hinweis: iOS-Builds benötigen Xcode, das nur unter macOS verfügbar ist (Capacitor: Xcode 26.0+; laut Tauri- und Capacitor-Doku, abgerufen 28.11.2026). Für macOS-Desktop-Builds reichen laut Tauri die Xcode Command Line Tools; Store-Veröffentlichung benötigt ein Apple-Entwicklerkonto bzw. ein Google-Play-Konto. Builds können über CI (z. B. GitHub Actions) automatisiert werden.
 - Ausschließlich **Open-Source**-Komponenten.
 
-## Phase 1 – Funktionsumfang Zähler
+## Phasen
+
+| Phase | Inhalt | Konto |
+|---|---|---|
+| **1a – Zähler (Testversion)** | Zähler und Regelwerk als PWA, nur lokal. Dient zum Testen; Daten der Testversion werden **nicht übernommen**, sobald die Kontopflicht kommt. | nein |
+| **1b – Server und Konten** | Docker-Server: Konten, Gastspieler, Statistik, Synchronisierung. Ab hier gilt die Kontopflicht (siehe unten). | ab hier |
+| **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
+| **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
+| **4 – Store- und Desktop-Apps** | iOS, Android (Capacitor), Windows, macOS, Linux (Tauri). | – |
+| **5 – Computergegner** | KI-Gegner, ganz am Ende aller Phasen. | ja |
+
+## Phase 1a – Funktionsumfang Zähler
 
 - Neues Spiel: 2–8 Spieler anlegen (empfohlen 2–6, Warnhinweis ab 7), ersten Geber wählen.
 - Anzeige der aktuellen Runde mit Rundenaufgabe und aktuellem Geber/Startspieler.
@@ -34,12 +43,14 @@
 - Knopf „Spieler hat verlassen“: keine Strafe, keine Speicherung, Spieler erscheint nicht in der Endwertung (Regel 8.1).
 - Laufende Gesamtsumme, Rangliste mit geteilten Plätzen bei Gleichstand, Sieger nach der letzten Runde.
 - Runden nachträglich korrigieren; Spielstand wird automatisch lokal gespeichert.
+- **Regelwerk in der App** lesbar (Inhalt von regeln.md, in allen App-Sprachen).
 - Sprachen: Deutsch, Englisch, Esperanto, Spanisch, Französisch, Italienisch, Portugiesisch, Polnisch, Türkisch, Niederländisch, Russisch.
   Erste Übersetzungen durch KI erstellt – **müssen von Muttersprachlern geprüft werden**.
 
 ## Konten und Statistik (Server)
 
-- Zum Nutzen der App ist **immer ein Konto** nötig (Zähler, Singleplayer, Multiplayer).
+- **Ohne Konto** (ab Phase 1b): nur **Zähler** und **Regelwerk** nutzbar, alles bleibt lokal.
+- **Mit Konto:** Spielen (lokal und Multiplayer) und Statistik auf dem Server.
 - Die **erste Anmeldung** braucht eine Verbindung zum Server; danach ist die App offline nutzbar.
 - **Gastspieler:** Ein Konto pro Gerät, dazu beliebig viele Gäste. Gast-Statistiken bleiben **nur lokal** auf dem Gerät.
 - Statistiken beider Modi werden auf dem Server im Docker-Container gespeichert (Spiele, Platzierungen, Punkte, Verlassen von Spielen, Fehlmeldungen).
@@ -70,10 +81,10 @@
 core/      Regeln als Daten + reine Logik (ohne UI)
            - Kartenmodell, Kartenwerte, Farbreihenfolge
            - Rundenliste, Optionen (Regel-Konfiguration)
-           - Wertung inkl. Sonderfälle (Phase 1)
+           - Wertung inkl. Sonderfälle (Phase 1a)
            - Kombinations-Prüfung, Zugablauf, Timer (Phase 2)
 app/       Svelte-Oberfläche, i18n, lokale Speicherung, Sync
-server/    Konten, Statistik, Sync (ab Phase 1/2), Spielserver (Phase 3);
+server/    Konten, Statistik, Sync (Phase 1b), Spielserver (Phase 3);
            nutzt dasselbe core-Modul
 ```
 
@@ -81,7 +92,7 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-Derzeit keine.
+1. **Zähler mit Konto:** Sollen Partien, die mit dem Zähler gezählt werden, bei angemeldeten Nutzern ebenfalls in die Server-Statistik eingehen, oder bleiben Zähler-Partien immer lokal?
 
 ## Quellen zur Technik
 
