@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.8 · App: 1.0.0 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.9 · App: 1.0.2 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | alle | PWA im Browser (installierbar) | – |
 | iOS | App (App Store / TestFlight) | Capacitor |
-| Android | App (Play Store, F-Droid, APK) | Capacitor |
+| Android | signierte APK über GitHub Releases (Stores vorerst nicht) | Capacitor |
 | Windows | Windows Installer (.msi / .exe), optional Microsoft Store | Tauri |
 | macOS | App Bundle (.app) / DMG | Tauri |
 | Linux | AppImage, Debian (.deb), RPM; optional Flatpak, Snap, AUR | Tauri |
@@ -31,7 +31,7 @@
 | **1b – Server und Konten** | Docker-Server: Konten, Gastspieler, Statistik, Synchronisierung. **Self-Hosting-Paket** (siehe unten). Ab hier gilt die Kontopflicht. | ab hier |
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
-| **4 – Store- und Desktop-Apps** | Android im Play Store / F-Droid, iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
+| **4 – Store- und Desktop-Apps** | Android ggf. in Stores (vorerst nicht geplant), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
 | **5 – Computergegner** | KI-Gegner, ganz am Ende aller Phasen. | ja |
 
 ## Phase 1a – Funktionsumfang Zähler
@@ -53,7 +53,94 @@
 - Capacitor 8; Zurück-Taste des Geräts navigiert in der App zurück.
 - Randlose Darstellung (Edge-to-Edge) gemäß Capacitor-SystemBars-Doku.
 - Eigenes Vektor-App-Symbol (zwei Karten), keine Fremdgrafiken.
-- Erste Auslieferung als Debug-APK zum direkten Installieren; signierte Release-Builds folgen mit Phase 4.
+- Signierte Release-APKs über GitHub Releases (siehe „Vertrieb und Releases“).
+
+## Vertrieb und Releases
+
+- **Vorerst kein App-Store** (kein Google Play, F-Droid, IzzyOnDroid). Die App wird nur über **GitHub Releases** verteilt.
+- APKs werden im Release-Workflow mit dem **eigenen Signaturschlüssel** des Projekts signiert (GitHub-Secrets `ANDROID_*`). Updates lassen sich dadurch ohne Datenverlust drüber installieren.
+- **Kanäle:** Ein Tag `vX.Y.Z` auf einem Commit, der nur auf `beta` liegt → **Pre-release „(Beta)“**. Liegt der Commit bereits auf `main` → **normales Release**.
+- Die Version steht nur in `package.json` (App, APK und Tag übernehmen sie).
+- **Hinweis für später:** Google plant die Android-Entwickler-Verifizierung ab 2027 weltweit; dann muss der Paketname ggf. auch ohne Store bei Google registriert werden (siehe Quellen).
+
+## Phase 1b – Detailplan (Server und Konten)
+
+### Ziel
+
+Ein selbst hostbarer Server mit Konten. Die App kann sich anmelden; Zähler und Regelwerk bleiben ohne Konto nutzbar. Phase 1b schafft die Grundlage für Phase 2 (lokales Spiel mit Statistik) und Phase 3 (Multiplayer).
+
+### Umfang
+
+| Bereich | Inhalt |
+|---|---|
+| Server | REST-API (JSON), Konten, Anmeldung, Sitzungen, Kontolöschung, Datenexport, Gesundheitsprüfung (`/health`) |
+| Datenbank | PostgreSQL mit versionierten Migrationen; Tabellen für Statistik und „Spiel verlassen“ werden schon angelegt, gefüllt ab Phase 2 |
+| App | Bildschirme „Anmelden“, „Registrieren“, „Konto“ (abmelden, löschen, Daten exportieren), „Einstellungen“ mit **Server-Adresse** |
+| Gastspieler | bleiben rein lokal (keine Server-Daten) |
+| Self-Hosting | `Dockerfile`, `docker-compose.yml` (Server + PostgreSQL), `.env.example`, Anleitung, Image in der GitHub Container Registry |
+| Betrieb | Logs ohne Passwörter/Tokens, Backup-Anleitung (`pg_dump`), Registrierung per Einstellung offen / nur mit Einladung / geschlossen |
+
+### Technik (Vorschlag, alles Open Source)
+
+| Baustein | Vorschlag | Lizenz |
+|---|---|---|
+| HTTP-Server | Fastify | MIT |
+| Rate-Limit | @fastify/rate-limit | MIT |
+| Datenbankzugriff | Kysely (typsicherer SQL-Builder) + pg | MIT |
+| Eingabeprüfung | Zod (gemeinsame Schemas für App und Server) | MIT |
+| Passwort-Hashing | argon2 (Argon2id) | MIT |
+| Logging | pino | MIT |
+| E-Mail (optional) | Nodemailer über SMTP des Betreibers | MIT-0 |
+| Später Multiplayer | @fastify/websocket | MIT |
+
+### Sicherheit und Datenschutz
+
+- Passwörter mit **Argon2id**, mindestens 19 MiB Speicher, 2 Iterationen, Parallelität 1 (OWASP-Empfehlung).
+- Sitzungen als zufällige Tokens; in der Datenbank nur als Hash gespeichert, ablaufend, einzeln widerrufbar (z. B. „überall abmelden“).
+- Nur **HTTPS** (Android blockiert unverschlüsseltes HTTP standardmäßig); TLS über den Proxy.
+- Rate-Limits für Anmeldung und Registrierung.
+- **DSGVO:** Datensparsamkeit (nur Anmeldename, Anzeigename, Passwort-Hash, ggf. E-Mail), Konto löschen (Art. 17), Datenexport als JSON (Art. 20), Datenschutzerklärung als Vorlage für Betreiber. Rechtliche Pflichten (z. B. Impressum) muss jeder Betreiber selbst prüfen – keine Rechtsberatung.
+
+### API (Entwurf)
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/health` | Lebenszeichen für Docker/Monitoring |
+| GET | `/api/v1/info` | Server-Version, Registrierungsmodus |
+| POST | `/api/v1/auth/register` | Konto anlegen |
+| POST | `/api/v1/auth/login` | Anmelden → Token |
+| POST | `/api/v1/auth/logout` | Sitzung beenden |
+| GET/PATCH | `/api/v1/me` | eigenes Konto lesen/ändern (Anzeigename, Passwort) |
+| GET | `/api/v1/me/export` | Datenexport |
+| DELETE | `/api/v1/me` | Konto löschen |
+
+### Neue Module
+
+```
+packages/api/      gemeinsame Schemas (Zod) und Typen für App und Server
+packages/client/   API-Client der App (Token-Speicher, Server-Adresse)
+server/            Fastify-Server, Migrationen, Dockerfile (AGPL-3.0)
+deploy/            docker-compose.yml, .env.example, Proxy-Beispiel
+```
+
+### Schritte
+
+1. **1b.1** – Server-Grundgerüst, `/health`, Datenbank + Migrationen, Docker Compose, CI-Tests mit PostgreSQL.
+2. **1b.2** – Registrierung, Anmeldung, Sitzungen, Rate-Limits, Tests.
+3. **1b.3** – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto.
+4. **1b.4** – Kontolöschung, Datenexport, Datenschutz-Vorlage.
+5. **1b.5** – Image in der GitHub Container Registry, Self-Hosting-Anleitung, Backup-Anleitung.
+
+Die App-Version steigt mit 1b auf **1.1.0**.
+
+### Offene Fragen zu Phase 1b
+
+1. **Anmeldung:** Anmeldename + Passwort, oder E-Mail + Passwort?
+2. **E-Mail-Versand:** Gibt es SMTP für Bestätigung und „Passwort vergessen“? Ohne E-Mail ist ein Passwort-Reset nur über den Betreiber möglich.
+3. **Hosting:** Domain und HTTPS für den Projekt-Server vorhanden? Läuft dort schon ein Reverse-Proxy?
+4. **Daten der Testversion:** Da Zähler-Partien ohnehin lokal bleiben und der Zähler ohne Konto nutzbar ist – sollen die Daten aus 1.0.x erhalten bleiben (statt verworfen zu werden)?
+5. **Registrierung** auf dem Projekt-Server: offen für alle oder nur mit Einladung?
+6. **Anzeigenamen:** eindeutig auf dem Server oder frei wählbar?
 
 ## Konten und Statistik (Server)
 
@@ -133,10 +220,14 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-Derzeit keine.
+Siehe „Offene Fragen zu Phase 1b“.
 
 ## Quellen zur Technik
 
+- OWASP Password Storage Cheat Sheet (Argon2id): https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+- Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Nodemailer: https://nodemailer.com
+- DSGVO Art. 17 (Löschung), Art. 20 (Datenübertragbarkeit): https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679
+- Android-Entwickler-Verifizierung: https://developer.android.com/developer-verification
 - Android API-Level: https://developer.android.com/tools/releases/platforms
 - Capacitor Support Policy (Mindestversionen): https://capacitorjs.com/docs/main/reference/support-policy
 - Capacitor SystemBars (Edge-to-Edge): https://capacitorjs.com/docs/apis/system-bars
