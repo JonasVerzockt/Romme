@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.17 · App: 1.6.0 (first stable version) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.18 · App: 1.6.0 (first stable version) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -208,6 +208,56 @@ The app version goes to **1.1.0** with 1b.
 - Note: accounts and statistics are personal data; for users in the EU the GDPR applies
   (source: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679). Plan a privacy policy and a delete function.
 
+## Statistics and ranking (concept for phases 2 and 3)
+
+### Principle: which results can be trusted?
+
+- **Phase 2 (local, one device):** the device reports the result; the server cannot check it. It only feeds **personal statistics**, no ranking.
+- **Phase 3 (online):** the server checks every move. Only these games count for the **ranking**.
+
+### Personal statistics
+
+- **Stored on the server** and shown on all devices of the account (sync); games played offline are uploaded later with a unique ID, and the server recognises duplicate uploads.
+- In phase 2 **visible only to yourself**.
+- Guest statistics stay on the device; score-keeper games never count.
+- **Several accounts on one device** (phase 2): other players join a game with their account by scanning a **QR code** from the playing device with the app on **their own phone**. The code is short-lived and valid once; the server links the account to the game; no password is ever typed on someone else's device. Without their own phone (or without a connection at the start) they play as guests.
+- Stored per game: mode (local/online), rule set (options), start/end, rounds; per player place (shared on ties), total and round points; events such as going out (round), instant hand, false melds, leaving.
+- **Figures** (all filterable by period – all time, year, 3 months – and rule set):
+  - Overview: games, wins, win rate; average place; average points per game; best and worst game; current and longest winning streak.
+  - Per round (3 in a run, 3 of a kind, 3/3, 4 in a run, 4 of a kind, 4/4, 7 in a row, Hand): how often you went out; average penalty points; strongest and weakest round.
+  - Events: instant hand (total and per round); went out with 0 points left; false melds; games left.
+  - Opponents (from phase 3, accounts only): head-to-head against individual players; most frequent opponents.
+  - History: rating over time (from phase 3); games per month.
+
+### Ranking (from phase 3)
+
+- Method: **OpenSkill** (Weng-Lin rating, Plackett-Luce model), npm package `openskill`, MIT license – for any number of players and ties. Shown is a cautious value (skill minus uncertainty); up to about 10 rated games a player counts as provisional.
+- **Standard rules:** main ranking. **Other rule sets:** one ranking per rule set.
+- **All-time and season ranking** side by side. A season lasts **one quarter** and starts for everyone **from zero**; the all-time rating continues.
+- One ranking per server; it only shows the display name. **Visibility:** everyone appears automatically and can opt out at any time in the account settings (then without a place in the rankings; their own rating continues).
+- Rating, rankings and statistics are part of the data export and are deleted with the account.
+
+### Badges and achievements
+
+| Badge | Condition |
+|---|---|
+| First game | 1 game played |
+| First win | 1 game won |
+| Regular | 10 / 50 / 100 / 500 games |
+| Winner | 10 / 50 / 100 wins |
+| Instant hand | 1 / 10 / 50 times |
+| Winning streak | 3 / 5 / 10 wins in a row |
+| Complete | went out at least once in each of the 8 rounds |
+| Clean game | won a whole game with 0 penalty points in total |
+| Fair play | 50 games in a row without leaving |
+| Season winner | place 1 in a season (from phase 3) |
+| Season podium | place 1–3 in a season (from phase 3) |
+
+- In phase 2 visible only to yourself; from phase 3 also to others (e.g. next to the name in the ranking).
+- Badges from games with house rules count too; season badges exist per ranking.
+
+Sources: OpenSkill for JavaScript: https://github.com/philihp/openskill.js · Weng-Lin method (paper): https://www.csie.ntu.edu.tw/~cjlin/papers/online_ranking/online_journal.pdf
+
 ## Self-hosting (Docker, from phase 1b)
 
 Anyone should be able to run the app with their own server.
@@ -273,7 +323,7 @@ Principle: **rules are data**, not hard-wired into the UI. The core module is us
 
 ## Open questions
 
-None at the moment (decisions for phase 1b see above).
+None at the moment (decisions for phase 1b and on statistics and ranking see above).
 
 ## Technical sources
 

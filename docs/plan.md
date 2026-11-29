@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.17 · App: 1.6.0 (erste stabile Version) · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.18 · App: 1.6.0 (erste stabile Version) · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -208,6 +208,56 @@ Die App-Version steigt mit 1b auf **1.1.0**.
 - Hinweis: Konten und Statistiken sind personenbezogene Daten; bei Nutzern in der EU gilt die DSGVO
   (Quelle: https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679). Datenschutzerklärung und Löschfunktion einplanen.
 
+## Statistik und Ranking (Konzept für Phase 2 und 3)
+
+### Grundsatz: Wem kann man trauen?
+
+- **Phase 2 (lokal, ein Gerät):** Das Ergebnis meldet das Gerät; der Server kann es nicht prüfen. Daraus entsteht nur **persönliche Statistik**, kein Ranking.
+- **Phase 3 (online):** Der Server prüft jeden Zug. Nur diese Partien gehen ins **Ranking**.
+
+### Persönliche Statistik
+
+- Wird auf dem **Server gespeichert** und auf allen Geräten des Kontos angezeigt (Synchronisierung); offline gespielte Partien werden mit einer eindeutigen ID nachgeladen, doppelte Uploads erkennt der Server.
+- In Phase 2 **nur für einen selbst sichtbar**.
+- Gast-Statistiken bleiben nur auf dem Gerät; Zähler-Partien zählen nie.
+- **Mehrere Konten an einem Gerät** (Phase 2): Mitspieler treten einer Partie mit ihrem Konto bei, indem sie mit der App auf **ihrem eigenen Handy einen QR-Code** vom spielenden Gerät scannen. Der Code ist kurzlebig und nur einmal gültig, der Server verknüpft das Konto mit der Partie; ein Passwort wird nie am fremden Gerät eingegeben. Ohne eigenes Handy (oder ohne Verbindung beim Start) spielen sie als Gäste.
+- Gespeichert je Partie: Modus (lokal/online), Regelsatz (Optionen), Beginn/Ende, Runden; je Spieler Platz (geteilt bei Gleichstand), Gesamt- und Rundenpunkte; Ereignisse wie Ausmachen (Runde), Handrommé, Fehlmeldungen, Verlassen.
+- **Kennzahlen** (alle filterbar nach Zeitraum – immer, Jahr, 3 Monate – und Regelsatz):
+  - Überblick: Partien, Siege, Siegquote; durchschnittlicher Platz; durchschnittliche Punkte je Partie; beste und schlechteste Partie; aktuelle und längste Siegserie.
+  - Je Runde (3 laufend, 3 gleiche, 3/3, 4 laufend, 4 gleiche, 4/4, 7 in Folge, Hand): wie oft ausgemacht; durchschnittliche Minuspunkte; stärkste und schwächste Runde.
+  - Ereignisse: Handrommé (gesamt und je Runde); ausgemacht mit 0 Punkten Rest; Fehlmeldungen; verlassene Spiele.
+  - Mitspieler (ab Phase 3, nur Konten): direkter Vergleich mit einzelnen Mitspielern; häufigste Mitspieler.
+  - Verlauf: Wertung über die Zeit (ab Phase 3); Partien pro Monat.
+
+### Ranking (ab Phase 3)
+
+- Verfahren: **OpenSkill** (Weng-Lin-Wertung, Modell Plackett-Luce), npm-Paket `openskill`, MIT-Lizenz – für beliebig viele Spieler und Gleichstand. Angezeigt wird ein vorsichtiger Wert (Stärke minus Unsicherheit); bis etwa 10 gewertete Partien gilt ein Spieler als vorläufig.
+- **Standardregeln:** Hauptrangliste. **Andere Regelsätze:** je Regelsatz eine eigene Rangliste.
+- **Ewige Rangliste und Saison-Rangliste** parallel. Eine Saison dauert **ein Quartal** und beginnt für alle **bei null**; die ewige Wertung läuft weiter.
+- Je Server eine Rangliste; dort steht nur der Anzeigename. **Sichtbarkeit:** Jeder erscheint automatisch und kann sich in den Kontoeinstellungen jederzeit abmelden (dann ohne Platz in den Ranglisten, die eigene Wertung läuft weiter).
+- Wertung, Ranglisten und Statistik sind Teil des Datenexports und werden mit dem Konto gelöscht.
+
+### Abzeichen und Erfolge
+
+| Abzeichen | Bedingung |
+|---|---|
+| Erste Partie | 1 Partie gespielt |
+| Erster Sieg | 1 Partie gewonnen |
+| Stammspieler | 10 / 50 / 100 / 500 Partien |
+| Sieger | 10 / 50 / 100 Siege |
+| Handrommé | 1 / 10 / 50 Mal |
+| Siegesserie | 3 / 5 / 10 Siege am Stück |
+| Komplett | jede der 8 Runden mindestens einmal ausgemacht |
+| Saubere Partie | ganze Partie mit insgesamt 0 Minuspunkten gewonnen |
+| Fair Play | 50 Partien in Folge ohne Verlassen |
+| Saisonsieger | Platz 1 einer Saison (ab Phase 3) |
+| Saison-Podium | Platz 1–3 einer Saison (ab Phase 3) |
+
+- In Phase 2 nur für einen selbst sichtbar; ab Phase 3 auch für andere (z. B. beim Namen in der Rangliste).
+- Abzeichen aus Partien mit Hausregeln zählen ebenfalls; Saison-Abzeichen gibt es je Rangliste.
+
+Quellen: OpenSkill für JavaScript: https://github.com/philihp/openskill.js · Weng-Lin-Verfahren (Paper): https://www.csie.ntu.edu.tw/~cjlin/papers/online_ranking/online_journal.pdf
+
 ## Self-Hosting (Docker, ab Phase 1b)
 
 Jeder soll die App mit eigenem Server betreiben können.
@@ -273,7 +323,7 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-Derzeit keine (Entscheidungen zu Phase 1b siehe oben).
+Derzeit keine (Entscheidungen zu Phase 1b sowie zu Statistik und Ranking siehe oben).
 
 ## Quellen zur Technik
 
