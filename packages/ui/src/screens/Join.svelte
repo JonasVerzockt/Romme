@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ApiError } from '@romme/client';
   import QrScanner from '../components/QrScanner.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
@@ -12,31 +13,37 @@
   let busy = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
 
-  /** Reads our join link (…/?join=CODE) or a bare code. */
-  function parse(text: string): { code: string; server: string | null } {
+  /** Reads our join link (…/?join=CODE), an online table link (…/?table=CODE) or a bare code. */
+  function parse(text: string): { code: string; server: string | null; table: boolean } {
     try {
       const url = new URL(text);
       const c = url.searchParams.get('join');
-      if (c) return { code: c, server: url.origin };
+      if (c) return { code: c, server: url.origin, table: false };
+      const t = url.searchParams.get('table');
+      if (t) return { code: t, server: url.origin, table: true };
     } catch {
       // not a link
     }
-    return { code: text, server: null };
+    return { code: text, server: null, table: false };
   }
 
   async function join(raw: string) {
     message = null;
-    const { code: c, server } = parse(raw.trim());
+    const { code: c, server, table } = parse(raw.trim());
     if (!app.account) return;
     if (server && new URL(app.account.serverUrl).origin !== server) {
       return (message = { ok: false, text: app.t('join.otherServer') });
     }
+    // An online table (3.x): take the seat there.
+    if (table) return app.replace({ name: 'online', code: c });
     busy = true;
     try {
       const res = await app.client(app.account.serverUrl).acceptJoin(c);
       message = { ok: true, text: app.t('join.done', { name: res.hostName }) };
       code = '';
     } catch (e) {
+      // Not a code for a game on one device: maybe the code of an online table.
+      if (e instanceof ApiError && e.code === 'join_invalid') return app.replace({ name: 'online', code: c });
       message = { ok: false, text: app.errorText(e) };
     } finally {
       busy = false;
