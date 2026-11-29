@@ -1,7 +1,7 @@
 # Rummy – Rulebook
 
 > Language: English · Deutsche Version: [regeln.md](regeln.md)
-> Status: draft v0.3 – house rules defined by the project owner. Not "official" rules.
+> Status: draft v0.4 – house rules defined by the project owner. Not "official" rules.
 
 ## 1. Equipment and players
 
@@ -20,7 +20,7 @@
 
 ## 2. Dealing and order of play
 
-- The players choose the first dealer freely (e.g. the oldest or youngest).
+- The players choose the first dealer freely (e.g. the oldest or youngest); the app asks for it. **In multiplayer** the dealer is chosen at random.
 - The dealer moves **clockwise** each round.
 - Every player gets **12 cards**. The player **left of the dealer** gets **13 cards**, starts and first discards one card. **This first discard counts as their first turn.**
 - Play proceeds **clockwise**.
@@ -51,7 +51,9 @@ The round list can be freely edited via option 9.13.
 3. **Discard:** every turn ends by discarding exactly one card – **also when going out**.
    Consequence: a player must always keep one card to discard.
 
-If the draw pile is empty, the discard pile is shuffled and used as the new draw pile.
+If the draw pile is empty, the discard pile **except its top card** is shuffled and used as the new draw pile; the top card stays face up.
+
+**Round without a winner:** when the draw pile is **empty for the sixth time**, the round ends without anyone going out. All players count their remaining cards (section 8).
 
 ### 4.1 Turn timer expired
 If the timer (option 9.3) runs out, the app finishes the turn automatically:
@@ -68,7 +70,7 @@ If the timer (option 9.3) runs out, the app finishes the turn automatically:
 
 - During the **first lap** (each player's first turn of a round) **nobody may come out** (can be switched off via option 9.12).
 - The **round contract must be laid down at once**.
-- After coming out, a player may – also in later turns – **lay further combinations** and **lay off on other players' melds**, also with jokers.
+- After coming out, a player may – **already in the same turn** and in later turns – **lay further combinations** and **lay off on other players' melds**, also with jokers.
 - A player may **swap jokers** already in the turn they come out.
 - **Instant hand:** in rounds 1–7 a player may, from the second lap on, come out and go out in one turn (see option 9.2).
 - Validly melded or laid-off cards may **not be taken back**.
@@ -86,11 +88,11 @@ If the timer (option 9.3) runs out, the app finishes the turn automatically:
 - Laid in suit order ♣ ♠ ♥ ♦; a joker sits in the position of the suit it represents.
 
 ### 6.3 Jokers
-- A joker can represent any card.
+- A joker can represent any card. The player decides which when melding; a joker at the end of a run represents exactly the card at that end (e.g. the 4 in joker-5-6-7).
 - **Jokers may never lie directly next to each other** – in runs and in sets. At the start or end of a combination they are allowed.
-- Set of 3: **at most 1 joker**. Set of 4: **at most 2 jokers**.
+- Set of 3: **at most 1 joker**. Set of 4: **at most 2 jokers**. If a set of 3 grows to 4 cards by laying off, the limit for 4 applies (at most 2 jokers, not adjacent).
 - In runs (including round 7) the number is limited only by the no-adjacent rule.
-- **Swapping a joker:** only a player who **has already come out** (also in the same turn), and only for **exactly the card the joker represents**. The swapped joker does not have to be melded immediately (option 9.4).
+- **Swapping a joker:** only a player who **has already come out** (also in the same turn), and only for **exactly the card the joker represents** – in one's own and in other players' combinations. The swapped joker does not have to be melded immediately (option 9.4).
 - Jokers may be **discarded** and **picked up** from the discard pile (option 9.8).
 
 ## 7. Checking and challenging
@@ -123,6 +125,7 @@ If the timer (option 9.3) runs out, the app finishes the turn automatically:
 - Leaving counts as unfair play.
 - At the end of the game the player gets **500 points more than the total score of the worst player still in the game** and thus finishes last.
 - Leaving is recorded in the player's account. **More than 6 times in the last 3 months** → visible flag on the account, no other consequence.
+- The other players continue. If **only one player** is left, the game ends at once.
 - Guest players: nothing is stored on the server.
 
 **When keeping score of a real game (score keeper):**
@@ -138,7 +141,7 @@ Each option can be toggled individually.
 |---|---|---|
 | 9.1 | **Robber rummy:** melded combinations – including other players' – may be rearranged; runs may be split or single cards taken for one's own combinations. Every combination must still have at least 3 connected cards afterwards. A joker may not be moved (it keeps its card), only swapped. | off |
 | 9.2 | **Instant-hand bonus:** if a player lays everything at once and goes out in rounds 1–7, **all other players' remaining cards count double**. Not in round 8. | off |
-| 9.3 | **Turn timer:** time limit per turn, adjustable. Optional locally, mandatory in multiplayer. Expiry see 4.1. | local off / online on |
+| 9.3 | **Turn timer:** time limit per turn, adjustable (default **60 seconds**). Optional locally, mandatory in multiplayer. Expiry see 4.1. | local off / online on |
 | 9.4 | A swapped joker must be melded in the same turn. | off |
 | 9.5 | When coming out, combinations must be exactly as long as required. | off |
 | 9.6 | **Limited run length:** at most 13 cards, no card twice in one run. | off |
@@ -146,7 +149,7 @@ Each option can be toggled individually.
 | 9.8 | Jokers may not be discarded / not be picked up from the discard pile. | off |
 | 9.9 | Automatic validation of every move instead of "Challenge". | off |
 | 9.10 | Penalty points for a false challenge (default 5, adjustable), added to that round's score. | off |
-| 9.11 | Special rules for round 8. | open |
+| 9.11 | **Special rules for round 8**, each switchable: **(a)** double points in round 8; **(b)** no drawing from the discard pile in round 8; **(c)** coming out already in the first lap allowed in round 8. | all off |
 | 9.12 | **Allow coming out in the first lap.** | off (= ban applies) |
 | 9.13 | **Freely editable round list:** define contracts, number and order of rounds (custom variants). | off (= 8 standard rounds) |
 | 9.14 | **Practice mode:** open cards and hints for beginners. Not counted in statistics. | off |

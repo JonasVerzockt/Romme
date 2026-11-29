@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.18 · App: 1.6.0 (first stable version) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.19 · App: 1.6.0 (first stable version) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -186,6 +186,39 @@ The app version goes to **1.1.0** with 1b.
 | Privacy | No IP addresses in the log; privacy policy link via `ROMME_PRIVACY_URL`; template in `deploy/PRIVACY-TEMPLATE.*.md`. |
 | CORS | The server allows calls from any origin (`*`) because sign-in uses a bearer token in a header and no cookies. |
 | Port | **Not 443, 8443 or 4443.** Default `7843`, configurable via `.env`. The app address is then e.g. `https://romme.example.de:7843`. |
+
+## Phase 2 – detailed plan (local play)
+
+### Goal
+
+Play rummy by the rulebook on **one device** against real people. At least **one account** is required (the device's), plus guests; from step 2.7 further accounts via QR code. Version **2.0.0** is the first playable version.
+
+### Steps
+
+| Step | Content | Version |
+|---|---|---|
+| **2.1** | Game logic in `packages/core` (no UI, with tests): 110 cards with IDs, shuffling with secure randomness, dealing, turn flow, checking runs/sets/jokers, round contracts, coming out, laying off, swapping jokers, instant hand, reshuffling, round without a winner, scoring | – |
+| **2.2** | Playing on one device: set up a game (account + guests, choose dealer), hand-over screen that hides the hand, hand (overlapping, swipeable, sortable), draw/discard, building combinations, end of round, autosave | 2.0.0 |
+| **2.3** | Challenges: button on the hand-over screen until the next player draws, taking back wrong moves, false challenges in the log; option 9.9 | 2.0.0 |
+| **2.4** | Options 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; turn timer 9.3 (default 60 s) with expiry 4.1; leaving 8.1 | 2.1.0 |
+| **2.5** | Robber rummy 9.1, practice mode 9.14 | 2.2.0 |
+| **2.6** | Statistics: server tables, upload/sync, statistics screen, badges | 2.3.0 |
+| **2.7** | Other players with an account via QR code from their own phone | 2.4.0 |
+
+Intermediate versions are published as betas on `beta`; the project owner releases versions as stable on `main`.
+
+### Decisions for phase 2
+
+| Topic | Decision |
+|---|---|
+| Hand-over | After every turn: "Pass the device to …"; the hand only appears after a tap |
+| Challenges | Button on the hand-over screen until the next player draws |
+| Account | At least one account is required; any number of guests |
+| Rule clarifications | in rulebook v0.4 (reshuffle without the top card, round without a winner after the 6th empty draw pile, joker at the end of a run, joker limits when laying off, swapping jokers also in one's own combinations, game ends when one player is left, special rules for round 8) |
+| Dealer | chosen locally, random in multiplayer |
+| Card design | **own design** by default: large corner indices, simple face cards, one joker motif, back in the app green; classic **black/red**, optional **four-colour mode** for colour-blind players |
+| Classic cards | can also be switched on: the public-domain *Vector-Playing-Cards* (Byron Knoll; public domain or WTFPL), source: https://github.com/notpeter/Vector-Playing-Cards |
+| Hand layout | overlapping in one swipeable row; a draft is agreed before building it out |
 
 ## Accounts and statistics (server)
 

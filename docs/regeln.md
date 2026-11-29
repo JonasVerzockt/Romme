@@ -1,7 +1,7 @@
 # Rommé – Regelwerk
 
 > Sprache: Deutsch · English version: [rules.en.md](rules.en.md)
-> Status: Entwurf v0.3 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
+> Status: Entwurf v0.4 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
 
 ## 1. Material und Spieler
 
@@ -20,7 +20,7 @@
 
 ## 2. Geben und Reihenfolge
 
-- Den ersten Geber bestimmen die Spieler frei (z. B. der Älteste oder Jüngste).
+- Den ersten Geber bestimmen die Spieler frei (z. B. der Älteste oder Jüngste); die App fragt danach. **Im Multiplayer** wird er zufällig bestimmt.
 - Der Geber wechselt jede Runde **im Uhrzeigersinn**.
 - Jeder Spieler erhält **12 Karten**. Der Spieler **links vom Geber** erhält **13 Karten**, beginnt und wirft als Erstes eine Karte ab. **Dieser erste Abwurf zählt als sein erster Zug.**
 - Gespielt wird **im Uhrzeigersinn**.
@@ -51,7 +51,9 @@ Die Rundenliste kann über Option 9.13 frei bearbeitet werden.
 3. **Abwerfen:** Jeder Zug endet mit dem Abwerfen genau einer Karte – **auch beim Ausmachen**.
    Daraus folgt: Man muss immer eine Karte zum Abwerfen behalten.
 
-Ist der Nachziehstapel leer, wird der Ablagestapel gemischt und als neuer Nachziehstapel verwendet.
+Ist der Nachziehstapel leer, wird der Ablagestapel **bis auf seine oberste Karte** gemischt und als neuer Nachziehstapel verwendet; die oberste Karte bleibt offen liegen.
+
+**Runde ohne Gewinner:** Ist der Nachziehstapel **zum sechsten Mal leer**, endet die Runde, ohne dass jemand ausgemacht hat. Alle Spieler zählen ihre Restkarten (Abschnitt 8).
 
 ### 4.1 Zug-Timer abgelaufen
 Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
@@ -68,7 +70,7 @@ Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 
 - **Im ersten Umlauf** (erster Zug jedes Spielers einer Runde) darf **niemand rauskommen** (abschaltbar über Option 9.12).
 - Die **Rundenaufgabe muss auf einmal** ausgelegt werden.
-- Nach dem Rauskommen darf man – auch in späteren Zügen – **weitere Kombinationen legen** und **bei anderen Spielern anlegen**, auch mit Jokern.
+- Nach dem Rauskommen darf man – **schon im selben Zug** und in späteren Zügen – **weitere Kombinationen legen** und **bei anderen Spielern anlegen**, auch mit Jokern.
 - Im Zug des Rauskommens darf man bereits **Joker tauschen**.
 - **Sofort-Hand:** In den Runden 1–7 darf man ab dem zweiten Umlauf in einem Zug rauskommen und ausmachen (siehe Option 9.2).
 - Gültig Abgelegtes oder Angelegtes darf **nicht zurückgenommen** werden.
@@ -86,11 +88,11 @@ Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 - Gelegt wird in der Farbreihenfolge ♣ ♠ ♥ ♦; ein Joker steht an der Stelle der Farbe, die er vertritt.
 
 ### 6.3 Joker
-- Ein Joker kann jede Karte vertreten.
+- Ein Joker kann jede Karte vertreten. Welche, legt der Spieler beim Legen fest; liegt ein Joker am Rand einer Folge, vertritt er genau die Karte an diesem Rand (z. B. in Joker-5-6-7 die 4).
 - **Joker dürfen nie direkt nebeneinander liegen** – in Folgen und in Sätzen. Am Anfang oder Ende einer Kombination sind sie erlaubt.
-- Satz aus 3: **höchstens 1 Joker**. Satz aus 4: **höchstens 2 Joker**.
+- Satz aus 3: **höchstens 1 Joker**. Satz aus 4: **höchstens 2 Joker**. Wird ein Satz aus 3 durch Anlegen zu 4 Karten, gilt die Grenze für 4 (höchstens 2 Joker, nicht nebeneinander).
 - In Folgen (auch in Runde 7) ist die Anzahl nur durch die Nebeneinander-Regel begrenzt.
-- **Joker tauschen:** nur wer **selbst schon rausgekommen** ist (auch im selben Zug), und nur gegen **genau die Karte, die der Joker vertritt**. Der eingetauschte Joker muss nicht sofort ausgelegt werden (Option 9.4).
+- **Joker tauschen:** nur wer **selbst schon rausgekommen** ist (auch im selben Zug), und nur gegen **genau die Karte, die der Joker vertritt** – in eigenen und in fremden Kombinationen. Der eingetauschte Joker muss nicht sofort ausgelegt werden (Option 9.4).
 - Joker dürfen **abgeworfen** und vom Ablagestapel **aufgenommen** werden (Option 9.8).
 
 ## 7. Prüfen und Melden
@@ -123,6 +125,7 @@ Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 - Verlassen gilt als unfaires Spiel.
 - Der Spieler erhält am Ende der Partie **500 Punkte mehr als die Gesamtpunktzahl des schlechtesten noch mitspielenden Spielers** und landet damit auf dem letzten Platz.
 - Das Verlassen wird im Konto des Spielers gespeichert. **Mehr als 6 Mal in den letzten 3 Monaten** → sichtbare Markierung am Konto, sonst keine Folgen.
+- Die übrigen Spieler spielen weiter. Bleibt **nur noch ein Spieler** übrig, endet die Partie sofort.
 - Gastspieler: keine Speicherung auf dem Server.
 
 **Beim Zählen einer echten Partie (Zähler):**
@@ -138,7 +141,7 @@ Alle Optionen sind einzeln schaltbar.
 |---|---|---|
 | 9.1 | **Räuber-Rommé:** ausgelegte Kombinationen – auch die anderer Spieler – dürfen umgebaut werden; man darf Folgen auseinandernehmen oder einzelne Karten für eigene Kombinationen entnehmen. Jede Kombination muss danach noch mind. 3 zusammenhängende Karten haben. Ein Joker darf dabei nicht verschoben werden (er behält seine Karte), er darf nur ausgetauscht werden. | aus |
 | 9.2 | **Sofort-Hand-Bonus:** Wer in Runde 1–7 alles auf einmal auslegt und ausmacht, bei dem zählen die Restkarten **aller anderen doppelt**. Gilt nicht in Runde 8. | aus |
-| 9.3 | **Zug-Timer:** Zeitlimit pro Zug, Dauer einstellbar. Lokal optional, im Multiplayer Pflicht. Ablauf siehe 4.1. | lokal aus / online an |
+| 9.3 | **Zug-Timer:** Zeitlimit pro Zug, Dauer einstellbar (Standard **60 Sekunden**). Lokal optional, im Multiplayer Pflicht. Ablauf siehe 4.1. | lokal aus / online an |
 | 9.4 | Eingetauschter Joker muss im selben Zug ausgelegt werden. | aus |
 | 9.5 | Kombinationen beim Rauskommen nur genau so lang wie gefordert. | aus |
 | 9.6 | **Folgenlänge begrenzt:** höchstens 13 Karten, keine Karte doppelt in einer Folge. | aus |
@@ -146,7 +149,7 @@ Alle Optionen sind einzeln schaltbar.
 | 9.8 | Joker darf nicht abgeworfen bzw. nicht vom Ablagestapel aufgenommen werden. | aus |
 | 9.9 | Automatische Prüfung jedes Zuges statt „Melden“. | aus |
 | 9.10 | Strafpunkte bei Fehlmeldung (Standardwert 5, einstellbar), addiert zu den Punkten dieser Runde. | aus |
-| 9.11 | Sonderregeln für Runde 8. | noch offen |
+| 9.11 | **Sonderregeln für Runde 8**, einzeln schaltbar: **(a)** doppelte Punkte in Runde 8; **(b)** in Runde 8 kein Ziehen vom Ablagestapel; **(c)** in Runde 8 Rauskommen schon im ersten Umlauf erlaubt. | alle aus |
 | 9.12 | **Rauskommen im ersten Umlauf erlauben.** | aus (= Verbot gilt) |
 | 9.13 | **Rundenliste frei bearbeitbar:** Aufgaben, Anzahl und Reihenfolge der Runden selbst festlegen (eigene Varianten). | aus (= 8 Standardrunden) |
 | 9.14 | **Übungsmodus:** offene Karten und Hinweise für Anfänger. Wird nicht in die Statistik gewertet. | aus |

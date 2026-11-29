@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.18 · App: 1.6.0 (erste stabile Version) · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.19 · App: 1.6.0 (erste stabile Version) · Regeln: [regeln.md](regeln.md) (v0.4)
 
 ## Ziele
 
@@ -186,6 +186,39 @@ Die App-Version steigt mit 1b auf **1.1.0**.
 | Datenschutz | Keine IP-Adressen im Log; Link zur Datenschutzerklärung per `ROMME_PRIVACY_URL`; Vorlage in `deploy/PRIVACY-TEMPLATE.*.md`. |
 | CORS | Der Server erlaubt Aufrufe von jeder Herkunft (`*`), weil die Anmeldung per Bearer-Token im Header läuft und keine Cookies verwendet werden. |
 | Port | **Nicht 443, 8443 oder 4443.** Standard `7843`, per `.env` änderbar. Die App-Adresse lautet dann z. B. `https://romme.example.de:7843`. |
+
+## Phase 2 – Detailplan (lokal spielen)
+
+### Ziel
+
+Rommé nach dem Regelwerk auf **einem Gerät** spielen, gegen echte Personen. Mindestens **ein Konto** ist Pflicht (das des Geräts), dazu Gäste; ab Schritt 2.7 auch weitere Konten per QR-Code. Version **2.0.0** ist die erste spielbare Fassung.
+
+### Schritte
+
+| Schritt | Inhalt | Version |
+|---|---|---|
+| **2.1** | Spiel-Logik in `packages/core` (ohne Oberfläche, mit Tests): 110 Karten mit ID, Mischen mit sicherem Zufall, Geben, Zugablauf, Prüfung von Folgen/Sätzen/Jokern, Rundenaufgaben, Rauskommen, Anlegen, Joker tauschen, Sofort-Hand, Neumischen, Runde ohne Gewinner, Wertung | – |
+| **2.2** | Spielen an einem Gerät: Partie anlegen (Konto + Gäste, Geber wählen), Weitergabe-Bildschirm mit Sichtschutz, Hand (überlappend, wischbar, sortierbar), Ziehen/Abwerfen, Kombinationen bauen, Rundenende, automatisches Speichern | 2.0.0 |
+| **2.3** | Melden: Knopf auf dem Weitergabe-Bildschirm bis zum Ziehen des Nächsten, Rücknahme falscher Züge, Fehlmeldungen im Protokoll; Option 9.9 | 2.0.0 |
+| **2.4** | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1 | 2.1.0 |
+| **2.5** | Räuber-Rommé 9.1, Übungsmodus 9.14 | 2.2.0 |
+| **2.6** | Statistik: Server-Tabellen, Hochladen/Synchronisieren, Statistik-Bildschirm, Abzeichen | 2.3.0 |
+| **2.7** | Mitspieler mit Konto per QR-Code vom eigenen Handy | 2.4.0 |
+
+Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versionen als stabil auf `main` frei.
+
+### Entscheidungen zu Phase 2
+
+| Thema | Entscheidung |
+|---|---|
+| Weitergabe | Nach jedem Zug: „Gib das Gerät an …“, die Hand erscheint erst nach Tippen |
+| Melden | Knopf auf dem Weitergabe-Bildschirm, bis der nächste Spieler zieht |
+| Konto | Mindestens ein Konto ist Pflicht; Gäste beliebig |
+| Regelklärungen | im Regelwerk v0.4 (Neumischen ohne oberste Karte, Runde ohne Gewinner nach dem 6. leeren Nachziehstapel, Joker am Rand, Joker-Grenzen beim Anlegen, Joker tauschen auch in eigenen Kombinationen, Partie endet bei einem verbliebenen Spieler, Sonderregeln Runde 8) |
+| Geber | wird lokal ausgewählt, im Multiplayer zufällig |
+| Kartenbild | **eigenes Design** als Standard: große Eckzeichen, schlichte Bildkarten, ein Joker-Motiv, Rückseite im App-Grün; klassisch **schwarz/rot**, zuschaltbar ein **Vier-Farben-Modus** für Farbenblinde |
+| Klassische Karten | zusätzlich umschaltbar: gemeinfreie *Vector-Playing-Cards* (Byron Knoll; Public Domain bzw. WTFPL), Quelle: https://github.com/notpeter/Vector-Playing-Cards |
+| Darstellung der Hand | überlappend in einer wischbaren Reihe; Entwurf wird vor dem Ausbau abgestimmt |
 
 ## Konten und Statistik (Server)
 
