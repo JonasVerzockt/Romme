@@ -68,7 +68,6 @@ jobs:
           echo "### Server image" >> "$GITHUB_STEP_SUMMARY"
           for t in $TAGS; do echo "- \`$IMAGE:$t\`" >> "$GITHUB_STEP_SUMMARY"; done
           echo "- digest \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
-          docker logout ghcr.io
 
       - name: Build provenance (public repositories)
         if: ${{ !github.event.repository.private }}
@@ -77,3 +76,8 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ env.DIGEST }}
           push-to-registry: true
+
+      # Stay logged in until here: the attestation is pushed to the registry too.
+      - name: Log out of the registry
+        if: ${{ always() }}
+        run: docker logout ghcr.io
