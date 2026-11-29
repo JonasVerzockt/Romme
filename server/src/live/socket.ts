@@ -5,7 +5,8 @@
  * After that the app sends moves; the server answers every change with each
  * player's own view of the table.
  */
-import { LIVE_PATH, LIVE_PING_INTERVAL_MS, LiveClientMessage } from '@romme/api';
+import { LIVE_PATH, LIVE_PING_INTERVAL_MS, LiveClientMessage, ONLINE_MAX_PLAYERS, type LobbyTable } from '@romme/api';
+import { rankingListOf, ratingValue } from '@romme/core';
 import { play } from '@romme/core';
 import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
@@ -13,6 +14,7 @@ import type { WebSocket } from 'ws';
 import { isAppTooOld, VERSION_WITHOUT_HEADER } from '../compat';
 import type { Database } from '../db';
 import { storeGame } from '../games';
+import { blockedAmong } from '../blocks';
 import { rateOnlineGame } from '../ranking';
 import { resolveSession } from '../sessions';
 import { LiveFailure, TableManager, type Table } from './tables';
@@ -28,6 +30,8 @@ interface Client {
   probe: { id: number; at: number } | null;
   /** Last measured round-trip time in ms. */
   rtt: number | null;
+  /** Receives the public lobby (3.3). */
+  lobby: boolean;
 }
 
 export interface LiveOptions {
@@ -47,10 +51,72 @@ export async function liveRoutes(
   const send = (c: Client, msg: unknown) => {
     if (c.socket.readyState === c.socket.OPEN) c.socket.send(JSON.stringify(msg));
   };
+  const seatedAt = (table: Table, userId: string | null) => !!userId && table.seats.some((s) => s.userId === userId);
   const broadcast = (table: Table) => {
     for (const c of clients) {
-      if (c.userId && c.tables.has(table.id)) send(c, { t: 'table', table: manager.view(table, c.userId) });
+      if (c.tables.has(table.id) && seatedAt(table, c.userId)) send(c, { t: 'table', table: manager.view(table, c.userId!) });
     }
+  };
+
+  // ---- public lobby (3.3) ----
+  /** The lobby as one viewer sees it: without tables where someone blocked them or they blocked someone. */
+  const buildLobby = async (viewers: Client[]) => {
+    const tables = manager.publicTables();
+    const seated = [...new Set(tables.flatMap((t) => t.seats.map((s) => s.userId)))];
+    const viewerIds = [...new Set(viewers.map((c) => c.userId!))];
+    const [roles, ratings, blocks] = await Promise.all([
+      seated.length ? db.selectFrom('users').select(['id', 'role']).where('id', 'in', seated).execute() : [],
+      seated.length
+        ? db.selectFrom('ratings').select(['user_id', 'list', 'mu', 'sigma']).where('season', '=', 'all').where('user_id', 'in', seated).execute()
+        : [],
+      blockedAmong(db, [...seated, ...viewerIds]),
+    ]);
+    const entries = tables
+      .map((t) => {
+        const list = rankingListOf(t.options);
+        const values = t.seats
+          .map((s) => ratings.find((r) => r.user_id === s.userId && r.list === list))
+          .filter((r) => r !== undefined)
+          .map((r) => ratingValue(r.mu, r.sigma));
+        const view = manager.view(t, t.hostId);
+        const entry: LobbyTable = {
+          id: t.id,
+          hostName: t.seats.find((s) => s.userId === t.hostId)?.name ?? '',
+          hostRole: roles.find((r) => r.id === t.hostId)?.role ?? 'user',
+          players: t.seats.length,
+          maxPlayers: ONLINE_MAX_PLAYERS,
+          list,
+          timerSeconds: t.timerSeconds,
+          options: view.options as Record<string, boolean | number>,
+          autoStart: t.autoStart,
+          avgValue: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null,
+          createdAt: new Date(t.createdAt).toISOString(),
+        };
+        return { entry, seats: t.seats.map((s) => s.userId), kicked: t.kicked };
+      })
+      // Nearly full tables first, then the oldest.
+      .sort((a, b) => b.entry.players - a.entry.players || a.entry.createdAt.localeCompare(b.entry.createdAt));
+    for (const c of viewers) {
+      const me = c.userId!;
+      const visible = entries.filter((e) => !e.kicked.has(me) && !e.seats.some((u) => blocks.has(`${me}|${u}`) || blocks.has(`${u}|${me}`)));
+      send(c, { t: 'lobby', tables: visible.map((e) => e.entry) });
+    }
+  };
+  let lobbyTimer: ReturnType<typeof setTimeout> | null = null;
+  const lobbyChanged = () => {
+    if (lobbyTimer) return;
+    lobbyTimer = setTimeout(() => {
+      lobbyTimer = null;
+      const viewers = [...clients].filter((c) => c.lobby && c.userId);
+      if (viewers.length) buildLobby(viewers).catch((err) => app.log.warn({ err }, 'Lobby update failed'));
+    }, 200);
+  };
+  /** Joining a public table: nobody there may have blocked the player or be blocked by them. */
+  const checkBlocks = async (table: Table | undefined, userId: string) => {
+    if (!table?.public) return;
+    const others = table.seats.map((s) => s.userId).filter((u) => u !== userId);
+    const blocks = await blockedAmong(db, [userId, ...others]);
+    if (others.some((u) => blocks.has(`${userId}|${u}`) || blocks.has(`${u}|${userId}`))) throw new LiveFailure('blocked');
   };
   const manager: TableManager = new TableManager({
     changed: broadcast,
@@ -70,6 +136,15 @@ export async function liveRoutes(
         )
         .catch((err) => app.log.warn({ err }, 'Storing or rating an online game failed'));
     },
+    closed: (table, userIds, reason) => {
+      for (const c of clients) {
+        if (c.userId && userIds.includes(c.userId) && c.tables.has(table.id)) {
+          c.tables.delete(table.id);
+          send(c, { t: 'closed', tableId: table.id, reason });
+        }
+      }
+    },
+    lobbyChanged,
     quick: (table, from, key) => {
       for (const c of clients) if (c.tables.has(table.id)) send(c, { t: 'quick', tableId: table.id, from, key });
     },
@@ -108,6 +183,7 @@ export async function liveRoutes(
   app.addHook('onClose', async () => {
     clearInterval(pinger);
     if (timer) clearInterval(timer);
+    if (lobbyTimer) clearTimeout(lobbyTimer);
     for (const c of clients) c.socket.close(1001, 'server shutting down');
   });
 
@@ -120,7 +196,7 @@ export async function liveRoutes(
   };
 
   app.get(LIVE_PATH, { websocket: true }, (socket: WebSocket) => {
-    const c: Client = { socket, userId: null, name: '', tables: new Set(), recent: [], probe: null, rtt: null };
+    const c: Client = { socket, userId: null, name: '', tables: new Set(), recent: [], probe: null, rtt: null, lobby: false };
     clients.add(c);
     // Without sign-in within 10 seconds the socket is closed.
     const authTimeout = setTimeout(() => !c.userId && socket.close(4401, 'unauthorized'), 10_000);
@@ -166,9 +242,29 @@ export async function liveRoutes(
         const uid = c.userId;
         switch (msg.t) {
           case 'create':
-            return subscribe(c, manager.create(uid, c.name, now, msg.options as never, msg.timerSeconds));
+            return subscribe(
+              c,
+              manager.create(uid, c.name, now, msg.options as never, msg.timerSeconds, { public: msg.public, autoStart: msg.autoStart }),
+            );
           case 'join':
-            return subscribe(c, manager.join(msg.code, uid, c.name));
+            await checkBlocks(manager.byCodeOf(msg.code), uid);
+            return subscribe(c, manager.join(msg.code, uid, c.name, now));
+          case 'sit':
+            await checkBlocks(manager.get(msg.tableId), uid);
+            return subscribe(c, manager.sit(msg.tableId, uid, c.name, now));
+          case 'lobby':
+            c.lobby = msg.on;
+            if (msg.on) await buildLobby([c]);
+            return;
+          case 'ready':
+            manager.ready(msg.tableId, uid, msg.ready, now);
+            return;
+          case 'kick':
+            manager.kick(msg.tableId, uid, msg.userId, now);
+            return;
+          case 'settings':
+            manager.settings(msg.tableId, uid, { public: msg.public, autoStart: msg.autoStart }, now);
+            return;
           case 'open': {
             const table = manager.get(msg.tableId);
             if (!table || !table.seats.some((s) => s.userId === uid)) return send(c, { t: 'error', code: 'not_found' });

@@ -8,8 +8,10 @@
  * Pure logic without sockets or timers: the WebSocket layer calls these
  * methods and `tick(now)` once a second; `send` delivers to a user's sockets.
  * Tables live in memory; a server restart ends running online games.
+ * Public tables (3.3) are listed in the lobby; seats need "ready" before the start.
  */
 import {
+  LOBBY_LIMITS,
   ONLINE_AWAY_MINUTES,
   ONLINE_MAX_PLAYERS,
   ONLINE_MISSED_TURNS,
@@ -31,6 +33,8 @@ export interface Seat {
   awaySince: number | null;
   /** Turns played by the timer in a row. */
   missed: number;
+  /** Ready in the waiting room (3.3). */
+  ready: boolean;
 }
 
 export interface Table {
@@ -50,6 +54,12 @@ export interface Table {
   finishedAt: number | null;
   /** Quick messages per user: timestamps of the last minute. */
   quick: Map<string, number[]>;
+  /** Listed in the public lobby (3.3). */
+  public: boolean;
+  /** Start by itself at this many players once everyone is ready. */
+  autoStart: number | null;
+  /** Kicked from the waiting room; cannot join again. */
+  kicked: Set<string>;
 }
 
 /** What a player sees of a table (no other player's cards). */
@@ -58,7 +68,9 @@ export interface TableView {
   code: string;
   hostId: string;
   status: Table['status'];
-  seats: { userId: string; name: string; connected: boolean; left: boolean }[];
+  seats: { userId: string; name: string; connected: boolean; left: boolean; ready: boolean }[];
+  public: boolean;
+  autoStart: number | null;
   timerSeconds: number;
   options: Partial<RuleOptions>;
   deadline: string | null;
@@ -97,7 +109,12 @@ export type LiveError =
   | 'rule_violation'
   | 'invalid_move'
   | 'rate_limited'
-  | 'unknown_message';
+  | 'unknown_message'
+  | 'not_ready'
+  | 'kicked'
+  | 'blocked'
+  | 'limit_public'
+  | 'limit_tables';
 
 export class LiveFailure extends Error {
   constructor(
@@ -120,6 +137,10 @@ export interface TableEvents {
   /** A finished game, to be stored for the statistics. */
   finished(table: Table, game: PlayGame): void;
   quick(table: Table, fromUserId: string, key: string): void;
+  /** The table is gone for these users (closed, expired or kicked). */
+  closed?(table: Table, userIds: string[], reason: 'expired' | 'kicked'): void;
+  /** A public table appeared, changed or disappeared (lobby). */
+  lobbyChanged?(): void;
 }
 
 export class TableManager {
@@ -148,7 +169,40 @@ export class TableManager {
     }
   }
 
-  create(userId: string, name: string, now: number, options: Partial<RuleOptions> = {}, timerSeconds = ONLINE_TIMER_DEFAULT): Table {
+  /** Tables where the user still has a seat (waiting, or playing and not left). */
+  activeSeats(userId: string): Table[] {
+    return [...this.tables.values()].filter(
+      (t) =>
+        t.status !== 'finished' &&
+        t.seats.some((s) => s.userId === userId) &&
+        !(t.game?.players.find((p) => p.id === userId)?.leftInRound !== undefined),
+    );
+  }
+
+  private checkSeatLimit(userId: string) {
+    if (this.activeSeats(userId).length >= LOBBY_LIMITS.seats) throw new LiveFailure('limit_tables');
+  }
+
+  private checkPublicLimit(userId: string, except?: Table) {
+    const own = [...this.tables.values()].filter((t) => t !== except && t.public && t.hostId === userId && t.status !== 'finished');
+    if (own.length >= LOBBY_LIMITS.ownPublic) throw new LiveFailure('limit_public');
+  }
+
+  /** Open public tables with free seats (the socket layer adds names and values). */
+  publicTables(): Table[] {
+    return [...this.tables.values()].filter((t) => t.public && t.status === 'waiting' && t.seats.length < ONLINE_MAX_PLAYERS);
+  }
+
+  create(
+    userId: string,
+    name: string,
+    now: number,
+    options: Partial<RuleOptions> = {},
+    timerSeconds = ONLINE_TIMER_DEFAULT,
+    extra: { public?: boolean; autoStart?: number | null } = {},
+  ): Table {
+    this.checkSeatLimit(userId);
+    if (extra.public) this.checkPublicLimit(userId);
     // Only real rule options; checking is always on online, practice mode is not offered.
     const base = defaultOptions();
     const opts: RuleOptions = { ...base };
@@ -165,7 +219,7 @@ export class TableManager {
       code: this.newCode(),
       hostId: userId,
       status: 'waiting',
-      seats: [{ userId, name, connections: 0, awaySince: null, missed: 0 }],
+      seats: [{ userId, name, connections: 0, awaySince: null, missed: 0, ready: false }],
       options: opts,
       timerSeconds,
       game: null,
@@ -174,22 +228,91 @@ export class TableManager {
       createdAt: now,
       finishedAt: null,
       quick: new Map(),
+      public: !!extra.public,
+      autoStart: extra.autoStart ?? null,
+      kicked: new Set(),
     };
     this.tables.set(table.id, table);
     this.byCode.set(table.code, table.id);
+    if (table.public) this.events.lobbyChanged?.();
     return table;
   }
 
-  join(code: string, userId: string, name: string): Table {
+  /** The table behind a code (for the block check before joining). */
+  byCodeOf(code: string): Table | undefined {
     const id = this.byCode.get(code.toUpperCase().replace(/[^0-9A-Z]/g, ''));
-    const table = id ? this.tables.get(id) : undefined;
+    return id ? this.tables.get(id) : undefined;
+  }
+
+  join(code: string, userId: string, name: string, now = Date.now()): Table {
+    const table = this.byCodeOf(code);
     if (!table) throw new LiveFailure('not_found');
+    return this.seat(table, userId, name, now);
+  }
+
+  /** Take a seat at a public table from the lobby. */
+  sit(tableId: string, userId: string, name: string, now = Date.now()): Table {
+    const table = this.tables.get(tableId);
+    if (!table || !table.public) throw new LiveFailure('not_found');
+    return this.seat(table, userId, name, now);
+  }
+
+  private seat(table: Table, userId: string, name: string, now: number): Table {
     if (table.seats.some((s) => s.userId === userId)) return table;
+    if (table.kicked.has(userId)) throw new LiveFailure('kicked');
     if (table.status !== 'waiting') throw new LiveFailure('already_started');
     if (table.seats.length >= ONLINE_MAX_PLAYERS) throw new LiveFailure('table_full');
-    table.seats.push({ userId, name, connections: 0, awaySince: null, missed: 0 });
-    this.events.changed(table);
+    this.checkSeatLimit(userId);
+    table.seats.push({ userId, name, connections: 0, awaySince: null, missed: 0, ready: false });
+    this.waitingChanged(table, now);
     return table;
+  }
+
+  /** After a change in the waiting room: auto start, lobby, views. */
+  private waitingChanged(table: Table, now: number) {
+    if (
+      table.status === 'waiting' &&
+      table.autoStart !== null &&
+      table.seats.length >= table.autoStart &&
+      table.seats.every((s) => s.ready)
+    ) {
+      this.begin(table, now);
+      return;
+    }
+    if (table.public) this.events.lobbyChanged?.();
+    this.events.changed(table);
+  }
+
+  ready(tableId: string, userId: string, ready: boolean, now: number): void {
+    const table = this.require(tableId);
+    const seat = this.seated(table, userId);
+    if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    seat.ready = ready;
+    this.waitingChanged(table, now);
+  }
+
+  settings(tableId: string, userId: string, s: { public?: boolean; autoStart?: number | null }, now: number): void {
+    const table = this.require(tableId);
+    if (table.hostId !== userId) throw new LiveFailure('not_host');
+    if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    const wasPublic = table.public;
+    if (s.public === true && !table.public) this.checkPublicLimit(userId, table);
+    if (s.public !== undefined) table.public = s.public;
+    if (s.autoStart !== undefined) table.autoStart = s.autoStart;
+    if (wasPublic && !table.public) this.events.lobbyChanged?.();
+    this.waitingChanged(table, now);
+  }
+
+  kick(tableId: string, hostId: string, target: string, now: number): void {
+    const table = this.require(tableId);
+    if (table.hostId !== hostId) throw new LiveFailure('not_host');
+    if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    if (target === hostId) return;
+    this.seated(table, target);
+    table.seats = table.seats.filter((s) => s.userId !== target);
+    table.kicked.add(target);
+    this.events.closed?.(table, [target], 'kicked');
+    this.waitingChanged(table, now);
   }
 
   private seated(table: Table, userId: string): Seat {
@@ -202,6 +325,13 @@ export class TableManager {
     const table = this.require(tableId);
     if (table.hostId !== userId) throw new LiveFailure('not_host');
     if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    if (table.seats.length < 2) throw new LiveFailure('too_few_players');
+    // Everyone else must be ready; the host starting counts as ready.
+    if (table.seats.some((s) => s.userId !== userId && !s.ready)) throw new LiveFailure('not_ready');
+    return this.begin(table, now);
+  }
+
+  private begin(table: Table, now: number): Table {
     if (table.seats.length < 2) throw new LiveFailure('too_few_players');
     table.game = play.newPlayGame(
       {
@@ -217,6 +347,7 @@ export class TableManager {
     );
     table.status = 'playing';
     table.deadline = now + table.timerSeconds * 1000;
+    if (table.public) this.events.lobbyChanged?.();
     this.events.changed(table);
     return table;
   }
@@ -229,7 +360,7 @@ export class TableManager {
       table.seats = table.seats.filter((s) => s.userId !== userId);
       if (table.seats.length === 0) return this.remove(table);
       if (table.hostId === userId) table.hostId = table.seats[0]!.userId;
-      this.events.changed(table);
+      this.waitingChanged(table, now);
       return;
     }
     if (table.status === 'playing') this.leaveGame(table, userId, now);
@@ -290,7 +421,21 @@ export class TableManager {
         continue;
       }
       if (table.status === 'waiting') {
-        if (table.seats.every((s) => s.awaySince !== null && now - s.awaySince > ONLINE_AWAY_MINUTES * 60_000)) this.remove(table);
+        const expired = now - table.createdAt >= LOBBY_LIMITS.waitingMinutes * 60_000;
+        if (expired || table.seats.every((s) => s.awaySince !== null && now - s.awaySince > ONLINE_AWAY_MINUTES * 60_000)) {
+          this.events.closed?.(table, table.seats.map((s) => s.userId), 'expired');
+          this.remove(table);
+          continue;
+        }
+        // Host away for 2 minutes: the next connected player becomes host.
+        const host = table.seats.find((s) => s.userId === table.hostId);
+        if (host?.awaySince != null && now - host.awaySince >= LOBBY_LIMITS.hostAwayMinutes * 60_000) {
+          const next = table.seats.find((s) => s.userId !== table.hostId && s.connections > 0);
+          if (next) {
+            table.hostId = next.userId;
+            this.waitingChanged(table, now);
+          }
+        }
         continue;
       }
       const g = table.game!;
@@ -365,6 +510,7 @@ export class TableManager {
   private remove(table: Table) {
     this.tables.delete(table.id);
     this.byCode.delete(table.code);
+    if (table.public) this.events.lobbyChanged?.();
   }
 
   /** The view of `userId` (only their own cards). */
@@ -381,7 +527,15 @@ export class TableManager {
       code: table.code,
       hostId: table.hostId,
       status: table.status,
-      seats: table.seats.map((s) => ({ userId: s.userId, name: s.name, connected: s.connections > 0, left: left.has(s.userId) })),
+      seats: table.seats.map((s) => ({
+        userId: s.userId,
+        name: s.name,
+        connected: s.connections > 0,
+        left: left.has(s.userId),
+        ready: s.ready,
+      })),
+      public: table.public,
+      autoStart: table.autoStart,
       timerSeconds: table.timerSeconds,
       options: changed,
       deadline: table.deadline === null ? null : new Date(table.deadline).toISOString(),

@@ -32,6 +32,7 @@ import {
   verifySecret,
 } from './secrets';
 import { gameRoutes, loadSummaries } from './games';
+import { blockRoutes, blocksOf } from './blocks';
 import { rankingExport, rankingRoutes } from './ranking';
 import { joinRoutes } from './joins';
 import { isNameReserved } from './owner';
@@ -283,6 +284,7 @@ export async function accountRoutes(
       leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at) })),
       games: await loadSummaries(db, userId),
       ranking: await rankingExport(db, userId),
+      blocks: await blocksOf(db, userId),
       notStored: [
         'email address',
         'IP addresses (only kept briefly in memory for rate limits)',
@@ -303,7 +305,7 @@ export async function accountRoutes(
     if (!(await verifySecret(user.password_hash, password))) {
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // Sessions, leave events, game summaries, ratings and season places are removed by ON DELETE CASCADE.
+    // Sessions, leave events, game summaries, ratings, season places and blocks are removed by ON DELETE CASCADE.
     await db.transaction().execute(async (trx) => {
       // Line-ups of rated games hold account IDs as text (no cascade).
       await trx.deleteFrom('rated_games').where(sql<boolean>`${req.userId!} = any(string_to_array(lineup, ','))`).execute();
@@ -317,5 +319,7 @@ export async function accountRoutes(
   await gameRoutes(app, db, authed);
   // ---- rankings (phase 3.2) ----
   await rankingRoutes(app, db, authed);
+  // ---- blocking (phase 3.3) ----
+  await blockRoutes(app, db, authed);
   await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });
 }

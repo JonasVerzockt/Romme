@@ -167,4 +167,20 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable('users').dropColumn('ranking_opt_out').execute();
     },
   },
+  '0006_blocks': {
+    async up(db: Kysely<unknown>) {
+      // Blocking (phase 3.3): never at the same public table.
+      await db.schema
+        .createTable('blocks')
+        .addColumn('blocker_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('blocked_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addPrimaryKeyConstraint('blocks_pk', ['blocker_id', 'blocked_id'])
+        .execute();
+      await db.schema.createIndex('blocks_blocked').on('blocks').column('blocked_id').execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('blocks').execute();
+    },
+  },
 };

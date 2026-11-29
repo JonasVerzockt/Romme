@@ -26,6 +26,7 @@ Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur
 | Sitzungen (Hash des Anmelde-Tokens, Erstellungs-, Nutzungs- und Ablaufzeitpunkt) | angemeldet bleiben | bis 90 Tage nach der letzten Nutzung oder bis zur Abmeldung |
 | Zusammenfassungen fertig gespielter Partien (ab App 2.3.0): Datum und Dauer, Regelsatz, Plätze und Punkte, je Runde Züge, Ziehquelle, Joker-Nutzung, gelegte Kombinationen und Restkarten; Mitspieler mit Konto über ihre Konto-ID, Gäste ohne Namen | persönliche Statistik und Abzeichen | bis zur Löschung des Kontos |
 | Wertung für die Ranglisten (ab App 3.1.0): je Liste und Saison Stärke, Unsicherheit, Zahl der Partien und Zeitpunkt der letzten Partie; Saison-Plätze 1–3; Einstellung „nicht in Ranglisten anzeigen“; je Online-Partie Tag und Besetzung (Konto-IDs) für die Grenze von 5 gewerteten Partien pro Tag | Ranglisten und Saison-Abzeichen; in den Ranglisten sehen andere angemeldete Konten Anzeigename, Wert und Zahl der Partien | bis zur Löschung des Kontos |
+| Blockierte Spieler (ab App 3.2.0): Konto-ID des Blockierten und Zeitpunkt | nie am selben öffentlichen Tisch | bis zum Aufheben oder zur Löschung eines der beiden Konten |
 | Ping (Antwortzeit zum Server) in Online-Partien | Anzeige für die Mitspieler am Tisch | nicht gespeichert, nur im Arbeitsspeicher während der Verbindung |
 | Zeitstempel „Spiel verlassen“ (ab einer späteren Version) | Fairness-Markierung (mehr als 6 Mal in 3 Monaten) | [Dauer festlegen] |
 

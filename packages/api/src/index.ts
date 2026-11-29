@@ -304,6 +304,8 @@ export const ExportResponse = z.object({
       ratedGames: z.array(z.object({ gameId: z.string(), list: z.string(), day: z.string(), rated: z.boolean() })),
     })
     .optional(),
+  /** Blocked accounts (from 3.2.0). */
+  blocks: z.array(z.object({ accountId: z.string(), displayName: z.string(), since: z.string() })).optional(),
   notStored: z.array(z.string()),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;
@@ -384,6 +386,35 @@ export const ONLINE_AWAY_MINUTES = 5;
 export const ONLINE_MISSED_TURNS = 3;
 
 /** Quick messages (only the key is sent; each app shows it in its language). */
+/** Public lobby (3.3). */
+export const LOBBY_LIMITS = {
+  /** Own public tables at once. */
+  ownPublic: 1,
+  /** Seats at tables at once (waiting or playing). */
+  seats: 3,
+  /** A waiting room without a start is closed after this many minutes. */
+  waitingMinutes: 30,
+  /** The host has no connection this long: the next player becomes host. */
+  hostAwayMinutes: 2,
+} as const;
+
+/** A table in the public lobby. */
+export interface LobbyTable {
+  id: string;
+  hostName: string;
+  hostRole: 'user' | 'owner';
+  players: number;
+  maxPlayers: number;
+  /** Ranking list the game counts for. */
+  list: 'standard' | 'robber' | 'house';
+  timerSeconds: number;
+  options: Record<string, boolean | number>;
+  autoStart: number | null;
+  /** Average shown ranking value of the seated players in that list (all-time), null without ratings. */
+  avgValue: number | null;
+  createdAt: string;
+}
+
 /** How often the server measures each connection's round-trip time (ping). */
 export const LIVE_PING_INTERVAL_MS = 5000;
 
@@ -431,8 +462,25 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     t: z.literal('create'),
     options: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
     timerSeconds: z.number().int().min(15).max(300).optional(),
+    /** Shown in the public lobby (3.3). */
+    public: z.boolean().optional(),
+    /** Start by itself at this many players once everyone is ready (3.3). */
+    autoStart: z.number().int().min(2).max(6).nullable().optional(),
   }),
   z.object({ t: z.literal('join'), code: z.string().min(1).max(20) }),
+  /** Public lobby (3.3): receive the list of open tables live (on) or stop (off). */
+  z.object({ t: z.literal('lobby'), on: z.boolean() }),
+  /** Take a seat at a public table from the lobby. */
+  z.object({ t: z.literal('sit'), tableId: TableId }),
+  z.object({ t: z.literal('ready'), tableId: TableId, ready: z.boolean() }),
+  /** Host only, before the start. */
+  z.object({ t: z.literal('kick'), tableId: TableId, userId: z.string().min(1).max(40) }),
+  z.object({
+    t: z.literal('settings'),
+    tableId: TableId,
+    public: z.boolean().optional(),
+    autoStart: z.number().int().min(2).max(6).nullable().optional(),
+  }),
   z.object({ t: z.literal('open'), tableId: TableId }),
   z.object({ t: z.literal('start'), tableId: TableId }),
   z.object({ t: z.literal('leave'), tableId: TableId }),

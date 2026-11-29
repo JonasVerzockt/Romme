@@ -32,7 +32,9 @@ export interface OnlineTable {
   code: string;
   hostId: string;
   status: 'waiting' | 'playing' | 'finished';
-  seats: { userId: string; name: string; connected: boolean; left: boolean }[];
+  seats: { userId: string; name: string; connected: boolean; left: boolean; ready?: boolean }[];
+  public?: boolean;
+  autoStart?: number | null;
   timerSeconds: number;
   options: Partial<import('@romme/core').RuleOptions>;
   deadline: string | null;
@@ -325,6 +327,10 @@ export class AppState {
   liveTables = $state.raw<Record<string, OnlineTable>>({});
   /** Latest quick message per table and player (speech bubbles). */
   liveBubbles = $state.raw<Record<string, { key: string; at: number }>>({});
+  /** Public lobby (3.3): open tables, null until the server answered. */
+  liveLobby = $state.raw<import('@romme/api').LobbyTable[] | null>(null);
+  /** Why a table disappeared (shown once on the online screen). */
+  liveClosed = $state<'expired' | 'kicked' | null>(null);
   liveError = $state<{ code: string; detail?: unknown } | null>(null);
   /** Players muted in this session; with the setting all quick messages are hidden. */
   mutedPlayers = $state.raw<string[]>([]);
@@ -379,6 +385,14 @@ export class AppState {
         this.openNext = false;
         this.go({ name: 'onlineTable', id: table.id });
       }
+    } else if (m.t === 'lobby') {
+      this.liveLobby = m.tables;
+    } else if (m.t === 'closed') {
+      const { [m.tableId]: _gone, ...rest } = this.liveTables;
+      void _gone;
+      this.liveTables = rest;
+      this.liveClosed = m.reason;
+      if (this.screen.name === 'onlineTable' && this.screen.id === m.tableId) this.replace({ name: 'online' });
     } else if (m.t === 'latency') {
       this.livePing = m.ms;
     } else if (m.t === 'pings') {

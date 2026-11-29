@@ -1334,3 +1334,20 @@ input[type='password'] {
   color: var(--error-text);
   font-weight: 700;
 }
+.lobby .card > button {
+  margin-right: 0.7rem;
+}
+.seats li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+.seats .ready-mark {
+  font-weight: 700;
+}
+.seats .seat-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.6rem;
+}

@@ -3,7 +3,7 @@
  * Signs in with the first message (never a token in the address), reconnects
  * by itself after a dropout and reopens the tables the user sits at.
  */
-import { LIVE_PATH, type LiveClientMessage } from '@romme/api';
+import { LIVE_PATH, type LiveClientMessage, type LobbyTable } from '@romme/api';
 import { normalizeServerUrl } from './index';
 
 export type LiveServerMessage =
@@ -17,7 +17,11 @@ export type LiveServerMessage =
   /** Own ping in ms (null until measured). */
   | { t: 'latency'; ms: number | null }
   /** Everyone's ping at a table (null: not measured / not connected). */
-  | { t: 'pings'; tableId: string; pings: Record<string, number | null> };
+  | { t: 'pings'; tableId: string; pings: Record<string, number | null> }
+  /** Public lobby (3.3): the open tables this user may join. */
+  | { t: 'lobby'; tables: LobbyTable[] }
+  /** The table is gone for this user (expired, or kicked from the waiting room). */
+  | { t: 'closed'; tableId: string; reason: 'expired' | 'kicked' };
 
 export interface LiveOptions {
   serverUrl: string;
@@ -71,7 +75,9 @@ export class LiveConnection {
       if (m.t === 'hello') {
         this.opts.onStatus?.('online');
         for (const id of new Set([...this.openTables, ...m.tables])) this.send({ t: 'open', tableId: id });
+        if (this.lobby) this.send({ t: 'lobby', on: true });
       }
+      if (m.t === 'closed') this.openTables.delete(m.tableId);
       if (m.t === 'error' && (m.code === 'unauthorized' || m.code === 'app_outdated')) this.closed = true;
       this.opts.onMessage(m);
     });
@@ -85,10 +91,13 @@ export class LiveConnection {
     });
   }
 
+  /** Lobby wanted (resent after a reconnect). */
+  private lobby = false;
+
   send(m: LiveClientMessage): boolean {
-    if (m.t === 'open' || m.t === 'join') {
-      if (m.t === 'open') this.openTables.add(m.tableId);
-    }
+    if (m.t === 'open') this.openTables.add(m.tableId);
+    if (m.t === 'leave') this.openTables.delete(m.tableId);
+    if (m.t === 'lobby') this.lobby = m.on;
     if (this.ws?.readyState !== 1) return false;
     this.ws.send(JSON.stringify(m));
     return true;

@@ -25,6 +25,7 @@ function started(players = ['anna', 'ben', 'cem']) {
   const t = s.m.create(players[0]!, 'Anna', T0, {}, 60);
   for (const p of players.slice(1)) s.m.join(t.code, p, p.toUpperCase());
   for (const p of players) s.m.connection(t.id, p, true, T0);
+  for (const p of players.slice(1)) s.m.ready(t.id, p, true, T0);
   s.m.start(t.id, players[0]!, T0);
   return { ...s, t };
 }
@@ -43,6 +44,8 @@ describe('online tables (3.1)', () => {
     for (const p of ['c', 'd', 'e', 'f']) m.join(t.code, p, p);
     expect(() => m.join(t.code, 'g', 'g')).toThrow('table_full');
     expect(() => m.join('ZZZZZZ', 'g', 'g')).toThrow('not_found');
+    expect(() => m.start(t.id, 'anna', T0)).toThrow('not_ready');
+    for (const p of ['ben', 'c', 'd', 'e', 'f']) m.ready(t.id, p, true, T0);
     m.start(t.id, 'anna', T0);
     expect(t.status).toBe('playing');
     expect(() => m.join(t.code, 'g', 'g')).toThrow('already_started');
@@ -148,5 +151,67 @@ describe('online tables (3.1)', () => {
     expect(() => m.quick(t.id, 'anna', 'hello', T0 + 3000 * 11)).toThrow('rate_limited');
     expect(() => m.quick(t.id, 'zoe', 'hello', T0 + 50_000)).toThrow('not_seated');
     expect(quick[0]).toEqual(['anna', 'goodLuck']);
+  });
+
+  it('public lobby (3.3): listed while waiting, ready, auto start, kick, limits', () => {
+    const lobby: number[] = [];
+    const closed: [string[], string][] = [];
+    const m = new TableManager(
+      {
+        changed: () => {},
+        finished: () => {},
+        quick: () => {},
+        closed: (_t, ids, reason) => closed.push([ids, reason]),
+        lobbyChanged: () => lobby.push(1),
+      },
+      play.seededRandom(3),
+    );
+    const t = m.create('anna', 'Anna', T0, {}, 60, { public: true, autoStart: 3 });
+    expect(m.publicTables()).toEqual([t]);
+    expect(lobby.length).toBe(1);
+    // One own public table at a time.
+    expect(() => m.create('anna', 'Anna', T0, {}, 60, { public: true })).toThrow('limit_public');
+    m.sit(t.id, 'ben', 'Ben', T0);
+    m.sit(t.id, 'cem', 'Cem', T0);
+    expect(t.status).toBe('waiting');
+    // Kick before the start: cannot come back.
+    m.kick(t.id, 'anna', 'cem', T0);
+    expect(closed).toEqual([[['cem'], 'kicked']]);
+    expect(() => m.sit(t.id, 'cem', 'Cem', T0)).toThrow('kicked');
+    expect(() => m.kick(t.id, 'ben', 'anna', T0)).toThrow('not_host');
+    m.sit(t.id, 'dora', 'Dora', T0);
+    // Auto start at 3 once everyone is ready.
+    m.ready(t.id, 'anna', true, T0);
+    m.ready(t.id, 'ben', true, T0);
+    expect(t.status).toBe('waiting');
+    m.ready(t.id, 'dora', true, T0);
+    expect(t.status).toBe('playing');
+    expect(m.publicTables()).toEqual([]);
+    // Seats at 3 tables at most.
+    m.create('ben', 'Ben', T0);
+    m.create('ben', 'Ben', T0);
+    expect(() => m.create('ben', 'Ben', T0)).toThrow('limit_tables');
+    // Private tables are not in the lobby and cannot be taken from there.
+    const p = m.create('eva', 'Eva', T0);
+    expect(() => m.sit(p.id, 'fritz', 'Fritz', T0)).toThrow('not_found');
+    m.settings(p.id, 'eva', { public: true }, T0);
+    m.sit(p.id, 'fritz', 'Fritz', T0);
+  });
+
+  it('waiting rooms expire after 30 minutes; an away host hands over after 2 minutes', () => {
+    const closed: [string[], string][] = [];
+    const m = new TableManager({ changed: () => {}, finished: () => {}, quick: () => {}, closed: (_t, ids, r) => closed.push([ids, r]) });
+    const t = m.create('anna', 'Anna', T0, {}, 60, { public: true });
+    m.sit(t.id, 'ben', 'Ben', T0);
+    m.connection(t.id, 'anna', true, T0);
+    m.connection(t.id, 'ben', true, T0);
+    m.connection(t.id, 'anna', false, T0 + 1000);
+    m.tick(T0 + 1000 + 119_000);
+    expect(t.hostId).toBe('anna');
+    m.tick(T0 + 1000 + 120_000);
+    expect(t.hostId).toBe('ben');
+    m.tick(T0 + 30 * 60_000);
+    expect(m.get(t.id)).toBeUndefined();
+    expect(closed).toEqual([[['anna', 'ben'], 'expired']]);
   });
 });

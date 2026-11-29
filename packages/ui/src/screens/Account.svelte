@@ -24,6 +24,8 @@
   let deleteError = $state<string | null>(null);
   /** null until loaded (older servers do not know it). */
   let rankingOptOut = $state<boolean | null>(null);
+  /** Blocked accounts (3.3); null on older servers. */
+  let blocks = $state<{ accountId: string; displayName: string }[] | null>(null);
 
   /** Runs an account call; signs out locally if the session is no longer valid. */
   async function run(action: () => Promise<void>) {
@@ -57,6 +59,10 @@
       // Do not overwrite what the user is typing right now.
       if (!nameEdited) displayName = me.displayName;
       rankingOptOut = me.rankingOptOut;
+      blocks = await app
+        .client(app.account!.serverUrl)
+        .blocks()
+        .catch(() => null);
       if (me.displayName !== app.account!.displayName || me.role !== app.account!.role) {
         await app.setAccount({ ...app.account!, displayName: me.displayName, role: me.role });
       }
@@ -190,6 +196,35 @@
           <span>{app.t('ranking.showMe')}</span>
         </label>
         <p class="hint">{app.t('ranking.showMeHint')}</p>
+      </section>
+    {/if}
+
+    {#if blocks !== null}
+      <section>
+        <h2>{app.t('account.blocked')}</h2>
+        {#if blocks.length === 0}
+          <p class="muted">{app.t('account.blockedNone')}</p>
+        {:else}
+          <ul class="seats">
+            {#each blocks as b (b.accountId)}
+              <li>
+                <span>{b.displayName} <span class="muted">({b.accountId})</span></span>
+                <span class="seat-actions">
+                  <button
+                    class="link"
+                    disabled={busy}
+                    onclick={() =>
+                      run(async () => {
+                        await app.client(app.account!.serverUrl).unblock(b.accountId);
+                        blocks = blocks!.filter((x) => x.accountId !== b.accountId);
+                      })}>{app.t('account.unblock')}</button
+                  >
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="hint">{app.t('account.blockedHint')}</p>
       </section>
     {/if}
 

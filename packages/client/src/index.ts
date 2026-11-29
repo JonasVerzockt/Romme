@@ -205,6 +205,16 @@ export class RommeClient {
     const q = new URLSearchParams({ list, season });
     return this.request('GET', `/rankings?${q}`, RankingResponse, undefined, true);
   }
+  /** Blocked accounts (3.3): never at the same public table. */
+  blocks() {
+    return this.request('GET', '/me/blocks', null, undefined, true) as Promise<{ accountId: string; displayName: string; since: string }[]>;
+  }
+  block(accountId: string) {
+    return this.request('PUT', `/me/blocks/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  unblock(accountId: string) {
+    return this.request('DELETE', `/me/blocks/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
   /** Show or hide oneself in the rankings (the rating still runs). */
   setRankingOptOut(optOut: boolean) {
     return this.request('PUT', '/me/ranking', null, { optOut }, true);

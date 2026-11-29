@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.20 · App: 3.1.0 (beta, phase 3.2) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.21 · App: 3.2.0 (beta, phase 3.3) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -246,6 +246,21 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | **3.4** | Leisurely play over hours/days, notifications | 3.3.0 |
 | **3.5** | Automatic matching by rating | 3.4.0 |
 | **3.6** | Crossplay (federation) and public server list | 3.5.0 |
+
+#### Decisions on 3.3 (public lobby)
+
+| Topic | Decision |
+|---|---|
+| Public | switch when opening (default: private); the host can also make a table public later in the waiting room |
+| Shown per table | host (with operator badge), seats (e.g. 2/6), ranking list, timer, options, average value of the players in that list; sorted: nearly full tables first, then the oldest |
+| Start | the host starts once **everyone is "ready"**; optionally **automatically** when the chosen number of players is reached and all are ready; if the host has no connection for **2 minutes**, the next player becomes host |
+| Rating limits | none for now (later with automatic matchmaking) |
+| Expiry | waiting room without a start gone after **30 minutes**; host alone and offline: after **5 minutes** |
+| Limits | at most **1 own public table**, seats at at most **3 tables** at once |
+| Kick | only before the start; whoever was kicked cannot join that table again |
+| Block | whoever blocks someone never sits at the same public table with them; list stored, in the data export, deleted with the account |
+| Updates | live over the existing connection |
+| Language | no filter, everyone sees all tables |
 
 Note on 3.1: running tables live only in the server's memory. A server restart (e.g. an update) ends running online games without a result. Finished games are stored in the statistics right away. For 3.4 (leisurely play over days) tables must be stored permanently – to be settled there.
 

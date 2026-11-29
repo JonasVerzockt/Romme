@@ -87,6 +87,10 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     b2.send({ t: 'join', code: created.code.toLowerCase() });
     await b2.next((m) => m.t === 'table');
     a2.send({ t: 'start', tableId: created.id });
+    expect((await a2.next((m) => m.t === 'error')).code).toBe('not_ready');
+    b2.send({ t: 'ready', tableId: created.id, ready: true });
+    await a2.next((m) => m.t === 'table' && (m.table as { seats: { ready: boolean }[] }).seats.some((s) => s.ready));
+    a2.send({ t: 'start', tableId: created.id });
     const view = (await a2.next((m) => m.t === 'table' && (m.table as { status: string }).status === 'playing')).table as {
       game: { hand: number[]; handSizes: Record<string, number>; current: string };
     };
@@ -117,7 +121,7 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     const first = view.game.current === anna.accountId ? a2 : b2;
     const firstHand = view.game.current === anna.accountId ? view.game.hand : benView.game.hand;
     first.send({ t: 'turn', tableId: created.id, turn: { actions: [], discard: 109 - (firstHand.includes(109) ? 1 : 0) - 200 } });
-    expect((await first.next((m) => m.t === 'error')).code).toBe('invalid_message');
+    expect((await first.next((m) => m.t === 'error' && m.code !== 'not_ready')).code).toBe('invalid_message');
 
     // Ben leaves: with one player left the game ends and counts for both.
     b2.send({ t: 'leave', tableId: created.id });
@@ -135,6 +139,46 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     expect(ratings.find((r) => r.user_id === anna.accountId)!.mu).toBeGreaterThan(ratings.find((r) => r.user_id === ben.accountId)!.mu);
 
     for (const c of [a, b, a2, b2]) c.ws.close();
+  });
+
+  it('public lobby: live list, sit down from it; blocked players never meet there', async () => {
+    const eva = await register('Eva');
+    const finn = await register('Finn');
+    const gil = await register('Gil');
+    const [e, f, g] = [connect(port), connect(port), connect(port)];
+    await Promise.all([e.opened, f.opened, g.opened]);
+    for (const [c, u] of [[e, eva], [f, finn], [g, gil]] as const) {
+      c.send({ t: 'auth', token: u.session.token, appVersion: '3.2.0' });
+      await c.next((m) => m.t === 'hello');
+    }
+    // Gil blocks Eva.
+    const put = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/me/blocks/${eva.accountId}`,
+      headers: { authorization: `Bearer ${gil.session.token}` },
+    });
+    expect(put.statusCode).toBe(204);
+    f.send({ t: 'lobby', on: true });
+    g.send({ t: 'lobby', on: true });
+    await f.next((m) => m.t === 'lobby');
+    e.send({ t: 'create', public: true, options: { round8DoublePoints: true } });
+    const table = (await e.next((m) => m.t === 'table')).table as { id: string };
+    type L = { tables: { id: string; hostName: string; list: string; players: number }[] };
+    const seen = (await f.next((m) => m.t === 'lobby' && (m as unknown as L).tables.length > 0)) as unknown as L;
+    expect(seen.tables[0]).toMatchObject({ id: table.id, hostName: 'Eva', list: 'house', players: 1 });
+    // Gil does not see Eva's table and cannot sit there.
+    await new Promise((r) => setTimeout(r, 400));
+    const gilLobby = g.inbox.filter((m) => m.t === 'lobby').at(-1) as unknown as L;
+    expect(gilLobby.tables).toEqual([]);
+    g.send({ t: 'sit', tableId: table.id });
+    expect((await g.next((m) => m.t === 'error')).code).toBe('blocked');
+    // Finn sits down; the lobby shows 2 players.
+    f.send({ t: 'sit', tableId: table.id });
+    await f.next((m) => m.t === 'table');
+    await f.next((m) => m.t === 'lobby' && (m as unknown as L).tables[0]?.players === 2);
+    const blocks = await app.inject({ method: 'GET', url: '/api/v1/me/blocks', headers: { authorization: `Bearer ${gil.session.token}` } });
+    expect(blocks.json()).toMatchObject([{ accountId: eva.accountId, displayName: 'Eva' }]);
+    for (const c of [e, f, g]) c.ws.close();
   });
 
   it('refuses too old apps', async () => {

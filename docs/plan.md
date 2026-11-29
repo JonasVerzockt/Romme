@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.20 · App: 3.1.0 (Beta, Phase 3.2) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.21 · App: 3.2.0 (Beta, Phase 3.3) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -246,6 +246,21 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | **3.4** | Gemütlich über Stunden/Tage, Benachrichtigungen | 3.3.0 |
 | **3.5** | Automatische Suche nach Wertung | 3.4.0 |
 | **3.6** | Crossplay (Föderation) und öffentliche Serverliste | 3.5.0 |
+
+#### Entscheidungen zu 3.3 (öffentliche Lobby)
+
+| Thema | Entscheidung |
+|---|---|
+| Öffentlich | Schalter beim Eröffnen (Standard: privat); der Gastgeber kann einen Tisch im Warteraum auch nachträglich öffentlich machen |
+| Anzeige je Tisch | Gastgeber (mit Betreiber-Abzeichen), Plätze (z. B. 2/6), Rangliste, Timer, Optionen, Durchschnittswert der Spieler in dieser Liste; sortiert: fast volle Tische zuerst, dann die ältesten |
+| Start | Gastgeber startet, sobald **alle „bereit“** sind; optional **automatisch**, wenn die gewählte Spielerzahl erreicht ist und alle bereit sind; ist der Gastgeber **2 Minuten** ohne Verbindung, wird der nächste Spieler Gastgeber |
+| Wertgrenzen | vorerst keine (später mit der automatischen Suche) |
+| Verfall | Warteraum ohne Start nach **30 Minuten** weg; Gastgeber allein und offline: nach **5 Minuten** |
+| Grenzen | höchstens **1 eigener öffentlicher Tisch**, Plätze an höchstens **3 Tischen** zugleich |
+| Rauswerfen | nur vor dem Start; wer rausgeworfen wurde, kann diesem Tisch nicht wieder beitreten |
+| Blockieren | wer jemanden blockiert, sitzt nie mit ihm am selben öffentlichen Tisch; Liste gespeichert, im Datenexport, mit dem Konto gelöscht |
+| Aktualisierung | live über die bestehende Verbindung |
+| Sprache | kein Filter, alle sehen alle Tische |
 
 Hinweis zu 3.1: Laufende Tische liegen nur im Arbeitsspeicher des Servers. Ein Neustart des Servers (z. B. ein Update) beendet laufende Online-Partien ohne Wertung. Fertige Partien sind sofort in der Statistik gespeichert. Für 3.4 (gemütlich über Tage) müssen Tische dauerhaft gespeichert werden – das wird dort geklärt.
 

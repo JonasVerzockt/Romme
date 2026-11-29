@@ -95,6 +95,12 @@ export interface ClosedSeasonsTable {
   closed_at: Generated<Date>;
 }
 
+export interface BlocksTable {
+  blocker_id: string;
+  blocked_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -105,6 +111,7 @@ export interface Database {
   rated_games: RatedGamesTable;
   season_places: SeasonPlacesTable;
   closed_seasons: ClosedSeasonsTable;
+  blocks: BlocksTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

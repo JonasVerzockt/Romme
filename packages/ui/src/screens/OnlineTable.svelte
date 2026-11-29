@@ -15,6 +15,17 @@
   const me = $derived(app.account?.accountId ?? '');
   const g = $derived(table?.game ?? null);
   const name = (uid: string | null | undefined) => table?.seats.find((s) => s.userId === uid)?.name ?? '';
+  const mySeat = $derived(table?.seats.find((s) => s.userId === me));
+  const othersReady = $derived(!!table && table.seats.every((s) => s.userId === me || s.ready));
+  async function block(userId: string) {
+    if (!app.account) return;
+    try {
+      await app.client(app.account.serverUrl).block(userId);
+      message = { ok: true, text: app.t('live.blocked') };
+    } catch (e) {
+      message = { ok: false, text: app.errorText(e) };
+    }
+  }
   const myTurn = $derived(!!g && g.current === me && table?.status === 'playing');
 
   let staged = $state<play.TurnAction[]>([]);
@@ -24,6 +35,8 @@
   let askJokerSuit = $state<{ cards: number[]; choices: Record<number, Suit>[] } | null>(null);
   let quickOpen = $state(false);
   let confirmLeave = $state(false);
+  let askKick = $state<{ userId: string; name: string } | null>(null);
+  let askBlock = $state<{ userId: string; name: string } | null>(null);
   let now = $state(Date.now());
 
   $effect(() => {
@@ -208,19 +221,63 @@
       <ul class="seats">
         {#each table.seats as s (s.userId)}
           <li>
-            {s.connected ? '●' : '○'} {s.name}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}
-            {#if s.connected}· <Ping {app} ms={pingOf(s.userId)} />{/if}
+            <span>{s.connected ? '●' : '○'} {s.name}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</span>
+            <span class="ready-mark">{s.ready ? `✓ ${app.t('live.isReady')}` : app.t('live.notReady')}</span>
+            {#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{/if}
+            {#if s.userId !== me}
+              <span class="seat-actions">
+                {#if table.hostId === me}
+                  <button class="link" onclick={() => (askKick = s)}>{app.t('live.kick')}</button>
+                {/if}
+                <button class="link" onclick={() => (askBlock = s)}>{app.t('live.block')}</button>
+              </span>
+            {/if}
           </li>
         {/each}
       </ul>
+      <button class={mySeat?.ready ? 'secondary big' : 'primary big'} onclick={() => app.live?.send({ t: 'ready', tableId: id, ready: !mySeat?.ready })}>
+        {mySeat?.ready ? app.t('live.unready') : app.t('live.ready')}
+      </button>
       {#if table.hostId === me}
-        <button class="primary big" disabled={table.seats.length < 2} onclick={() => app.live?.send({ t: 'start', tableId: id })}>
+        <button
+          class="primary big"
+          disabled={table.seats.length < 2 || !othersReady}
+          onclick={() => app.live?.send({ t: 'start', tableId: id })}
+        >
           {app.t('live.start')}
         </button>
-        {#if table.seats.length < 2}<p class="hint">{app.t('live.needTwo')}</p>{/if}
+        {#if table.seats.length < 2}
+          <p class="hint">{app.t('live.needTwo')}</p>
+        {:else if !othersReady}
+          <p class="hint">{app.t('live.waitReady')}</p>
+        {/if}
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={!!table.public}
+            onchange={(e) => app.live?.send({ t: 'settings', tableId: id, public: (e.currentTarget as HTMLInputElement).checked })}
+          />
+          <span>{app.t('live.public')}</span>
+        </label>
+        <label class="inline">
+          {app.t('live.autoStart')}
+          <select
+            value={table.autoStart ? String(table.autoStart) : ''}
+            onchange={(e) => {
+              const v = (e.currentTarget as HTMLSelectElement).value;
+              app.live?.send({ t: 'settings', tableId: id, autoStart: v ? Number(v) : null });
+            }}
+          >
+            <option value="">{app.t('live.autoStartOff')}</option>
+            {#each [2, 3, 4, 5, 6] as n (n)}<option value={String(n)}>{app.t('live.autoStartAt', { n })}</option>{/each}
+          </select>
+        </label>
       {:else}
-        <p class="hint">{app.t('live.waitHost', { name: name(table.hostId) })}</p>
+        <p class="hint">
+          {table.autoStart ? app.t('live.waitAuto', { n: table.autoStart }) : app.t('live.waitHost', { name: name(table.hostId) })}
+        </p>
       {/if}
+      {#if table.public}<p class="hint">{app.t('live.isPublic')}</p>{/if}
     </section>
     <button class="link delete-play" onclick={() => (confirmLeave = true)}>{app.t('live.leaveTable')}</button>
   {:else if g}
@@ -386,6 +443,7 @@
                 />
                 {app.t('live.mute', { name: s.name })}
               </label>
+              <button class="link small" onclick={() => (askBlock = s)}>{app.t('live.blockName', { name: s.name })}</button>
             {/each}
           </div>
         </div>
@@ -393,6 +451,34 @@
     {/if}
   {/if}
 </main>
+
+{#if askKick}
+  <Confirm
+    {app}
+    message={app.t('live.kickConfirm', { name: askKick.name })}
+    confirmLabel={app.t('live.kick')}
+    danger
+    onconfirm={() => {
+      app.live?.send({ t: 'kick', tableId: id, userId: askKick!.userId });
+      askKick = null;
+    }}
+    oncancel={() => (askKick = null)}
+  />
+{/if}
+
+{#if askBlock}
+  <Confirm
+    {app}
+    message={app.t('live.blockConfirm', { name: askBlock.name })}
+    confirmLabel={app.t('live.block')}
+    danger
+    onconfirm={() => {
+      void block(askBlock!.userId);
+      askBlock = null;
+    }}
+    oncancel={() => (askBlock = null)}
+  />
+{/if}
 
 {#if confirmLeave}
   <Confirm
