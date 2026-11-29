@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.12 · App: 1.2.0 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.13 · App: 1.2.1 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -132,7 +132,7 @@ deploy/            docker-compose.yml, .env.example, Proxy-Beispiel
 2. **1b.2** ✅ – Registrierung (Konto-ID, Wiederherstellungscode), Anmeldung, Sitzungen, Rate-Limits, `romme-admin`, TLS aus Dateien, Tests.
 3. **1b.3** ✅ – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto, „Kopieren / Teilen“ für ID und Code.
 4. **1b.4** ✅ – Kontolöschung, Datenexport, Passwort-Wiederherstellung, Datenschutz-Vorlage.
-5. **1b.5** – Image in der GitHub Container Registry, Self-Hosting-Anleitung (inkl. Proxmox-LXC), Backup-Anleitung.
+5. **1b.5** ✅ – Image in der GitHub Container Registry, Self-Hosting-Anleitung (inkl. Proxmox-LXC), Backup-Anleitung.
 
 Die App-Version steigt mit 1b auf **1.1.0**.
 

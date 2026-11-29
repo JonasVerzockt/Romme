@@ -10,6 +10,12 @@ RUN npm ci --no-audit --no-fund \
  && node scripts/third-party-notices.mjs @romme/server server/dist/THIRD-PARTY-NOTICES.txt
 
 FROM node:24-trixie-slim
+ARG ROMME_VERSION=dev
+LABEL org.opencontainers.image.title="romme-server" \
+      org.opencontainers.image.description="Rommé server: accounts, statistics, later multiplayer" \
+      org.opencontainers.image.source="https://github.com/JonasVerzockt/Romme" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.version="${ROMME_VERSION}"
 ENV NODE_ENV=production \
     ROMME_LISTEN_PORT=7843
 WORKDIR /app

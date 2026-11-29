@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.12 · App: 1.2.0 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.13 · App: 1.2.1 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -132,7 +132,7 @@ deploy/            docker-compose.yml, .env.example, proxy example
 2. **1b.2** ✅ – registration (account ID, recovery code), sign-in, sessions, rate limits, `romme-admin`, TLS from files, tests.
 3. **1b.3** ✅ – app: settings with server address, sign in/register/account, "Copy / Share" for ID and code.
 4. **1b.4** ✅ – account deletion, data export, password recovery, privacy template.
-5. **1b.5** – image in the GitHub Container Registry, self-hosting guide (incl. Proxmox LXC), backup guide.
+5. **1b.5** ✅ – image in the GitHub Container Registry, self-hosting guide (incl. Proxmox LXC), backup guide.
 
 The app version goes to **1.1.0** with 1b.
 

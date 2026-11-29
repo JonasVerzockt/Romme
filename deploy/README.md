@@ -1,8 +1,11 @@
-# Self-hosting (preview, phase 1b.4)
+# Self-hosting (phase 1b.5)
 
-> The server offers accounts (register, sign in, recovery); the app (1.1.0) can use them.
-> In the app: Settings → server address, e.g. `romme.example.de:7843`.
-> A full guide (incl. Proxmox LXC and backups) follows in 1b.5.
+> **Step-by-step guide for Proxmox (LXC, Debian 13):** [PROXMOX.de.md](PROXMOX.de.md) · [PROXMOX.en.md](PROXMOX.en.md)
+>
+> Prebuilt images: `ghcr.io/jonasverzockt/romme-server` with tags `latest`
+> (newest release, or newest beta while there is no release), `beta` and exact versions.
+
+In the app: Settings → server address, e.g. `romme.example.de:7843`.
 
 ## Requirements
 
@@ -17,8 +20,11 @@
 cd deploy
 cp .env.example .env          # set POSTGRES_PASSWORD etc.
 mkdir certs                   # put fullchain.pem and privkey.pem here
-docker compose up -d --build
+docker compose pull && docker compose up -d
 curl https://your-domain:7843/health
+
+# or build the image yourself:
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
 The server reloads renewed certificate files automatically (checked every 60 s),
@@ -44,6 +50,8 @@ their password themselves with their recovery code.
 | `ROMME_CERT_DIR` | `./certs` | directory with certificate and key |
 | `ROMME_CERT_NAME` / `ROMME_KEY_NAME` | `fullchain.pem` / `privkey.pem` | file names |
 | `ROMME_REGISTRATION` | `open` | `open`, `invite` or `closed` |
+| `ROMME_VERSION` | `latest` | image tag: `latest`, `beta` or e.g. `1.2.1` |
+| `ROMME_IMAGE` | `ghcr.io/jonasverzockt/romme-server` | image without tag |
 | `ROMME_LOG_LEVEL` | `info` | log level |
 | `ROMME_TRUST_PROXY` | `false` | `true` only behind your own reverse proxy (for correct client IPs in rate limits) |
 | `ROMME_PRIVACY_URL` | – | HTTPS link to your privacy policy, shown in the app |
@@ -59,7 +67,8 @@ Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
   [PRIVACY-TEMPLATE.en.md](PRIVACY-TEMPLATE.en.md) – not legal advice.
 - The server stores no email addresses and writes no IP addresses to its logs.
 - Users can export their data and delete their account in the app.
-- Database backups (`pg_dump`) contain account data too: keep them safe and delete old ones.
+- Database backups contain account data too: keep them safe and delete old ones
+  ([backup.sh](backup.sh) keeps 14 days by default).
 
 ## License
 

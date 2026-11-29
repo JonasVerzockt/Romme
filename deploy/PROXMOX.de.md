@@ -1,0 +1,166 @@
+# Rommé-Server auf Proxmox (LXC mit Debian 13)
+
+> English version: [PROXMOX.en.md](PROXMOX.en.md)
+
+Diese Anleitung richtet den Rommé-Server in einem Proxmox-LXC-Container ein: Docker,
+PostgreSQL, HTTPS mit eigenem Zertifikat, Backups und Updates.
+
+**Beispielwerte** (anpassen):
+
+| Wert | Beispiel |
+|---|---|
+| Domain | `romme.jonasverzocktserver.de` |
+| Port | `7843` |
+| Container-ID (CTID) | `120` |
+| Verzeichnis im Container | `/opt/romme` |
+
+Alle Befehle im Container laufen als `root`.
+
+## 1. Container anlegen (Proxmox-Oberfläche)
+
+1. **Create CT** mit einem **Debian 13**-Template, **unprivileged** (Standard).
+2. Vorschlag: 2 Kerne, 2 GB RAM, 16 GB Speicher, feste IP-Adresse.
+3. Nach dem Anlegen: **Container → Options → Features** → **keyctl** und **Nesting**
+   aktivieren, dann den Container neu starten. Ohne diese Optionen läuft Docker im
+   LXC nicht ([Proxmox-Wiki](https://pve.proxmox.com/wiki/Linux_Container)).
+
+## 2. Docker installieren (im Container)
+
+Nach der offiziellen Anleitung ([Docker Docs](https://docs.docker.com/engine/install/debian/)):
+
+```bash
+apt update
+apt install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+apt update
+apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+docker run --rm hello-world
+```
+
+## 3. Dateien holen und einrichten (im Container)
+
+```bash
+mkdir -p /opt/romme/certs
+cd /opt/romme
+BASE=https://raw.githubusercontent.com/JonasVerzockt/Romme/beta/deploy
+curl -fsSLO $BASE/docker-compose.yml
+curl -fsSL  $BASE/.env.example -o .env
+curl -fsSLO $BASE/backup.sh && chmod 700 backup.sh
+nano .env
+```
+
+In `.env` mindestens setzen:
+
+```ini
+POSTGRES_PASSWORD=<langes Passwort, nur Buchstaben und Ziffern>
+ROMME_PORT=7843
+ROMME_CERT_DIR=./certs
+ROMME_CERT_NAME=romme.jonasverzocktserver.de.crt
+ROMME_KEY_NAME=romme.jonasverzocktserver.de.key
+ROMME_VERSION=latest
+ROMME_PRIVACY_URL=https://…/datenschutz      # siehe PRIVACY-TEMPLATE.de.md
+```
+
+`ROMME_VERSION=latest` holt das neueste Release – solange es noch keines auf `main`
+gibt, die neueste Beta. Alternativ `beta` oder eine feste Version wie `1.2.1`.
+
+## 4. Zertifikat vom Proxmox-Host in den Container schieben
+
+Auf dem **Proxmox-Host** das Skript [`pve-push-cert.sh`](pve-push-cert.sh) ablegen
+(z. B. unter `/usr/local/bin/`) und nach jeder Erneuerung aufrufen – am besten als
+Hook deines ACME-Werkzeugs:
+
+```bash
+pve-push-cert.sh 120 /pfad/zu/fullchain.pem /pfad/zu/privkey.pem
+```
+
+Das Skript nutzt `pct push` mit `--user 1000 --group 1000` und `--perms 0600` für den
+Schlüssel ([pct-Doku](https://pve.proxmox.com/pve-docs/pct.1.html)): Der Server läuft im
+Docker-Container als UID 1000 und muss die Dateien lesen können. Er lädt erneuerte
+Zertifikate innerhalb von 60 Sekunden selbst neu – kein Neustart nötig.
+
+## 5. Starten und prüfen (im Container)
+
+```bash
+cd /opt/romme
+docker compose pull
+docker compose up -d
+docker compose ps                    # beide Dienste "healthy"
+docker compose logs -f server        # Strg+C zum Beenden
+curl https://romme.jonasverzocktserver.de:7843/health
+```
+
+Erwartet: `{"status":"ok","database":"ok"}`. Danach in der App:
+**Einstellungen → Verbindung testen**.
+
+## 6. Netzwerk
+
+- **DNS:** `romme.jonasverzocktserver.de` zeigt auf deine öffentliche IP.
+- **Router/Firewall:** Port **7843/TCP** an die IP des Containers weiterleiten.
+
+## 7. Updates (bewusst, nicht automatisch)
+
+```bash
+cd /opt/romme
+./backup.sh                          # vorher sichern
+docker compose pull
+docker compose up -d
+docker compose logs --tail 50 server # Migrationen laufen beim Start automatisch
+```
+
+Neue Versionen und Änderungen: GitHub-Releases des Projekts.
+
+## 8. Backups
+
+- Der **ganze Container** wird über dein Proxmox-Backup (vzdump/PBS) gesichert.
+- Zusätzlich **täglicher Datenbank-Dump** – sicher auch dann konsistent, wenn das
+  Container-Backup mitten in einem Schreibvorgang läuft:
+
+```bash
+crontab -e
+# Zeile einfügen: täglich 03:17 Uhr, Dumps 14 Tage aufbewahren
+17 3 * * * /opt/romme/backup.sh >> /var/log/romme-backup.log 2>&1
+```
+
+Die Dumps liegen in `/var/backups/romme/` (nur für root lesbar). Sie enthalten
+Kontodaten – sicher aufbewahren.
+
+### Wiederherstellen
+
+```bash
+cd /opt/romme
+docker compose stop server
+docker compose exec -T db pg_restore -U romme -d romme --clean --if-exists < /var/backups/romme/romme-JJJJ-MM-TT-HHMM.dump
+docker compose start server
+curl https://romme.jonasverzocktserver.de:7843/health
+```
+
+## 9. Verwaltung
+
+```bash
+cd /opt/romme
+docker compose exec server romme-admin help
+docker compose exec server romme-admin reset-password bako-tiru-57
+```
+
+## 10. Fehlersuche
+
+| Symptom | Ursache / Lösung |
+|---|---|
+| Docker startet nicht im LXC | **keyctl** und **Nesting** aktivieren, Container neu starten |
+| `server` startet nicht, Log: *ENOENT* | Zertifikat fehlt in `certs/` oder `ROMME_CERT_NAME`/`ROMME_KEY_NAME` stimmen nicht |
+| Log: *EACCES* beim Zertifikat | Dateirechte: mit `pve-push-cert.sh` erneut schieben (UID 1000) |
+| Log: *key values mismatch* | Zertifikat und Schlüssel passen nicht zusammen |
+| `/health` meldet `degraded` | Datenbank nicht erreichbar: `docker compose logs db` |
+| App: *Server nicht erreichbar* | Portweiterleitung, DNS, Port in der Adresse (`:7843`) prüfen |
+| `docker compose pull` verweigert | Image noch nicht veröffentlicht oder Repo privat (dann `docker login ghcr.io` nötig) |

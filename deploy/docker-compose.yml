@@ -1,6 +1,8 @@
 # Rommé self-hosting: server + PostgreSQL.
 #   cp .env.example .env   # then edit .env
-#   docker compose up -d --build
+#   docker compose pull && docker compose up -d
+# Build the image yourself instead:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 name: romme
 
 services:
@@ -20,10 +22,7 @@ services:
       retries: 20
 
   server:
-    build:
-      context: ..
-      dockerfile: server/Dockerfile
-    image: ${ROMME_IMAGE:-romme-server:local}
+    image: ${ROMME_IMAGE:-ghcr.io/jonasverzockt/romme-server}:${ROMME_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       db:
