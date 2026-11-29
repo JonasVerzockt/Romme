@@ -1,6 +1,7 @@
 <script lang="ts">
   import { currentRoundIndex, isFinished, type ScoreGame } from '@romme/core';
   import { LANGUAGES, type Language } from '@romme/i18n';
+  import CompatBanner from '../components/CompatBanner.svelte';
   import Confirm from '../components/Confirm.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
   import UpdateActions from '../components/UpdateActions.svelte';
@@ -26,6 +27,7 @@
 </header>
 
 <main class="content">
+  <CompatBanner {app} />
   {#if app.update && !app.updateDismissed}
     {@const u = app.update}
     <section class="banner ok update-banner" role="status">

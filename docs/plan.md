@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.16 · App: 1.5.0 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.17 · App: 1.6.0 (erste stabile Version) · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -74,6 +74,14 @@
 - Kein Apple Developer Program, keine Code-Signatur-Zertifikate (Entscheidung: kein Geld ausgeben).
 - **Update-Kanäle:** stabil = neuestes Release ohne „Pre-release“; solange es keines gibt, die neueste Beta. Beta = neuestes Release überhaupt. Quelle: GitHub-API (`/releases`), die Browser-Aufrufe erlaubt (CORS).
 - Automatische Prüfung höchstens einmal täglich; „Jetzt suchen“ in den Einstellungen.
+
+### Versionen von App und Server (ab 1.6.0)
+
+- Der Server meldet in `/api/v1/info` `minAppVersion` (darunter: Konto und Online-Funktionen gesperrt) und `recommendedAppVersion` (darunter: nur Hinweis). Beide stehen **nur im Code** (`server/src/compat.ts`) und werden je Release bewusst gesetzt; `minAppVersion` steigt nur bei API-Änderungen, mit denen ältere Apps nicht umgehen können.
+- Die Apps senden ihre Version bei jeder Anfrage im Header `X-Romme-App-Version`. Der Server lehnt zu alte Apps mit HTTP 426 und `app_outdated` ab (außer `/info`). Apps vor 1.6.0 senden keinen Header und zählen als 1.5.0.
+- Umgekehrt kennt die App eine Mindest-Serverversion (derzeit 1.2.0) und meldet „Server veraltet – bitte den Betreiber informieren“.
+- Anzeige: Banner auf der Startseite, Ergebnis von „Verbindung testen“ (Server-Version, erforderliche App-Version, eigene Version). Der Punktezähler bleibt immer nutzbar.
+- Die Update-Suche bricht nach 15 Sekunden ab, der AppImage-Download nach 5 Minuten.
 
 ### Linux-App (ab 1.4.0)
 

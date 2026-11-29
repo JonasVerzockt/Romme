@@ -1,6 +1,7 @@
 <script lang="ts">
   import { normalizeServerUrl } from '@romme/client';
   import TopBar from '../components/TopBar.svelte';
+  import { compareCompat } from '../compat';
   import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -50,7 +51,13 @@
       input = url;
       const ok = app.t('settings.testOk', { version: info.version, registration: info.registration });
       const owner = info.owner ? ` ${app.t('settings.testOwner', { name: info.owner.displayName })}` : '';
-      message = { ok: true, text: ok + owner };
+      const c = compareCompat(app.config.version, url, info);
+      const needs = c.minAppVersion
+        ? ` ${app.t('settings.testNeeds', { min: c.minAppVersion, version: app.config.version })}`
+        : '';
+      if (c.appTooOld) message = { ok: false, text: app.t('compat.appTooOld', { min: c.minAppVersion ?? '', version: app.config.version }) };
+      else if (c.serverTooOld) message = { ok: false, text: app.t('compat.serverTooOld', { version: c.serverVersion, min: app.minServerVersion }) };
+      else message = { ok: true, text: ok + needs + owner };
     } catch (e) {
       message = { ok: false, text: app.errorText(e) };
     } finally {

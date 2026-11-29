@@ -1,6 +1,7 @@
 import type { RoundDef, ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
 import { ApiError, RommeClient } from '@romme/client';
+import { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
 import { fetchReleases, findUpdate, isCheckDue, type AvailableUpdate } from '@romme/updates';
 import type { Settings, Store, StoredAccount } from '@romme/storage';
 
@@ -75,6 +76,9 @@ export class AppState {
   /** Newer app version found by the update check (Android). */
   update = $state.raw<AvailableUpdate | null>(null);
   updateDismissed = $state(false);
+  /** How this app and the chosen server fit together (null: not checked or unreachable). */
+  compat = $state.raw<Compat | null>(null);
+  readonly minServerVersion = MIN_SERVER_VERSION;
   /** An in-app update (AppImage) is being downloaded and installed. */
   updateInstalling = $state(false);
   betaUpdates = $state(false);
@@ -91,12 +95,14 @@ export class AppState {
   /** API client for the current server (with the token if signed in there). */
   client(serverUrl = this.serverUrl): RommeClient {
     const token = this.account && this.account.serverUrl === serverUrl ? this.account.token : null;
-    return new RommeClient({ baseUrl: serverUrl, token });
+    return new RommeClient({ baseUrl: serverUrl, token, appVersion: this.config.version });
   }
 
   /** Maps an error to a user-facing text. */
   errorText = (err: unknown): string => {
     const code = err instanceof ApiError ? err.code : 'unknown';
+    // The server refused this app: show the update banner too.
+    if (code === 'app_outdated') void this.checkServer();
     const key = `error.${code}` as MessageKey;
     const text = this.t(key);
     return text === key ? this.t('error.unknown', { code }) : text;
@@ -111,7 +117,9 @@ export class AppState {
 
   async setServerUrl(url: string): Promise<void> {
     this.serverUrl = url;
+    this.compat = null;
     await this.updateSettings({ serverUrl: url });
+    void this.checkServer(url);
   }
 
   async setAccount(account: StoredAccount | null): Promise<void> {
@@ -162,6 +170,20 @@ export class AppState {
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
     this.betaUpdates = s.betaUpdates ?? false;
     void this.refreshAccount();
+    void this.checkServer();
+  }
+
+  /** Asks the chosen server which app versions it works with (quietly; offline is fine). */
+  async checkServer(serverUrl = this.serverUrl): Promise<Compat | null> {
+    if (!serverUrl) return null;
+    try {
+      const info = await this.client(serverUrl).info();
+      const compat = compareCompat(this.config.version, serverUrl, info);
+      if (serverUrl === this.serverUrl) this.compat = compat;
+      return compat;
+    } catch {
+      return null;
+    }
   }
 
   /** Updates name and role (owner badge) of the signed-in account from its server, quietly. */

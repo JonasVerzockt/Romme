@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { API_PREFIX, API_VERSION, type HealthResponse, type InfoResponse } from '@romme/api';
+import { API_PREFIX, API_VERSION, APP_VERSION_HEADER, type HealthResponse, type InfoResponse } from '@romme/api';
 import { existsSync } from 'node:fs';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
+import { isAppTooOld, MIN_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
 import { findOwner } from './owner';
 import { accountRoutes, ValidationError } from './accounts';
 import type { ServerConfig } from './config';
@@ -21,10 +22,18 @@ export interface AppOptions {
   tls: TlsCredentials | null;
   /** Switch off rate limits (tests only). */
   disableRateLimit?: boolean;
+  /** Override MIN_APP_VERSION (tests only; in production it is set in compat.ts). */
+  minAppVersion?: string;
 }
 
 /** Builds the HTTP(S) server with all routes. Does not start listening. */
-export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptions): FastifyInstance {
+export function buildApp({
+  config,
+  db,
+  tls,
+  disableRateLimit = false,
+  minAppVersion = MIN_APP_VERSION,
+}: AppOptions): FastifyInstance {
   const app = Fastify({
     ...(tls ? { https: { cert: tls.cert, key: tls.key } } : {}),
     trustProxy: config.trustProxy ?? false,
@@ -64,7 +73,7 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
   app.register(cors, {
     origin: '*',
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['authorization', 'content-type', 'accept'],
+    allowedHeaders: ['authorization', 'content-type', 'accept', APP_VERSION_HEADER],
     maxAge: 86400,
   });
   app.register(rateLimit, { global: false });
@@ -87,8 +96,19 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
         owner: await findOwner(db)
           .then((o) => (o ? { displayName: o.displayName } : null))
           .catch(() => null),
+        minAppVersion,
+        recommendedAppVersion: RECOMMENDED_APP_VERSION,
       };
       return body;
+    });
+
+    // Too old apps may still read /info (to tell the user), nothing else.
+    scoped.addHook('onRequest', async (req, reply) => {
+      const path = req.url.split('?')[0] ?? '';
+      if (!path.startsWith(`${API_PREFIX}/`) || path === `${API_PREFIX}/info`) return;
+      if (isAppTooOld(requestAppVersion(req.headers), minAppVersion)) {
+        return reply.code(426).send({ error: 'app_outdated', minAppVersion });
+      }
     });
 
     await accountRoutes(scoped, {

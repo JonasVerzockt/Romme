@@ -59,6 +59,12 @@ describe('fetching and timing', () => {
     await expect(fetchReleases(down)).rejects.toThrow('403');
   });
 
+  it('gives up when the network hangs', async () => {
+    const hang = ((_u: string, init?: RequestInit) =>
+      new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))) as typeof fetch;
+    await expect(fetchReleases(hang, 'https://x', 50)).rejects.toThrow('aborted');
+  });
+
   it('checks at most once a day', () => {
     const now = Date.parse('2026-11-29T12:00:00Z');
     expect(isCheckDue(undefined, now)).toBe(true);

@@ -52,6 +52,15 @@ describe('RommeClient', () => {
     expect(seen[0]!.headers.get('authorization')).toBe('Bearer abc');
   });
 
+  it('sends the app version when given', async () => {
+    const seen: Request[] = [];
+    const info = { name: 'romme-server', version: '1.6.0', apiVersion: 1, registration: 'open' };
+    await new RommeClient({ baseUrl: 'https://s.example', appVersion: '1.6.0', fetch: fakeFetch(200, info, seen) }).info();
+    await new RommeClient({ baseUrl: 'https://s.example', fetch: fakeFetch(200, info, seen) }).info();
+    expect(seen[0]!.headers.get('x-romme-app-version')).toBe('1.6.0');
+    expect(seen[1]!.headers.get('x-romme-app-version')).toBeNull();
+  });
+
   it('turns server errors into ApiError with code', async () => {
     const c = new RommeClient({ baseUrl: 'https://s.example', fetch: fakeFetch(401, { error: 'invalid_credentials' }) });
     await expect(c.login({ accountId: 'bako-tiru-57', password: 'x' })).rejects.toMatchObject({

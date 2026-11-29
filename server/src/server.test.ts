@@ -9,6 +9,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { InfoResponse } from '@romme/api';
 import { buildApp } from './app';
+import { MIN_APP_VERSION, RECOMMENDED_APP_VERSION } from './compat';
 import { ConfigError, loadConfig } from './config';
 import { createDb, migrateToLatest } from './db';
 import { readTls, watchTls } from './tls';
@@ -63,6 +64,55 @@ describe('without database', () => {
     expect(missing.json()).toEqual({ error: 'not_found' });
     await app.close();
     await db.destroy();
+  });
+});
+
+describe('app version compatibility', () => {
+  const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+  afterAll(() => db.destroy());
+
+  it('reports the required and recommended app versions', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const info = InfoResponse.parse((await app.inject('/api/v1/info')).json());
+    expect(info.minAppVersion).toBe(MIN_APP_VERSION);
+    expect(info.recommendedAppVersion).toBe(RECOMMENDED_APP_VERSION);
+    await app.close();
+  });
+
+  it('refuses too old apps on everything but /info; apps without header count as 1.5.0', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null, minAppVersion: '1.6.0' });
+    const me = (v?: string) => app.inject({ url: '/api/v1/me', headers: v ? { 'x-romme-app-version': v } : {} });
+    for (const v of [undefined, '1.5.0', '1.5.9', 'kaputt']) {
+      const res = await me(v);
+      expect(res.statusCode, String(v)).toBe(426);
+      expect(res.json()).toEqual({ error: 'app_outdated', minAppVersion: '1.6.0' });
+    }
+    expect((await me('1.6.0')).statusCode).toBe(401); // passes the check, then needs a session
+    expect((await me('2.0.0')).statusCode).toBe(401);
+    expect((await app.inject('/api/v1/info')).statusCode).toBe(200);
+    expect((await app.inject('/health')).statusCode).toBe(503); // no database here, but not blocked
+    await app.close();
+  });
+
+  it('lets apps without header through while the minimum is at most 1.5.0', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    expect((await app.inject('/api/v1/me')).statusCode).toBe(401);
+    await app.close();
+  });
+
+  it('allows the version header in CORS preflights', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/me',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'authorization,x-romme-app-version',
+      },
+    });
+    expect(String(res.headers['access-control-allow-headers'])).toContain('x-romme-app-version');
+    await app.close();
   });
 });
 

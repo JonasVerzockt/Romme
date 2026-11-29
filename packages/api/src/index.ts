@@ -20,6 +20,23 @@ export const HealthResponse = z.object({
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
+/** Header with which the apps (from 1.6.0) send their version on every API request. */
+export const APP_VERSION_HEADER = 'x-romme-app-version';
+
+/** Compares "1.2.10" and "1.3.0" numerically: < 0, 0 or > 0. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** "1.6.0"-style version (also accepted with a "v" prefix in tags elsewhere). */
+export const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+
 export const InfoResponse = z.object({
   name: z.literal('romme-server'),
   version: z.string(),
@@ -29,6 +46,10 @@ export const InfoResponse = z.object({
   privacyUrl: z.string().url().nullable().optional(),
   /** The operator's account, if one is marked as owner (`romme-admin set-owner`). */
   owner: z.object({ displayName: z.string() }).nullable().optional(),
+  /** Older apps cannot use accounts and online functions on this server (since server 1.6.0). */
+  minAppVersion: z.string().optional(),
+  /** Older apps work but should be updated (since server 1.6.0). */
+  recommendedAppVersion: z.string().optional(),
 });
 export type InfoResponse = z.infer<typeof InfoResponse>;
 
@@ -187,6 +208,7 @@ export type ErrorCode =
   | 'registration_invite_only'
   | 'invalid_credentials'
   | 'name_reserved'
+  | 'app_outdated'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';

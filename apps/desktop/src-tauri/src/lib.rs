@@ -5,6 +5,8 @@
 //! - installing an update (AppImage only; signed, checked by the Tauri updater),
 //! - saving a file through the system's save dialog.
 
+use std::time::Duration;
+
 use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Url};
 use tauri_plugin_dialog::DialogExt;
@@ -37,6 +39,8 @@ async fn install_update(app: AppHandle, manifest_url: String) -> Result<bool, St
         .updater_builder()
         .endpoints(vec![url])
         .map_err(|e| e.to_string())?
+        // Covers the check and the ~80 MB download; afterwards the app reports a failure instead of waiting forever.
+        .timeout(Duration::from_secs(300))
         .build()
         .map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {

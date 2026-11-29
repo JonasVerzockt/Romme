@@ -1,0 +1,34 @@
+import { compareVersions, type InfoResponse } from '@romme/api';
+
+/** Oldest server this app works with (accounts with export/delete: server 1.2.0). */
+export const MIN_SERVER_VERSION = '1.2.0';
+
+/** Result of comparing app and server versions. */
+export interface Compat {
+  serverUrl: string;
+  serverVersion: string;
+  /** null for servers before 1.6.0, which do not report it. */
+  minAppVersion: string | null;
+  recommendedAppVersion: string | null;
+  /** The server refuses this app: update needed. */
+  appTooOld: boolean;
+  /** Works, but a newer app is recommended. */
+  updateRecommended: boolean;
+  /** The server is older than this app needs: its operator must update it. */
+  serverTooOld: boolean;
+}
+
+export function compareCompat(appVersion: string, serverUrl: string, info: InfoResponse): Compat {
+  const min = info.minAppVersion ?? null;
+  const rec = info.recommendedAppVersion ?? null;
+  const appTooOld = min !== null && compareVersions(appVersion, min) < 0;
+  return {
+    serverUrl,
+    serverVersion: info.version,
+    minAppVersion: min,
+    recommendedAppVersion: rec,
+    appTooOld,
+    updateRecommended: !appTooOld && rec !== null && compareVersions(appVersion, rec) < 0,
+    serverTooOld: compareVersions(info.version, MIN_SERVER_VERSION) < 0,
+  };
+}

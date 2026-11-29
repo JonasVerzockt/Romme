@@ -4,6 +4,7 @@
  */
 import {
   API_PREFIX,
+  APP_VERSION_HEADER,
   InfoResponse,
   LoginResponse,
   MeResponse,
@@ -65,6 +66,8 @@ export interface ClientOptions {
   token?: string | null;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Sent as APP_VERSION_HEADER so the server can refuse too old apps. */
+  appVersion?: string;
 }
 
 export class RommeClient {
@@ -72,12 +75,14 @@ export class RommeClient {
   token: string | null;
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly appVersion: string | null;
 
   constructor(opts: ClientOptions) {
     this.baseUrl = normalizeServerUrl(opts.baseUrl);
     this.token = opts.token ?? null;
     this.fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = opts.timeoutMs ?? 15_000;
+    this.appVersion = opts.appVersion ?? null;
   }
 
   private async request<S extends z.ZodType>(
@@ -89,6 +94,7 @@ export class RommeClient {
   ): Promise<z.output<S>> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
+    if (this.appVersion) headers[APP_VERSION_HEADER] = this.appVersion;
     if (auth) {
       if (!this.token) throw new ApiError('unauthorized', 401);
       headers.authorization = `Bearer ${this.token}`;

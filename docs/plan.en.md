@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.16 · App: 1.5.0 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.17 · App: 1.6.0 (first stable version) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -74,6 +74,14 @@
 - No Apple Developer Program, no code-signing certificates (decision: no costs).
 - **Update channels:** stable = newest release that is not a pre-release; while there is none, the newest beta. Beta = newest release of any kind. Source: GitHub API (`/releases`), which allows browser calls (CORS).
 - Automatic check at most once a day; "Check now" in the settings.
+
+### App and server versions (from 1.6.0)
+
+- The server reports `minAppVersion` (below it: account and online functions refused) and `recommendedAppVersion` (below it: only a hint) in `/api/v1/info`. Both are set **only in code** (`server/src/compat.ts`) with each release; `minAppVersion` only rises with API changes older apps cannot handle.
+- The apps send their version with every request in the header `X-Romme-App-Version`. The server refuses too old apps with HTTP 426 and `app_outdated` (except `/info`). Apps before 1.6.0 send no header and count as 1.5.0.
+- In turn the app knows a minimum server version (currently 1.2.0) and reports "server outdated – please tell its operator".
+- Shown as a banner on the home screen and in the result of "Test connection" (server version, required app version, own version). The score keeper always stays usable.
+- The update check gives up after 15 seconds, the AppImage download after 5 minutes.
 
 ### Linux app (from 1.4.0)
 

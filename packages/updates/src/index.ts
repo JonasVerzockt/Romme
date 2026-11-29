@@ -8,6 +8,10 @@
  * Releases are pre-releases ("Beta") when their tag is not on main.
  */
 
+import { compareVersions } from '@romme/api';
+
+export { compareVersions };
+
 export interface ReleaseAsset {
   name: string;
   url: string;
@@ -26,17 +30,6 @@ export interface Release {
 export type Channel = 'stable' | 'beta';
 
 const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
-
-/** Compares "1.2.10" and "1.3.0" numerically: < 0, 0 or > 0. */
-export function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
 
 /** Turns the GitHub REST "list releases" answer into releases (ignores drafts and non-version tags). */
 export function parseGithubReleases(json: unknown): Release[] {
@@ -90,11 +83,21 @@ export function findUpdate(
 
 export const RELEASES_API = 'https://api.github.com/repos/JonasVerzockt/Romme/releases?per_page=30';
 
-/** Fetches releases from the GitHub REST API (allowed from browsers via CORS). */
-export async function fetchReleases(fetchFn: typeof fetch = fetch, url = RELEASES_API): Promise<Release[]> {
-  const res = await fetchFn(url, { headers: { accept: 'application/vnd.github+json' } });
-  if (!res.ok) throw new Error(`release list: HTTP ${res.status}`);
-  return parseGithubReleases(await res.json());
+/** Fetches releases from the GitHub REST API (allowed from browsers via CORS). Gives up after `timeoutMs`. */
+export async function fetchReleases(
+  fetchFn: typeof fetch = fetch,
+  url = RELEASES_API,
+  timeoutMs = 15_000,
+): Promise<Release[]> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(url, { headers: { accept: 'application/vnd.github+json' }, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`release list: HTTP ${res.status}`);
+    return parseGithubReleases(await res.json());
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** At most one automatic check per day. */

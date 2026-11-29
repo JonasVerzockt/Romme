@@ -3,7 +3,7 @@
 An open-source app for **Rommé** (German contract rummy, played in 8 rounds with fixed contracts):
 a score keeper first, later the full game – locally on one device and online multiplayer.
 
-> **Status:** app **1.5.0** – score keeper, optional account on a self-hostable server (with verified operator badge), web version (PWA), Linux app. Plan: v0.16.
+> **Status:** app **1.6.0** (first stable release) – score keeper, optional account on a self-hostable server (with verified operator badge), web version (PWA), Linux app. Plan: v0.17.
 > Server image: `ghcr.io/jonasverzockt/romme-server` · Proxmox guide: [deploy/PROXMOX.de.md](deploy/PROXMOX.de.md)
 
 ## Get the app
@@ -27,7 +27,7 @@ a score keeper first, later the full game – locally on one device and online m
 [Obtainium](https://github.com/ImranR98/Obtainium) (open source) installs updates directly from GitHub releases.
 With Obtainium installed, open this link on the phone (or use *Settings → Update automatically with Obtainium* in the app):
 `obtainium://add/https://github.com/JonasVerzockt/Romme`.
-While there are only beta releases, allow pre-releases for the app in Obtainium.
+Only if you want beta versions: allow pre-releases for the app in Obtainium.
 
 ## Planned features
 
