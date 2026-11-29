@@ -9,7 +9,9 @@ import {
   MeResponse,
   RecoverResponse,
   RegisterResponse,
+  ExportResponse,
   type ChangePasswordRequest,
+  type DeleteAccountRequest,
   type LoginRequest,
   type RecoverRequest,
   type RegisterRequest,
@@ -149,5 +151,11 @@ export class RommeClient {
   }
   changePassword(body: ChangePasswordRequest) {
     return this.request('POST', '/me/password', null, body, true);
+  }
+  exportData() {
+    return this.request('GET', '/me/export', ExportResponse, undefined, true);
+  }
+  deleteAccount(body: DeleteAccountRequest) {
+    return this.request('DELETE', '/me', null, body, true);
   }
 }

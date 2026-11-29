@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PASSWORD_MIN_LENGTH } from '@romme/api';
+  import { onMount } from 'svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -15,6 +16,16 @@
   let recoveryCode = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let privacyUrl = $state<string | null>(null);
+
+  onMount(() => {
+    if (!app.serverUrl) return;
+    app
+      .client()
+      .info()
+      .then((info) => (privacyUrl = info.privacyUrl ?? null))
+      .catch(() => {});
+  });
 
   const modes: Mode[] = ['login', 'register', 'recover'];
   const label = (m: Mode) => app.t(m === 'login' ? 'auth.login' : m === 'register' ? 'auth.register' : 'auth.recover');
@@ -142,6 +153,12 @@
         <input type="password" autocomplete="new-password" required bind:value={password2} />
       </label>
       <p class="hint">{app.t('auth.passwordHint', { min: PASSWORD_MIN_LENGTH })}</p>
+    {/if}
+    {#if mode === 'register' && privacyUrl}
+      <p class="hint">
+        {app.t('auth.privacyNote')}
+        <a href={privacyUrl} target="_blank" rel="noopener noreferrer">{app.t('account.privacyPolicy')}</a>
+      </p>
     {/if}
 
     {#if error}<p class="banner error" role="alert">{error}</p>{/if}

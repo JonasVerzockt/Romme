@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.11 · App: 1.1.0 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.12 · App: 1.2.0 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -114,8 +114,8 @@ A self-hostable server with accounts. The app can sign in; the score keeper and 
 | POST | `/api/v1/auth/recover` | new password with recovery code → new code |
 | GET/PATCH | `/api/v1/me` | read own account / change display name (account ID is fixed) |
 | POST | `/api/v1/me/password` | change password (other devices are signed out) |
-| GET | `/api/v1/me/export` | data export |
-| DELETE | `/api/v1/me` | delete account |
+| GET | `/api/v1/me/export` | data export (JSON, without secrets) |
+| DELETE | `/api/v1/me` | delete account (password to confirm) |
 
 ### New modules
 
@@ -131,7 +131,7 @@ deploy/            docker-compose.yml, .env.example, proxy example
 1. **1b.1** ✅ – server skeleton, `/health`, `/api/v1/info`, database + migrations, TLS from files (reload without restart), Docker image + Compose, CI tests with PostgreSQL.
 2. **1b.2** ✅ – registration (account ID, recovery code), sign-in, sessions, rate limits, `romme-admin`, TLS from files, tests.
 3. **1b.3** ✅ – app: settings with server address, sign in/register/account, "Copy / Share" for ID and code.
-4. **1b.4** – account deletion, data export, password recovery, privacy template.
+4. **1b.4** ✅ – account deletion, data export, password recovery, privacy template.
 5. **1b.5** – image in the GitHub Container Registry, self-hosting guide (incl. Proxmox LXC), backup guide.
 
 The app version goes to **1.1.0** with 1b.
@@ -154,6 +154,7 @@ The app version goes to **1.1.0** with 1b.
 | Project server | **Proxmox LXC with Debian 13**, container options `nesting=1` and `keyctl=1`, Docker inside. |
 | HTTPS | No reverse proxy: the server reads **certificate and key from files** (paths via `.env`) and reloads them on renewal. How the certificate is obtained is up to the operator (project server: own ACME tooling via DNS API). |
 | Project server | default address in the app: **`https://romme.jonasverzocktserver.de:7843`** (changeable in the settings, overridable at build time via `VITE_ROMME_SERVER_URL`). |
+| Privacy | No IP addresses in the log; privacy policy link via `ROMME_PRIVACY_URL`; template in `deploy/PRIVACY-TEMPLATE.*.md`. |
 | CORS | The server allows calls from any origin (`*`) because sign-in uses a bearer token in a header and no cookies. |
 | Port | **Not 443, 8443 or 4443.** Default `7843`, configurable via `.env`. The app address is then e.g. `https://romme.example.de:7843`. |
 

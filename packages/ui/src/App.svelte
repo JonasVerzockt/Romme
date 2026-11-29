@@ -20,6 +20,12 @@
   {#if !app.config.persistent}
     <p class="banner warn">{app.t('common.noStorage')}</p>
   {/if}
+  {#if app.notice}
+    <p class="banner ok" role="status">
+      {app.notice}
+      <button class="link" onclick={() => (app.notice = null)}>{app.t('common.close')}</button>
+    </p>
+  {/if}
   {#if app.error}
     <p class="banner error" role="alert">
       {app.error}

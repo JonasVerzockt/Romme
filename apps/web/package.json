@@ -14,6 +14,7 @@
     "@capacitor/app": "8.1.2",
     "@capacitor/clipboard": "8.0.1",
     "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
     "@capacitor/share": "8.0.3",
     "@romme/core": "1.0.0",
     "@romme/i18n": "1.0.0",

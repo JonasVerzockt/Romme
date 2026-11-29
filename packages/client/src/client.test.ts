@@ -72,6 +72,14 @@ describe('RommeClient', () => {
     await expect(odd.info()).rejects.toMatchObject({ code: 'unexpected_response' });
   });
 
+  it('sends DELETE with a JSON body for account deletion', async () => {
+    const seen: Request[] = [];
+    const c = new RommeClient({ baseUrl: 'https://s.example', token: 't', fetch: fakeFetch(204, null, seen) });
+    await c.deleteAccount({ password: 'x' });
+    expect(seen[0]!.method).toBe('DELETE');
+    expect(await seen[0]!.json()).toEqual({ password: 'x' });
+  });
+
   it('needs a token for account calls', async () => {
     const c = new RommeClient({ baseUrl: 'https://s.example', fetch: fakeFetch(200, {}) });
     await expect(c.me()).rejects.toMatchObject({ code: 'unauthorized' });

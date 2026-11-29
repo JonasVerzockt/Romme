@@ -17,6 +17,10 @@
   let message = $state<{ ok: boolean; text: string } | null>(null);
   let confirmAll = $state(false);
   let nameEdited = $state(false);
+  let privacyUrl = $state<string | null>(null);
+  let deleting = $state(false);
+  let deletePassword = $state('');
+  let deleteError = $state<string | null>(null);
 
   /** Runs an account call; signs out locally if the session is no longer valid. */
   async function run(action: () => Promise<void>) {
@@ -40,6 +44,11 @@
   // Refresh the name from the server when the screen opens.
   onMount(() => {
     if (!app.account) return;
+    app
+      .client(app.account.serverUrl)
+      .info()
+      .then((info) => (privacyUrl = info.privacyUrl ?? null))
+      .catch(() => {});
     void run(async () => {
       const me = await app.client(app.account!.serverUrl).me();
       // Do not overwrite what the user is typing right now.
@@ -71,6 +80,36 @@
       message = { ok: true, text: app.t('account.passwordChanged') };
     });
   };
+
+  const exportData = () =>
+    run(async () => {
+      const data = await app.client(app.account!.serverUrl).exportData();
+      const day = data.exportedAt.slice(0, 10);
+      const ok = await app.config.platform.saveJsonFile(
+        `romme-${data.account.accountId}-${day}.json`,
+        JSON.stringify(data, null, 2),
+      );
+      message = ok
+        ? { ok: true, text: app.t('account.exported') }
+        : { ok: false, text: app.t('account.exportFailed') };
+    });
+
+  async function deleteAccount(e: SubmitEvent) {
+    e.preventDefault();
+    deleteError = null;
+    busy = true;
+    try {
+      await app.client(app.account!.serverUrl).deleteAccount({ password: deletePassword });
+      deleting = false;
+      await app.setAccount(null);
+      app.home();
+      app.notice = app.t('account.deleted');
+    } catch (err) {
+      deleteError = app.errorText(err);
+    } finally {
+      busy = false;
+    }
+  }
 
   const logout = (all: boolean) =>
     run(async () => {
@@ -124,6 +163,17 @@
       <button class="secondary" type="submit" disabled={busy}>{app.t('account.changePassword')}</button>
     </form>
 
+    <section>
+      <h2>{app.t('account.privacy')}</h2>
+      <button class="secondary" disabled={busy} onclick={exportData}>{app.t('account.export')}</button>
+      {#if privacyUrl}
+        <a href={privacyUrl} target="_blank" rel="noopener noreferrer">{app.t('account.privacyPolicy')}</a>
+      {/if}
+      <button class="danger" disabled={busy} onclick={() => ((deleting = true), (deletePassword = ''), (deleteError = null))}>
+        {app.t('account.delete')}
+      </button>
+    </section>
+
     {#if message}
       <p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>
     {/if}
@@ -133,6 +183,34 @@
       <button class="danger" disabled={busy} onclick={() => (confirmAll = true)}>{app.t('account.logoutAll')}</button>
     </section>
   </main>
+
+  {#if deleting}
+    <div class="overlay" role="presentation" onclick={() => (deleting = false)}>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={app.t('account.deleteTitle')}
+        tabindex="-1"
+        onclick={(e) => e.stopPropagation()}
+        onkeydown={(e) => e.key === 'Escape' && (deleting = false)}
+      >
+      <form class="form" onsubmit={deleteAccount}>
+        <h2>{app.t('account.deleteTitle')}</h2>
+        <p>{app.t('account.deleteText')}</p>
+        <label class="field">
+          <span>{app.t('account.deletePassword')}</span>
+          <input type="password" autocomplete="current-password" required bind:value={deletePassword} />
+        </label>
+        {#if deleteError}<p class="banner error" role="alert">{deleteError}</p>{/if}
+        <div class="row end">
+          <button type="button" class="secondary" onclick={() => (deleting = false)}>{app.t('common.cancel')}</button>
+          <button type="submit" class="danger" disabled={busy || !deletePassword}>{app.t('account.delete')}</button>
+        </div>
+      </form>
+      </div>
+    </div>
+  {/if}
 
   {#if confirmAll}
     <Confirm

@@ -35,6 +35,7 @@ services:
       ROMME_REGISTRATION: ${ROMME_REGISTRATION:-open}
       ROMME_LOG_LEVEL: ${ROMME_LOG_LEVEL:-info}
       ROMME_TRUST_PROXY: ${ROMME_TRUST_PROXY:-false}
+      ROMME_PRIVACY_URL: ${ROMME_PRIVACY_URL:-}
     volumes:
       # Certificate and key from the operator's own ACME tool (read-only).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro

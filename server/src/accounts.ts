@@ -5,10 +5,12 @@
 import {
   API_PREFIX,
   ChangePasswordRequest,
+  DeleteAccountRequest,
   LoginRequest,
   RecoverRequest,
   RegisterRequest,
   UpdateMeRequest,
+  type ExportResponse,
   type LoginResponse,
   type MeResponse,
   type RecoverResponse,
@@ -19,6 +21,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptio
 import type { Kysely } from 'kysely';
 import type { z } from 'zod';
 import type { Database } from './db';
+import { VERSION } from './version';
 import {
   generateAccountId,
   generateRecoveryCode,
@@ -220,6 +223,72 @@ export async function accountRoutes(
         .where('token_hash', '!=', hashToken(req.sessionToken!))
         .execute();
     });
+    return reply.code(204).send();
+  });
+
+  // ---- data export (GDPR Art. 15/20) ----
+  app.get(`${API_PREFIX}/me/export`, authed, async (req) => {
+    const userId = req.userId!;
+    const user = await db
+      .selectFrom('users')
+      .select(['id', 'display_name', 'created_at', 'updated_at'])
+      .where('id', '=', userId)
+      .executeTakeFirstOrThrow();
+    const sessions = await db
+      .selectFrom('sessions')
+      .select(['token_hash', 'created_at', 'last_used_at', 'expires_at'])
+      .where('user_id', '=', userId)
+      .orderBy('created_at')
+      .execute();
+    const leaves = await db
+      .selectFrom('leave_events')
+      .select(['game_id', 'left_at'])
+      .where('user_id', '=', userId)
+      .orderBy('left_at')
+      .execute();
+    const iso = (d: Date | string) => new Date(d).toISOString();
+    const current = hashToken(req.sessionToken!);
+    const body: ExportResponse = {
+      format: 'romme-account-export',
+      formatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      server: { name: 'romme-server', version: VERSION },
+      account: {
+        accountId: user.id,
+        displayName: user.display_name,
+        createdAt: iso(user.created_at),
+        updatedAt: iso(user.updated_at),
+      },
+      sessions: sessions.map((s) => ({
+        createdAt: iso(s.created_at),
+        lastUsedAt: iso(s.last_used_at),
+        expiresAt: iso(s.expires_at),
+        current: s.token_hash === current,
+      })),
+      leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at) })),
+      notStored: [
+        'email address',
+        'IP addresses (only kept briefly in memory for rate limits)',
+        'score-keeper games (they stay on your device)',
+      ],
+    };
+    return body;
+  });
+
+  // ---- delete account (GDPR Art. 17) ----
+  app.delete(`${API_PREFIX}/me`, authed, async (req, reply) => {
+    const { password } = parse(DeleteAccountRequest, req.body);
+    const user = await db
+      .selectFrom('users')
+      .select(['password_hash'])
+      .where('id', '=', req.userId!)
+      .executeTakeFirstOrThrow();
+    if (!(await verifySecret(user.password_hash, password))) {
+      return reply.code(401).send({ error: 'invalid_credentials' });
+    }
+    // Sessions and leave events are removed by ON DELETE CASCADE.
+    await db.deleteFrom('users').where('id', '=', req.userId!).execute();
+    req.log.info('Account deleted');
     return reply.code(204).send();
   });
 }

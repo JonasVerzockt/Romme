@@ -17,6 +17,8 @@ export interface ServerConfig {
   registration: RegistrationMode;
   /** Trust X-Forwarded-For (only behind your own reverse proxy). */
   trustProxy: boolean;
+  /** Link to the operator's privacy policy, shown in the app. */
+  privacyUrl: string | null;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -54,6 +56,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const registration = RegistrationMode.safeParse(env.ROMME_REGISTRATION ?? 'open');
   if (!registration.success) problems.push('ROMME_REGISTRATION must be open, invite or closed');
 
+  const privacy = env.ROMME_PRIVACY_URL?.trim();
+  if (privacy && !/^https:\/\/\S+$/.test(privacy)) problems.push('ROMME_PRIVACY_URL must be an https:// link');
+
   const logLevel = (env.ROMME_LOG_LEVEL ?? 'info') as ServerConfig['logLevel'];
   if (!LOG_LEVELS.includes(logLevel)) problems.push(`ROMME_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
 
@@ -65,6 +70,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     tls,
     registration: registration.data!,
     trustProxy: env.ROMME_TRUST_PROXY === 'true',
+    privacyUrl: env.ROMME_PRIVACY_URL?.trim() || null,
     logLevel,
   };
 }

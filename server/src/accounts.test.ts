@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ACCOUNT_ID_PATTERN, RECOVERY_CODE_PATTERN, RegisterResponse } from '@romme/api';
+import { ACCOUNT_ID_PATTERN, ExportResponse, RECOVERY_CODE_PATTERN, RegisterResponse } from '@romme/api';
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -217,6 +217,41 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
     expect((await runAdmin(db, ['reset-password', 'zzzz-zzzz-00'])).exitCode).toBe(1);
     expect((await runAdmin(db, ['reset-password', 'kaputt'])).exitCode).toBe(2);
     expect((await runAdmin(db, ['unbekannt'])).exitCode).toBe(2);
+  });
+
+  it('exports all stored data without secrets', async () => {
+    const r = await register('Anna');
+    await post('/auth/login', { accountId: r.accountId, password: PW });
+    await db.insertInto('leave_events').values({ user_id: r.accountId, game_id: 'g1' }).execute();
+    const res = await get('/me/export', r.session.token);
+    expect(res.statusCode).toBe(200);
+    const data = ExportResponse.parse(res.json());
+    expect(data.account).toMatchObject({ accountId: r.accountId, displayName: 'Anna' });
+    expect(data.sessions).toHaveLength(2);
+    expect(data.sessions.filter((s) => s.current)).toHaveLength(1);
+    expect(data.leaveEvents).toEqual([expect.objectContaining({ gameId: 'g1' })]);
+    const raw = res.body;
+    expect(raw).not.toContain('argon2');
+    expect(raw).not.toContain(r.session.token);
+    expect(raw).not.toContain(r.recoveryCode);
+  });
+
+  it('deletes the account with all its data only with the right password', async () => {
+    const r = await register();
+    await db.insertInto('leave_events').values({ user_id: r.accountId, game_id: 'g1' }).execute();
+    const del = (password: string) =>
+      app.inject({
+        method: 'DELETE', url: '/api/v1/me', payload: { password },
+        headers: { authorization: `Bearer ${r.session.token}` },
+      });
+    expect((await del('falsch-falsch-falsch')).statusCode).toBe(401);
+    expect((await get('/me', r.session.token)).statusCode).toBe(200);
+    expect((await del(PW)).statusCode).toBe(204);
+    expect((await get('/me', r.session.token)).statusCode).toBe(401);
+    expect(await db.selectFrom('users').selectAll().execute()).toHaveLength(0);
+    expect(await db.selectFrom('sessions').selectAll().execute()).toHaveLength(0);
+    expect(await db.selectFrom('leave_events').selectAll().execute()).toHaveLength(0);
+    expect((await post('/auth/login', { accountId: r.accountId, password: PW })).statusCode).toBe(401);
   });
 
   it('limits sign-in attempts per IP address', async () => {

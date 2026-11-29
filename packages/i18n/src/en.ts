@@ -183,6 +183,17 @@ export const en = {
   'error.unauthorized': 'Please sign in.',
   'error.internal_error': 'Server error. Please try again later.',
   'error.unknown': 'Unknown error ({code}).',
+  'account.privacy': 'Privacy',
+  'account.export': 'Export my data',
+  'account.exported': 'Export created.',
+  'account.exportFailed': 'The export could not be saved.',
+  'account.delete': 'Delete account',
+  'account.deleteTitle': 'Delete your account permanently?',
+  'account.deleteText': 'Your account and all its data on the server are deleted immediately. This cannot be undone. Your score-keeper games on this device are kept.',
+  'account.deletePassword': 'Password to confirm',
+  'account.deleted': 'Your account has been deleted.',
+  'account.privacyPolicy': 'Server\'s privacy policy',
+  'auth.privacyNote': 'By registering, this server\'s privacy policy applies:',
 } as const;
 
 export type MessageKey = keyof typeof en;

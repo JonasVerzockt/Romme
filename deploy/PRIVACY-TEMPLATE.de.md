@@ -1,0 +1,66 @@
+# Datenschutzerklärung – Vorlage für Betreiber eines Rommé-Servers
+
+> **Vorlage, keine Rechtsberatung.** Ersetze alle Angaben in `[eckigen Klammern]`,
+> prüfe den Text auf deine Situation und lass ihn im Zweifel rechtlich prüfen.
+> Veröffentliche die fertige Erklärung unter einer HTTPS-Adresse und trage diese als
+> `ROMME_PRIVACY_URL` in `deploy/.env` ein – die App zeigt den Link bei der
+> Registrierung und auf der Kontoseite an.
+> Ob du zusätzlich ein Impressum brauchst, musst du selbst prüfen.
+
+## 1. Verantwortlicher
+
+[Name]
+[Anschrift]
+[E-Mail-Adresse für Datenschutzanfragen]
+
+## 2. Welche Daten verarbeitet werden
+
+Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur**:
+
+| Daten | Zweck | Speicherdauer |
+|---|---|---|
+| Konto-ID (zufällig erzeugt, z. B. `bako-tiru-57`) | Anmeldung | bis zur Löschung des Kontos |
+| Anzeigename (3–12 Zeichen, frei gewählt) | Anzeige gegenüber anderen Spielern | bis zur Löschung des Kontos |
+| Passwort – nur als Argon2id-Hash | Anmeldung | bis zur Löschung oder Änderung |
+| Wiederherstellungscode – nur als Argon2id-Hash | Passwort zurücksetzen | bis zur Löschung oder Erneuerung |
+| Sitzungen (Hash des Anmelde-Tokens, Erstellungs-, Nutzungs- und Ablaufzeitpunkt) | angemeldet bleiben | bis 90 Tage nach der letzten Nutzung oder bis zur Abmeldung |
+| Zeitstempel „Spiel verlassen“ (ab einer späteren Version) | Fairness-Markierung (mehr als 6 Mal in 3 Monaten) | [Dauer festlegen] |
+
+**Nicht** gespeichert werden: E-Mail-Adressen, Klarnamen, Partien des Punktezählers
+(sie bleiben auf dem Gerät). **IP-Adressen** werden nur kurzzeitig im Arbeitsspeicher
+gehalten, um Missbrauch durch zu viele Anmeldeversuche zu begrenzen (Rate-Limit),
+und nicht in Protokolle geschrieben.
+
+[Falls zutreffend: Angaben zum Hoster/Rechenzentrum und zu Sicherungskopien (Backups),
+z. B. „Backups werden [Häufigkeit] erstellt und nach [Dauer] gelöscht.“]
+
+## 3. Rechtsgrundlage
+
+[Bitte prüfen; üblich ist z. B.:] Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung des von dir
+gewünschten Kontos) sowie Art. 6 Abs. 1 lit. f DSGVO (Schutz vor Missbrauch durch
+Rate-Limits).
+
+## 4. Empfänger
+
+Die Daten werden nicht an Dritte weitergegeben. [Falls ein Hoster eingesetzt wird: Name
+des Hosters als Auftragsverarbeiter.] Andere Spieler sehen nur deinen Anzeigenamen.
+
+## 5. Deine Rechte
+
+Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung,
+Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO) sowie das Recht auf Beschwerde
+bei einer Datenschutz-Aufsichtsbehörde (Art. 77 DSGVO).
+
+Direkt in der App (Konto → Datenschutz):
+
+- **„Meine Daten exportieren“** – alle zu deinem Konto gespeicherten Daten als JSON-Datei.
+- **„Konto löschen“** – löscht dein Konto mit allen zugehörigen Daten sofort.
+- Den **Anzeigenamen** kannst du jederzeit ändern.
+
+Für alle anderen Anliegen: [E-Mail-Adresse].
+
+## 6. Pflicht zur Bereitstellung
+
+Ein Konto ist freiwillig. Punktezähler und Regelwerk der App funktionieren ohne Konto.
+
+Stand: [Datum]

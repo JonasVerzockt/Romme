@@ -9,6 +9,7 @@ export async function createPlatform(): Promise<Platform> {
   if (Capacitor.isNativePlatform()) {
     const { Clipboard } = await import('@capacitor/clipboard');
     const { Share } = await import('@capacitor/share');
+    const { Directory, Encoding, Filesystem } = await import('@capacitor/filesystem');
     return {
       async copyText(text) {
         try {
@@ -24,6 +25,21 @@ export async function createPlatform(): Promise<Platform> {
           return true;
         } catch {
           return false; // cancelled by the user
+        }
+      },
+      async saveJsonFile(fileName, json) {
+        try {
+          // Write to the app cache, then let the user save or send it via the share sheet.
+          const { uri } = await Filesystem.writeFile({
+            path: fileName,
+            data: json,
+            directory: Directory.Cache,
+            encoding: Encoding.UTF8,
+          });
+          await Share.share({ title: fileName, files: [uri], dialogTitle: fileName });
+          return true;
+        } catch {
+          return false;
         }
       },
     };
@@ -48,6 +64,21 @@ export async function createPlatform(): Promise<Platform> {
             }
           }
         : null,
+    async saveJsonFile(fileName, json) {
+      try {
+        const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        return true;
+      } catch {
+        return false;
+      }
+    },
   };
 }
 

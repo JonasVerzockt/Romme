@@ -22,6 +22,8 @@ export interface Platform {
   copyText(text: string): Promise<boolean>;
   /** Opens the share sheet; null if the platform cannot share. */
   shareText: ((title: string, text: string) => Promise<boolean>) | null;
+  /** Saves (browser: downloads) or shares a JSON file; returns false on failure/cancel. */
+  saveJsonFile(fileName: string, json: string): Promise<boolean>;
 }
 
 export interface AppConfig {
@@ -49,6 +51,8 @@ export class AppState {
   stack = $state.raw<Screen[]>([{ name: 'home' }]);
   games = $state.raw<ScoreGame[]>([]);
   error = $state<string | null>(null);
+  /** Positive confirmation shown at the top (e.g. "account deleted"). */
+  notice = $state<string | null>(null);
   serverUrl = $state('');
   account = $state.raw<StoredAccount | null>(null);
 

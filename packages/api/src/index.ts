@@ -25,6 +25,8 @@ export const InfoResponse = z.object({
   version: z.string(),
   apiVersion: z.literal(API_VERSION),
   registration: RegistrationMode,
+  /** Link to the operator's privacy policy, if configured. */
+  privacyUrl: z.string().url().nullable().optional(),
 });
 export type InfoResponse = z.infer<typeof InfoResponse>;
 
@@ -146,3 +148,31 @@ export type ErrorCode =
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
+
+// ---------------------------------------------------------------------------
+// Data protection (phase 1b.4): export and account deletion
+// ---------------------------------------------------------------------------
+
+/** Deleting the account requires the password once more. */
+export const DeleteAccountRequest = z.object({ password: z.string().max(PASSWORD_MAX_LENGTH * 4) });
+export type DeleteAccountRequest = z.input<typeof DeleteAccountRequest>;
+
+/** Everything the server stores about an account (GDPR Art. 15/20), without secrets. */
+export const ExportResponse = z.object({
+  format: z.literal('romme-account-export'),
+  formatVersion: z.literal(1),
+  exportedAt: z.string(),
+  server: z.object({ name: z.literal('romme-server'), version: z.string() }),
+  account: z.object({
+    accountId: z.string(),
+    displayName: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  }),
+  sessions: z.array(
+    z.object({ createdAt: z.string(), lastUsedAt: z.string(), expiresAt: z.string(), current: z.boolean() }),
+  ),
+  leaveEvents: z.array(z.object({ gameId: z.string(), leftAt: z.string() })),
+  notStored: z.array(z.string()),
+});
+export type ExportResponse = z.infer<typeof ExportResponse>;

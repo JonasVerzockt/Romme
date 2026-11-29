@@ -30,6 +30,15 @@ describe('config', () => {
     expect(() => loadConfig({ ...base, ROMME_TLS_CERT_FILE: '/c' })).toThrow(/both/);
   });
 
+  it('accepts only https links as privacy URL', () => {
+    const ok = { ...base, ROMME_ALLOW_HTTP: 'true' };
+    expect(loadConfig(ok).privacyUrl).toBeNull();
+    expect(loadConfig({ ...ok, ROMME_PRIVACY_URL: 'https://example.de/datenschutz' }).privacyUrl).toBe(
+      'https://example.de/datenschutz',
+    );
+    expect(() => loadConfig({ ...ok, ROMME_PRIVACY_URL: 'http://example.de' })).toThrow(ConfigError);
+  });
+
   it('reports all problems at once', () => {
     try {
       loadConfig({ ROMME_LISTEN_PORT: '70000', ROMME_REGISTRATION: 'public' });

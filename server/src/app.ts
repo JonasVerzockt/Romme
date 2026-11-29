@@ -11,7 +11,8 @@ import type { TlsCredentials } from './tls';
 import { VERSION } from './version';
 
 export interface AppOptions {
-  config: Pick<ServerConfig, 'registration' | 'logLevel'> & Partial<Pick<ServerConfig, 'trustProxy'>>;
+  config: Pick<ServerConfig, 'registration' | 'logLevel'> &
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -26,6 +27,10 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
     trustProxy: config.trustProxy ?? false,
     logger: {
       level: config.logLevel,
+      // Data minimisation: no IP addresses or ports in the log.
+      serializers: {
+        req: (req: { method?: string; url?: string }) => ({ method: req.method, url: req.url }),
+      },
       // Never write credentials to the log.
       redact: [
         'req.headers.authorization',
@@ -74,6 +79,7 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
         version: VERSION,
         apiVersion: API_VERSION,
         registration: config.registration,
+        privacyUrl: config.privacyUrl ?? null,
       };
       return body;
     });
