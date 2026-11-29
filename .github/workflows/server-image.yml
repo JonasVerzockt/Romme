@@ -1,7 +1,8 @@
 # Publishes the server image to the GitHub Container Registry for every
 # version tag (vX.Y.Z):
 #   ghcr.io/<owner>/romme-server:<version>   always
-#   ...:beta                                  tag is not (yet) on main
+#   ...:beta                                  tag is not (yet) on main, or the
+#                                             newest release on main
 #   ...:latest                                tag is on main, or a beta while
 #                                             no release exists on main yet
 # Build provenance (artifact attestation) is created when the repository is
@@ -37,6 +38,9 @@ jobs:
           TAGS="$VERSION"
           if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             TAGS="$TAGS latest"
+            # "beta" means the newest version of any kind: a release newer than all betas gets it too.
+            NEWEST=$(git tag --list 'v*.*.*' | sed 's/^v//' | sort -V | tail -1)
+            if [ "$NEWEST" = "$VERSION" ]; then TAGS="$TAGS beta"; fi
           else
             TAGS="$TAGS beta"
             # "latest" follows the betas until the first release on main exists.
