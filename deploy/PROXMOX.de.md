@@ -100,7 +100,7 @@ docker compose logs -f server        # Strg+C zum Beenden
 curl https://romme.jonasverzocktserver.de:7843/health
 ```
 
-Erwartet: `{"status":"ok","database":"ok"}`. Danach in der App:
+Erwartet: `{"status":"ok","database":"ok"}`. Wer `http://` statt `https://` eintippt, wird automatisch auf `https://` umgeleitet (gleicher Port). Danach in der App:
 **Einstellungen → Verbindung testen**.
 
 ## 6. Netzwerk

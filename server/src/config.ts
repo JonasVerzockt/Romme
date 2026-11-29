@@ -21,6 +21,8 @@ export interface ServerConfig {
   privacyUrl: string | null;
   /** Directory with the built web app (served at /), or null to serve only the API. */
   webDir: string | null;
+  /** Send Strict-Transport-Security (only with TLS). */
+  hsts: boolean;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -74,6 +76,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: env.ROMME_TRUST_PROXY === 'true',
     privacyUrl: env.ROMME_PRIVACY_URL?.trim() || null,
     webDir: env.ROMME_WEB_DIR?.trim() || null,
+    hsts: env.ROMME_HSTS !== 'false',
     logLevel,
   };
 }

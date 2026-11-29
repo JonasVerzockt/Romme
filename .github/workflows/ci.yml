@@ -81,6 +81,24 @@ jobs:
           docker exec romme node dist/healthcheck.js
           docker logs romme
           docker rm -f romme
+      - name: Smoke test (HTTPS, redirect from http://, HSTS)
+        run: |
+          mkdir -p "$RUNNER_TEMP/certs"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+            -subj /CN=localhost -keyout "$RUNNER_TEMP/certs/key.pem" -out "$RUNNER_TEMP/certs/cert.pem"
+          chmod 644 "$RUNNER_TEMP/certs/key.pem"
+          docker run -d --name romme-tls --network host -v "$RUNNER_TEMP/certs:/certs:ro" \
+            -e DATABASE_URL=postgres://postgres:test@localhost:5432/romme \
+            -e ROMME_TLS_CERT_FILE=/certs/cert.pem -e ROMME_TLS_KEY_FILE=/certs/key.pem romme-server:ci
+          for i in $(seq 1 30); do
+            if curl -fsSk https://localhost:7843/health; then break; fi
+            sleep 2
+          done
+          curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://localhost:7843/api/v1/info | tee /tmp/redirect.txt
+          grep -qx '308 https://localhost:7843/api/v1/info' /tmp/redirect.txt
+          curl -fsSk -D - -o /dev/null https://localhost:7843/api/v1/info | grep -qi '^strict-transport-security: max-age=15552000'
+          docker exec romme-tls node dist/healthcheck.js
+          docker rm -f romme-tls
 
   android:
     needs: test

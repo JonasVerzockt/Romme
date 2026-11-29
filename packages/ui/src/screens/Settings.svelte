@@ -118,6 +118,15 @@
       />
       <span>{app.t('settings.fourColors')}</span>
     </label>
+    <label class="switch">
+      <input
+        type="checkbox"
+        checked={app.cardFaces === 'classic'}
+        onchange={(e) => app.setCardFaces((e.currentTarget as HTMLInputElement).checked ? 'classic' : 'own')}
+      />
+      <span>{app.t('settings.classicCards')}</span>
+    </label>
+    <p class="hint">{app.t('settings.classicCardsHint')}</p>
   </section>
 
   <section>

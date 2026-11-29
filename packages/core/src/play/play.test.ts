@@ -25,6 +25,9 @@ import {
   TurnError,
   buildMeld,
   arrangeRun,
+  autoTurn,
+  discardWeight,
+  leaveGame,
   jokerSuitChoices,
   type CardId,
   type PlayGame,
@@ -448,5 +451,82 @@ describe('arranging selected cards (UI helpers)', () => {
     expect(jokerSuitChoices([c('8', 'clubs'), c('8', 'hearts'), J()]).map((a) => a[J()])).toEqual(['spades', 'diamonds']);
     expect(jokerSuitChoices([c('8', 'clubs'), c('8', 'spades'), c('8', 'hearts'), J()]).map((a) => a[J()])).toEqual(['diamonds']);
     expect(jokerSuitChoices([c('8', 'clubs'), c('8', 'hearts')])).toEqual([]);
+  });
+});
+
+describe('leaving (8.1), timer (4.1) and custom rounds (9.13)', () => {
+  const filler = (n: number, suit: Suit = 'clubs') => RANKS.slice(0, n).map((r) => c(r, suit, 1));
+
+  it('a player who leaves is skipped; 500 more than the worst remaining; one left ends the game', () => {
+    let g = setup({ a: filler(13), b: filler(12, 'spades'), c: filler(12, 'diamonds') });
+    g = playTurn(g, 'a', { actions: [], discard: filler(1)[0]! });
+    g = leaveGame(g, 'b'); // b was next
+    expect(g.round!.current).toBe(2);
+    expect(g.round!.phase).toBe('draw');
+    expect(g.round!.hands.b).toBeUndefined();
+    g = draw(g, 'c', 'pile', rng);
+    g = playTurn(g, 'c', { actions: [], discard: g.round!.hands.c!.at(-1)! });
+    expect(g.round!.current).toBe(0); // b skipped
+    // End the round: a goes out.
+    g = { ...g, round: { ...g.round!, phase: 'play', hands: { ...g.round!.hands, a: [c('5', 'hearts'), c('6', 'hearts'), c('7', 'hearts'), c('2', 'hearts')] }, turns: { a: 1, c: 1 } } };
+    g = playTurn(g, 'a', { actions: [{ type: 'meld', meld: { kind: 'run', cards: [c('5', 'hearts'), c('6', 'hearts'), c('7', 'hearts')] } }], discard: c('2', 'hearts') });
+    g = finishRound(g, rng);
+    expect(g.results[0]!.points.b).toBeUndefined();
+    expect(Object.keys(g.round!.hands).sort()).toEqual(['a', 'c']);
+    const cPoints = g.results[0]!.points.c!;
+    const st = playStandings(g);
+    expect(st.find((s) => s.playerId === 'b')).toMatchObject({ total: cPoints + 500, place: 3 });
+    g = leaveGame(g, 'c');
+    expect(g.finished).toBe(true);
+    expect(() => leaveGame(g, 'a')).toThrow('game_finished');
+  });
+
+  it('the dealer moves on past players who left', () => {
+    let g = newPlayGame({ id: 'g', now: 't', players: [...players, { id: 'd', name: 'Dora' }], firstDealer: 0 }, seededRandom(4));
+    g = leaveGame(g, 'b');
+    g = { ...g, round: { ...g.round!, phase: 'over', winner: null } };
+    g = finishRound(g, rng);
+    expect(g.round!.dealer).toBe(2); // a dealt, b left → c deals
+    expect(g.round!.current).toBe(3);
+  });
+
+  it('the timer draws and discards a weighted random card, never the card from the discard pile', () => {
+    const hand = [c('8', 'clubs'), c('8', 'hearts'), J(), c('K', 'diamonds'), c('2', 'spades')];
+    expect(discardWeight(c('8', 'clubs'), hand)).toBe(2); // could become a set
+    expect(discardWeight(J(), hand)).toBe(1);
+    expect(discardWeight(c('K', 'diamonds'), hand)).toBe(4); // single card
+    let g = setup({ a: filler(13), b: [...hand, ...filler(7, 'spades').slice(2)], c: filler(12, 'diamonds') });
+    g = playTurn(g, 'a', { actions: [], discard: filler(1)[0]! });
+    const top = g.round!.discardPile.at(-1)!;
+    for (let seed = 0; seed < 20; seed++) {
+      const fromDiscard = draw(g, 'b', 'discard', rng);
+      const after = autoTurn(fromDiscard, 'b', seededRandom(seed));
+      expect(after.round!.discardPile.at(-1)).not.toBe(top);
+      expect(after.round!.current).toBe(2);
+      expect(after.round!.log.at(-1)).toEqual({ type: 'timeout', player: 'b' });
+    }
+    const auto = autoTurn(g, 'b', seededRandom(1)); // not drawn yet: draws from the pile first
+    expect(auto.round!.hands.b).toHaveLength(g.round!.hands.b!.length);
+  });
+
+  it('custom rounds are playable with their own combinations or as a hand round', () => {
+    const rounds = [
+      { contract: null, customName: '2 Sätze', isHand: false, requirements: [{ kind: 'set' as const, length: 3 }, { kind: 'set' as const, length: 3 }] },
+      { contract: null, customName: 'Finale', isHand: true },
+    ];
+    const g = newPlayGame({ id: 'g', now: 't', players, firstDealer: 0, rounds }, rng);
+    expect(g.rounds).toHaveLength(2);
+    expect(() =>
+      newPlayGame({ id: 'g', now: 't', players, firstDealer: 0, rounds: [{ contract: null, customName: 'X', isHand: false, requirements: [{ kind: 'set', length: 5 }] }] }, rng),
+    ).toThrow('rounds_not_playable');
+    const sets = [SUITS.slice(0, 3).map((s) => c('9', s)), SUITS.slice(0, 3).map((s) => c('4', s))];
+    let h = setup({ a: [...sets.flat(), c('2', 'hearts', 1)] });
+    h = { ...h, rounds, round: { ...h.round!, turns: { a: 1, b: 1, c: 1 } } };
+    const turn = (n: number): TurnInput => ({
+      actions: sets.slice(0, n).map((cards) => ({ type: 'meld' as const, meld: { kind: 'set' as const, cards } })),
+      discard: c('2', 'hearts', 1),
+    });
+    expect(checkTurn(h, 'a', turn(1)).map((v) => v.code)).toEqual(['contract_not_met']);
+    expect(checkTurn(h, 'a', turn(2))).toEqual([]);
   });
 });

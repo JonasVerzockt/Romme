@@ -230,6 +230,72 @@ describe.skipIf(!hasOpenssl())('TLS', () => {
     }
   });
 
+  it('redirects plain HTTP on the HTTPS port to https:// (308) and sends HSTS', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'romme-tls-'));
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: readTls({ certFile: makeCert(dir, 'r').cert, keyFile: join(dir, 'r.key'), pollIntervalMs: 50 }) });
+    try {
+      await app.listen({ host: '127.0.0.1', port: 0 });
+      const port = (app.server.address() as { port: number }).port;
+      const { request } = await import('node:http');
+      const plain = (path: string, host?: string) =>
+        new Promise<{ status: number; location?: string; body: string }>((resolve, reject) => {
+          const req = request({ host: '127.0.0.1', port, path, headers: host === undefined ? {} : { host } }, (res) => {
+            let body = '';
+            res.on('data', (c) => (body += c));
+            res.on('end', () => resolve({ status: res.statusCode!, location: res.headers.location, body }));
+          });
+          req.on('error', reject);
+          req.end();
+        });
+      const r = await plain('/api/v1/info?x=1', `romme.example.de:${port}`);
+      expect(r.status).toBe(308);
+      expect(r.location).toBe(`https://romme.example.de:${port}/api/v1/info?x=1`);
+      expect(r.body).not.toContain('romme-server'); // no API answer without TLS
+      expect((await plain('/', 'evil.example/x')).status).toBe(400);
+
+      // HTTPS still works on the same port and sends HSTS.
+      const { request: httpsRequest } = await import('node:https');
+      const res = await new Promise<{ status: number; hsts?: string; body: string }>((resolve, reject) => {
+        const req = httpsRequest({ host: '127.0.0.1', port, path: '/api/v1/info', rejectUnauthorized: false }, (r2) => {
+          let body = '';
+          r2.on('data', (c) => (body += c));
+          r2.on('end', () => resolve({ status: r2.statusCode!, hsts: r2.headers['strict-transport-security'] as string, body }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      expect(res.status).toBe(200);
+      expect(res.body).toContain('romme-server');
+      expect(res.hsts).toBe('max-age=15552000');
+    } finally {
+      await app.close();
+      await db.destroy();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('can switch HSTS off', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'romme-tls-'));
+    makeCert(dir, 'h');
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({
+      config: { registration: 'open', logLevel: 'silent', hsts: false },
+      db,
+      tls: readTls({ certFile: join(dir, 'h.crt'), keyFile: join(dir, 'h.key'), pollIntervalMs: 50 }),
+    });
+    try {
+      const res = await app.inject('/api/v1/info');
+      expect(res.headers['strict-transport-security']).toBeUndefined();
+      expect(loadConfig({ ...base, ROMME_TLS_CERT_FILE: '/c', ROMME_TLS_KEY_FILE: '/k' }).hsts).toBe(true);
+      expect(loadConfig({ ...base, ROMME_TLS_CERT_FILE: '/c', ROMME_TLS_KEY_FILE: '/k', ROMME_HSTS: 'false' }).hsts).toBe(false);
+    } finally {
+      await app.close();
+      await db.destroy();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a key that does not match the certificate', () => {
     const dir = mkdtempSync(join(tmpdir(), 'romme-tls-'));
     try {

@@ -10,15 +10,26 @@
     card,
     faceDown = false,
     colors = 'classic',
+    faces = 'own',
     lang = 'de',
     label,
   }: {
     card: play.CardId | null;
     faceDown?: boolean;
     colors?: 'classic' | 'four';
+    /** 'classic': picture cards from Vector-Playing-Cards (public domain). */
+    faces?: 'own' | 'classic';
     lang?: string;
     label?: string;
   } = $props();
+
+  const SUIT_LETTER: Record<Suit, string> = { clubs: 'C', spades: 'S', hearts: 'H', diamonds: 'D' };
+  /** File of the classic picture card (two joker motifs, alternating). */
+  const classicFile = $derived.by(() => {
+    if (card === null) return null;
+    const pc = play.cardOf(card);
+    return pc.joker ? `Joker${(card % 2) + 1}.png` : `${pc.rank}${SUIT_LETTER[pc.suit!]}.png`;
+  });
 
   const SYMBOL: Record<Suit, string> = { clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' };
   const FACE_DE: Record<string, string> = { J: 'B', Q: 'D', K: 'K', A: 'A' };
@@ -40,6 +51,9 @@
   const isFace = $derived(!!c && !c.joker && ['J', 'Q', 'K'].includes(c.rank!));
 </script>
 
+{#if faces === 'classic' && !faceDown && classicFile}
+  <img class="playing-card classic" src={`./cards-classic/${classicFile}`} alt={label ?? ''} draggable="false" />
+{:else}
 <svg viewBox="0 0 64 92" class="playing-card" role="img" aria-label={label}>
   {#if faceDown || !c}
     <rect width="64" height="92" rx="7" fill="var(--card-back)" />
@@ -65,3 +79,4 @@
     {/if}
   {/if}
 </svg>
+{/if}

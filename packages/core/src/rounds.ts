@@ -14,6 +14,12 @@ export const CONTRACTS = [
 ] as const;
 export type Contract = (typeof CONTRACTS)[number];
 
+/** One combination a custom round requires (option 9.13, playing by the rules). */
+export interface RoundRequirement {
+  kind: 'run' | 'set';
+  length: number;
+}
+
 export interface RoundDef {
   /** A standard contract, or null for a custom round. */
   contract: Contract | null;
@@ -21,6 +27,8 @@ export interface RoundDef {
   customName?: string;
   /** "Hand" round: the instant-hand bonus never applies here (option 9.2). */
   isHand: boolean;
+  /** Custom rounds when playing (9.13): the combinations to come out with. Not used for hand rounds. */
+  requirements?: RoundRequirement[];
 }
 
 /** The 8 standard rounds in their fixed order. */

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { API_PREFIX, API_VERSION, APP_VERSION_HEADER, type HealthResponse, type InfoResponse } from '@romme/api';
 import { existsSync } from 'node:fs';
+import type { Server as HttpsServer } from 'node:https';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
@@ -8,6 +9,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { isAppTooOld, MIN_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
 import { findOwner } from './owner';
+import { redirectPlainHttp } from './redirect';
 import { accountRoutes, ValidationError } from './accounts';
 import type { ServerConfig } from './config';
 import { isDbHealthy, type Database } from './db';
@@ -16,7 +18,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -25,6 +27,9 @@ export interface AppOptions {
   /** Override MIN_APP_VERSION (tests only; in production it is set in compat.ts). */
   minAppVersion?: string;
 }
+
+/** 180 days, in seconds. */
+export const HSTS_MAX_AGE = 180 * 24 * 60 * 60;
 
 /** Builds the HTTP(S) server with all routes. Does not start listening. */
 export function buildApp({
@@ -55,6 +60,17 @@ export function buildApp({
     },
     bodyLimit: 64 * 1024,
   }) as unknown as FastifyInstance;
+
+  if (tls) {
+    // http:// on the HTTPS port → 308 to https:// (same host, port and path).
+    redirectPlainHttp(app.server as HttpsServer);
+    // Browsers then use HTTPS for this host name by themselves (RFC 6797), 180 days, no subdomains.
+    if (config.hsts ?? true) {
+      app.addHook('onSend', async (_req, reply) => {
+        reply.header('strict-transport-security', `max-age=${HSTS_MAX_AGE}`);
+      });
+    }
+  }
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ValidationError) {

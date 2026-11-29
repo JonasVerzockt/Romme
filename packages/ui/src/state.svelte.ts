@@ -62,6 +62,13 @@ export interface AppConfig {
   platform: Platform;
 }
 
+/** 'four' = colour-blind mode: Okabe–Ito colours for the whole app (styles.css, :root[data-cvd]). */
+function applyColorMode(colors: 'classic' | 'four') {
+  if (typeof document === 'undefined') return;
+  if (colors === 'four') document.documentElement.dataset.cvd = 'on';
+  else delete document.documentElement.dataset.cvd;
+}
+
 function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -75,6 +82,7 @@ export class AppState {
   /** Games played by the rulebook (phase 2). */
   plays = $state.raw<play.PlayGame[]>([]);
   cardColors = $state<'classic' | 'four'>('classic');
+  cardFaces = $state<'own' | 'classic'>('own');
   handSort = $state<'suit' | 'rank'>('suit');
   error = $state<string | null>(null);
   /** Positive confirmation shown at the top (e.g. "account deleted"). */
@@ -174,6 +182,8 @@ export class AppState {
     this.plays = await this.config.store.listPlays();
     const s = await this.config.store.getSettings();
     this.cardColors = s.cardColors ?? 'classic';
+    applyColorMode(this.cardColors);
+    this.cardFaces = s.cardFaces ?? 'own';
     this.handSort = s.handSort ?? 'suit';
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
@@ -287,7 +297,13 @@ export class AppState {
 
   async setCardColors(colors: 'classic' | 'four'): Promise<void> {
     this.cardColors = colors;
+    applyColorMode(colors);
     await this.updateSettings({ cardColors: colors });
+  }
+
+  async setCardFaces(faces: 'own' | 'classic'): Promise<void> {
+    this.cardFaces = faces;
+    await this.updateSettings({ cardFaces: faces });
   }
 
   async setHandSort(sort: 'suit' | 'rank'): Promise<void> {

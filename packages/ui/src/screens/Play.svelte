@@ -23,6 +23,19 @@
   let askJokerEnd = $state<play.CardId[] | null>(null);
   let askJokerSuit = $state<{ cards: play.CardId[]; choices: Record<number, Suit>[] } | null>(null);
   let confirmDelete = $state(false);
+  let askLeave = $state(false);
+  let leaveWho = $state<string | null>(null);
+
+  async function leave() {
+    if (!game || !leaveWho) return;
+    const who = name(leaveWho);
+    await save(play.leaveGame(game, leaveWho));
+    leaveWho = null;
+    askLeave = false;
+    resetTurnUi();
+    revealedFor = null;
+    message = { ok: false, text: app.t('play.left', { name: who }) };
+  }
 
   const name = (pid: string | null | undefined) => game?.players.find((p) => p.id === pid)?.name ?? '';
   const KNOWN_ERRORS = new Set([
@@ -55,6 +68,46 @@
   const melds = $derived(preview?.melds ?? round?.melds ?? []);
   const owners = $derived(game ? game.players.filter((p) => melds.some((m) => m.owner === p.id)) : []);
   const showHand = $derived(!!current && revealedFor === current.id && round?.phase !== 'over');
+
+  // Turn timer (9.3): runs while the hand is shown; on expiry the app plays the turn (4.1).
+  let deadline = $state<number | null>(null);
+  let now = $state(Date.now());
+  const timerSecs = $derived(game?.options.turnTimerSeconds ?? 0);
+  /** Changes only when a new turn starts (not on the draw), so the timer is not reset mid-turn. */
+  const turnKey = $derived(
+    showHand && current && round ? `${round.index}:${current.id}:${round.turns[current.id]}:${round.log.length}` : null,
+  );
+  $effect(() => {
+    const secs = timerSecs;
+    if (!secs || turnKey === null) {
+      deadline = null;
+      return;
+    }
+    deadline = Date.now() + secs * 1000;
+    const timer = setInterval(() => {
+      now = Date.now();
+      if (deadline !== null && now >= deadline) {
+        clearInterval(timer);
+        void timeout();
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  });
+  const secondsLeft = $derived(deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000)));
+
+  async function timeout() {
+    if (!game || !current) return;
+    const who = current.name;
+    try {
+      await save(play.autoTurn(game, current.id, play.secureRandom));
+      resetTurnUi();
+      revealedFor = null;
+      message = { ok: false, text: app.t('play.timeUp', { name: who }) };
+    } catch (e) {
+      message = { ok: false, text: turnText(e instanceof play.TurnError ? e.code : String(e)) };
+    }
+  }
+
 
   async function save(next: play.PlayGame) {
     await app.savePlay({ ...next, updatedAt: new Date().toISOString() });
@@ -226,7 +279,16 @@
       </thead>
       <tbody>
         {#each standings as s (s.playerId)}
-          <tr class:win={s.place === 1}><td>{s.place}.</td><td>{name(s.playerId)}</td><td class="num">{s.total}</td></tr>
+          <tr class:win={s.place === 1}>
+            <td>{s.place}.</td>
+            <td>
+              {name(s.playerId)}
+              {#if game.players.find((p) => p.id === s.playerId)?.leftInRound !== undefined}
+                <span class="muted">· {app.t('play.hasLeft')}</span>
+              {/if}
+            </td>
+            <td class="num">{s.total}</td>
+          </tr>
         {/each}
       </tbody>
     </table>
@@ -241,14 +303,21 @@
 
     <div class="others">
       {#each game.players as p, i (p.id)}
-        <span class:current={i === round.current}>
+        <span class:current={i === round.current} class:left={p.leftInRound !== undefined}>
           <b>{p.name}</b>
-          {app.t('play.cards', { n: (p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0 })}{round
-            .cameOut[p.id]
-            ? ` · ${app.t('play.out')}`
-            : ''}
+          {#if p.leftInRound !== undefined}
+            {app.t('play.hasLeft')}
+          {:else}
+            {app.t('play.cards', { n: (p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0 })}{round
+              .cameOut[p.id]
+              ? ` · ${app.t('play.out')}`
+              : ''}
+          {/if}
         </span>
       {/each}
+      {#if secondsLeft !== null}
+        <span class="timer" class:urgent={secondsLeft <= 10} role="timer">⏱ {secondsLeft} s</span>
+      {/if}
     </div>
 
     {#if round.phase === 'over'}
@@ -300,7 +369,7 @@
             aria-label={app.t('play.discardPile')}
           >
             {#if round.discardPile.length}
-              <div class="pc"><PlayingCard card={round.discardPile.at(-1)!} colors={app.cardColors} lang={app.lang} /></div>
+              <div class="pc"><PlayingCard card={round.discardPile.at(-1)!} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
             {:else}
               <div class="pc empty"></div>
             {/if}
@@ -313,7 +382,7 @@
             {#each melds.filter((m) => m.owner === owner.id) as meld (meld.id)}
               <button class="meld" class:pickable={mode === 'layoff'} disabled={mode !== 'layoff'} onclick={() => pickMeld(meld)}>
                 {#each meld.cards as c (c)}
-                  <div class="pc small"><PlayingCard card={c} colors={app.cardColors} lang={app.lang} /></div>
+                  <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
                 {/each}
               </button>
             {/each}
@@ -339,7 +408,7 @@
             disabled={round.phase !== 'play'}
             onclick={() => toggle(c)}
           >
-            <PlayingCard card={c} colors={app.cardColors} lang={app.lang} />
+            <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>
         {/each}
       </div>
@@ -398,8 +467,35 @@
       </div>
     {/if}
 
-    <button class="link delete-play" onclick={() => (confirmDelete = true)}>{app.t('play.delete')}</button>
+    {#if askLeave}
+      <div class="ask">
+        <p>{app.t('play.leaveWho')}</p>
+        <p class="hint">{app.t('play.leaveHint')}</p>
+        <div class="row wrap">
+          {#each play.activePlayers(game) as p (p.id)}
+            <button class="secondary" onclick={() => (leaveWho = p.id)}>{p.name}</button>
+          {/each}
+          <button class="link" onclick={() => (askLeave = false)}>{app.t('play.cancel')}</button>
+        </div>
+      </div>
+    {/if}
+
+    <div class="row wrap">
+      <button class="link delete-play" onclick={() => (askLeave = true)}>{app.t('play.leave')}</button>
+      <button class="link delete-play" onclick={() => (confirmDelete = true)}>{app.t('play.delete')}</button>
+    </div>
   </main>
+{/if}
+
+{#if leaveWho}
+  <Confirm
+    {app}
+    message={app.t('play.leaveConfirm', { name: name(leaveWho) })}
+    confirmLabel={app.t('play.leave')}
+    danger
+    onconfirm={leave}
+    oncancel={() => (leaveWho = null)}
+  />
 {/if}
 
 {#if confirmDelete}

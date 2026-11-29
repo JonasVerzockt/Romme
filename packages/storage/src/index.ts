@@ -28,6 +28,8 @@ export interface Settings {
   lastUpdateCheck?: string;
   /** Card faces: classic black/red or four colours (for colour-blind players). */
   cardColors?: 'classic' | 'four';
+  /** Card design: the app's own, or the classic picture cards (Vector-Playing-Cards). */
+  cardFaces?: 'own' | 'classic';
   /** Hand order when playing. */
   handSort?: 'suit' | 'rank';
 }

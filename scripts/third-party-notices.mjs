@@ -43,6 +43,12 @@ for (const [id, name] of [...found].sort()) {
   parts.push('='.repeat(72), `${id} (${pkg.license})`, pkg.homepage ?? '', '='.repeat(72), text, '');
 }
 
+// Assets that are not npm packages (web app only).
+const classic = join(root, 'apps/web/public/cards-classic/LICENSE.txt');
+if (workspace === '@romme/web' && existsSync(classic)) {
+  parts.push('='.repeat(72), 'Vector-Playing-Cards (public domain / WTFPL)', 'https://github.com/notpeter/Vector-Playing-Cards', '='.repeat(72), readFileSync(classic, 'utf8').trim(), '');
+}
+
 const out = join(root, outFile);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, parts.join('\n'));

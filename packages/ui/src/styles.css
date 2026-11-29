@@ -157,7 +157,7 @@ input:focus-visible {
 }
 .danger {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
   font-weight: 600;
 }
 .big {
@@ -1027,4 +1027,90 @@ input[type='password'] {
   font-size: 1.35rem;
   color: var(--text);
   margin: 0.5rem 0 0;
+}
+.pc img.classic {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+  background: #fff;
+}
+.play-rounds li {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+.play-rounds .req {
+  gap: 0.4rem;
+  align-items: center;
+}
+.play-rounds .req input[type='number'] {
+  width: 4.5rem;
+}
+.others .left {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.timer {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.timer.urgent {
+  color: var(--accent);
+}
+
+/*
+ * Colour-blind mode (setting): the whole app uses the Okabe–Ito palette
+ * ("Color Universal Design", Masataka Okabe & Kei Ito), whose eight colours
+ * stay distinguishable with the common kinds of colour blindness.
+ * Black #000000, orange #E69F00, sky blue #56B4E9, bluish green #009E73,
+ * yellow #F0E442, blue #0072B2, vermillion #D55E00, reddish purple #CC79A7.
+ * States are also marked with a symbol, not by colour alone.
+ */
+:root[data-cvd] {
+  --primary: #0072b2;
+  --primary-text: #ffffff;
+  --accent: #d55e00;
+  /* White on vermillion is only ~3.9:1; black reaches ~5.4:1. */
+  --accent-text: #000000;
+  --win: #d9ebf6;
+  --warn-bg: #fbecc8;
+  --warn-text: #5e4100;
+  --error-bg: #f9e0cf;
+  --error-text: #8a3c00;
+  --card-black: #000000;
+  --card-red: #d55e00;
+  --card-clubs: #009e73;
+  --card-diamonds: #0072b2;
+  --card-joker: #cc79a7;
+  --card-back: #0072b2;
+  --table: #0072b2;
+  --select: #e69f00;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-cvd] {
+    --primary: #56b4e9;
+    --primary-text: #00263d;
+    --accent: #e69f00;
+    --accent-text: #1d1f1c;
+    --win: #12324a;
+    --warn-bg: #3d3110;
+    --warn-text: #f0e442;
+    --error-bg: #3e2410;
+    --error-text: #f2b07f;
+    --table: #00507d;
+  }
+}
+:root[data-cvd] .banner.ok::before {
+  content: '✓ ';
+  font-weight: 700;
+}
+:root[data-cvd] .banner.warn::before {
+  content: '⚠ ';
+}
+:root[data-cvd] .banner.error::before {
+  content: '✕ ';
+  font-weight: 700;
 }

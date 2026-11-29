@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.19 · App: 2.0.0 (Beta: lokal spielen) · Regeln: [regeln.md](regeln.md) (v0.4)
+> Status: Entwurf v0.19 · App: 2.1.0 · Regeln: [regeln.md](regeln.md) (v0.4)
 
 ## Ziele
 
@@ -200,12 +200,12 @@ Rommé nach dem Regelwerk auf **einem Gerät** spielen, gegen echte Personen. Mi
 | **2.1** ✅ | Spiel-Logik in `packages/core` (ohne Oberfläche, mit Tests): 110 Karten mit ID, Mischen mit sicherem Zufall, Geben, Zugablauf, Prüfung von Folgen/Sätzen/Jokern, Rundenaufgaben, Rauskommen, Anlegen, Joker tauschen, Sofort-Hand, Neumischen, Runde ohne Gewinner, Wertung | – |
 | **2.2** ✅ | Spielen an einem Gerät: Partie anlegen (Konto + Gäste, Geber wählen), Weitergabe-Bildschirm mit Sichtschutz, Hand (überlappend, wischbar, sortierbar), Ziehen/Abwerfen, Kombinationen bauen, Rundenende, automatisches Speichern | 2.0.0 |
 | **2.3** ✅ | Melden: Knopf auf dem Weitergabe-Bildschirm bis zum Ziehen des Nächsten, Rücknahme falscher Züge, Fehlmeldungen im Protokoll; Option 9.9 | 2.0.0 |
-| **2.4** | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1 | 2.1.0 |
+| **2.4** ✅ | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1. Server: `http://` auf dem HTTPS-Port wird per **308** auf `https://` (gleicher Host, Port, Pfad) umgeleitet; dazu **HSTS** (nur dieser Hostname, ohne Subdomains, per `.env` abschaltbar) | 2.1.0 |
 | **2.5** | Räuber-Rommé 9.1, Übungsmodus 9.14 | 2.2.0 |
 | **2.6** | Statistik: Server-Tabellen, Hochladen/Synchronisieren, Statistik-Bildschirm, Abzeichen | 2.3.0 |
 | **2.7** | Mitspieler mit Konto per QR-Code vom eigenen Handy | 2.4.0 |
 
-Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versionen als stabil auf `main` frei.
+Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versionen als stabil auf `main` frei. **2.0.0** ist stabil; **2.1.0 bis 2.3.0 sind Betas**, die **nächste stabile Version ist das Ende von Phase 2 (2.4.0)**.
 
 ### Entscheidungen zu Phase 2
 
@@ -217,7 +217,7 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Regelklärungen | im Regelwerk v0.4 (Neumischen ohne oberste Karte, Runde ohne Gewinner nach dem 6. leeren Nachziehstapel, Joker am Rand, Joker-Grenzen beim Anlegen, Joker tauschen auch in eigenen Kombinationen, Partie endet bei einem verbliebenen Spieler, Sonderregeln Runde 8) |
 | Geber | wird lokal ausgewählt, im Multiplayer zufällig |
 | Kartenbild | **eigenes Design** als Standard: große Eckzeichen, schlichte Bildkarten, ein Joker-Motiv, Rückseite im App-Grün; klassisch **schwarz/rot**, zuschaltbar ein **Vier-Farben-Modus** für Farbenblinde |
-| Klassische Karten | zusätzlich umschaltbar: gemeinfreie *Vector-Playing-Cards* (Byron Knoll; Public Domain bzw. WTFPL), Quelle: https://github.com/notpeter/Vector-Playing-Cards |
+| Klassische Karten | zusätzlich umschaltbar (ab 2.1.0): gemeinfreie *Vector-Playing-Cards* (Byron Knoll; Public Domain bzw. WTFPL), Quelle: https://github.com/notpeter/Vector-Playing-Cards – beim Bau einmalig als kleine PNGs gerendert (`scripts/classic-cards.cjs`, zusammen ~0,8 MB statt 8 MB), erst bei Bedarf geladen |
 | Darstellung der Hand | überlappend in einer wischbaren Reihe; Entwurf wird vor dem Ausbau abgestimmt |
 
 ## Konten und Statistik (Server)

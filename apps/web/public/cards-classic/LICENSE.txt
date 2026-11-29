@@ -1,0 +1,10 @@
+Classic card faces (optional in the app's settings)
+
+Rendered to PNG from "Vector-Playing-Cards" with scripts/classic-cards.cjs.
+Original images by Byron Knoll, released into the public domain; maintained at
+https://github.com/notpeter/Vector-Playing-Cards (commit 861b338).
+
+From that project's README: "These images, scripts and their output (for
+example, custom-sized PNGs) are released into the public domain, or optionally
+licensed under the WTFPL in jurisdictions where the public domain is not a
+recognized legal concept."

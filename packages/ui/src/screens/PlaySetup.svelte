@@ -1,5 +1,14 @@
 <script lang="ts">
-  import { MAX_PLAYERS, MIN_PLAYERS, play, playerCountInfo } from '@romme/core';
+  import {
+    DEFAULT_FALSE_CHALLENGE_PENALTY,
+    DEFAULT_TURN_TIMER_SECONDS,
+    MAX_PLAYERS,
+    MIN_PLAYERS,
+    play,
+    playerCountInfo,
+    standardRounds,
+    type RoundDef,
+  } from '@romme/core';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -10,6 +19,51 @@
   let seats = $state<Seat[]>([{ kind: 'account' }, { kind: 'guest', name: '' }]);
   let firstDealer = $state(0);
   let autoCheck = $state(false);
+  // Optional rules (rulebook 9).
+  let opt = $state({
+    instantHandBonus: false,
+    swappedJokerMustBeMelded: false,
+    exactContractLength: false,
+    limitedRunLength: false,
+    discardMustBeUsed: false,
+    noJokerDiscard: false,
+    round8DoublePoints: false,
+    round8NoDiscardDraw: false,
+    round8FirstLapComeOut: false,
+    allowFirstLapComeOut: false,
+  });
+  let penaltyOn = $state(false);
+  let penaltyPoints = $state(DEFAULT_FALSE_CHALLENGE_PENALTY);
+  let timerOn = $state(false);
+  let timerSeconds = $state(DEFAULT_TURN_TIMER_SECONDS);
+
+  /** Round list (9.13): name, hand round, or the combinations to come out with. */
+  type EditRound = { name: string; isHand: boolean; req: { kind: 'run' | 'set'; length: number }[] };
+  let customOn = $state(false);
+  let rounds = $state<EditRound[]>([]);
+  function resetRounds() {
+    rounds = standardRounds().map((r) => ({
+      name: app.roundName(r),
+      isHand: r.isHand,
+      req: (play.requirementsOf(r) ?? []).map((x) => ({ ...x })),
+    }));
+  }
+  function moveRound(i: number, d: number) {
+    const j = i + d;
+    if (j < 0 || j >= rounds.length) return;
+    [rounds[i], rounds[j]] = [rounds[j]!, rounds[i]!];
+  }
+  function toRoundDefs(): RoundDef[] | null {
+    if (!customOn) return standardRounds();
+    const defs = rounds.map((r) => ({
+      contract: null,
+      customName: r.name.trim(),
+      isHand: r.isHand,
+      requirements: r.isHand ? undefined : r.req.map((x) => ({ kind: x.kind, length: Math.floor(x.length) })),
+    }));
+    if (defs.length === 0 || defs.some((d) => !d.customName || !play.isPlayableRound(d))) return null;
+    return defs;
+  }
   let error = $state<string | null>(null);
 
   const info = $derived(playerCountInfo(seats.length));
@@ -37,6 +91,8 @@
     const names = seats.map((s) => (s.kind === 'account' ? account.displayName : s.name.trim()));
     if (names.some((n) => n === '')) return (error = app.t('setup.errorNames'));
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return (error = app.t('setup.errorDuplicate'));
+    const roundDefs = toRoundDefs();
+    if (!roundDefs) return (error = app.t('playSetup.errorRounds'));
     const now = new Date().toISOString();
     const game = play.newPlayGame(
       {
@@ -48,7 +104,14 @@
             : { id: app.newId(), name: names[i]! },
         ),
         firstDealer,
-        options: { autoValidation: autoCheck },
+        rounds: roundDefs,
+        options: {
+          ...opt,
+          autoValidation: autoCheck,
+          falseChallengePenalty: penaltyOn ? Math.max(0, Math.floor(penaltyPoints)) : 0,
+          turnTimerSeconds: timerOn ? Math.min(600, Math.max(10, Math.floor(timerSeconds))) : 0,
+          customRounds: customOn,
+        },
       },
       play.secureRandom,
     );
@@ -111,6 +174,79 @@
         <input type="checkbox" bind:checked={autoCheck} />
         <span>{app.t('playSetup.autoCheck')}</span>
       </label>
+      <label class="switch">
+        <input type="checkbox" bind:checked={timerOn} />
+        <span>{app.t('playSetup.optTimer')}</span>
+      </label>
+      {#if timerOn}
+        <label class="inline">
+          {app.t('playSetup.optTimerSeconds')}
+          <input type="number" inputmode="numeric" min="10" max="600" step="5" bind:value={timerSeconds} />
+        </label>
+      {/if}
+      <label class="switch">
+        <input type="checkbox" bind:checked={opt.instantHandBonus} />
+        <span>{app.t('setup.optInstantHand')}</span>
+      </label>
+      <label class="switch">
+        <input type="checkbox" bind:checked={penaltyOn} />
+        <span>{app.t('setup.optPenalty')}</span>
+      </label>
+      {#if penaltyOn}
+        <label class="inline">
+          {app.t('setup.optPenaltyPoints')}
+          <input type="number" inputmode="numeric" min="0" step="1" bind:value={penaltyPoints} />
+        </label>
+      {/if}
+      {#each [['swappedJokerMustBeMelded', 'playSetup.opt94'], ['exactContractLength', 'playSetup.opt95'], ['limitedRunLength', 'playSetup.opt96'], ['discardMustBeUsed', 'playSetup.opt97'], ['noJokerDiscard', 'playSetup.opt98'], ['allowFirstLapComeOut', 'playSetup.opt912'], ['round8DoublePoints', 'playSetup.opt911a'], ['round8NoDiscardDraw', 'playSetup.opt911b'], ['round8FirstLapComeOut', 'playSetup.opt911c']] as const as [key, label] (key)}
+        <label class="switch">
+          <input type="checkbox" bind:checked={opt[key]} />
+          <span>{app.t(label)}</span>
+        </label>
+      {/each}
+
+      <label class="switch">
+        <input type="checkbox" bind:checked={customOn} onchange={() => customOn && rounds.length === 0 && resetRounds()} />
+        <span>{app.t('setup.optCustomRounds')}</span>
+      </label>
+      {#if customOn}
+        <ol class="rounds play-rounds">
+          {#each rounds as round, i (i)}
+            <li>
+              <div class="row">
+                <input type="text" maxlength="40" aria-label={app.t('setup.roundName', { n: i + 1 })} bind:value={round.name} />
+                <button class="icon small" aria-label={app.t('setup.moveUp')} disabled={i === 0} onclick={() => moveRound(i, -1)}>↑</button>
+                <button class="icon small" aria-label={app.t('setup.moveDown')} disabled={i === rounds.length - 1} onclick={() => moveRound(i, 1)}>↓</button>
+                <button class="icon small" aria-label={app.t('common.delete')} onclick={() => rounds.splice(i, 1)}>✕</button>
+              </div>
+              <label class="inline small">
+                <input type="checkbox" bind:checked={round.isHand} />
+                {app.t('setup.handRound')}
+              </label>
+              {#if !round.isHand}
+                {#each round.req as r, k (k)}
+                  <div class="row req">
+                    <select bind:value={r.kind} aria-label={app.t('playSetup.reqKind')}>
+                      <option value="run">{app.t('playSetup.reqRun')}</option>
+                      <option value="set">{app.t('playSetup.reqSet')}</option>
+                    </select>
+                    <input type="number" inputmode="numeric" min="3" max={r.kind === 'set' ? 4 : 20} bind:value={r.length} aria-label={app.t('playSetup.reqLength')} />
+                    <span class="hint">{app.t('playSetup.reqCards')}</span>
+                    <button class="icon small" aria-label={app.t('common.delete')} disabled={round.req.length <= 1} onclick={() => round.req.splice(k, 1)}>✕</button>
+                  </div>
+                {/each}
+                {#if round.req.length < 4}
+                  <button class="link" onclick={() => round.req.push({ kind: 'run', length: 3 })}>+ {app.t('playSetup.reqAdd')}</button>
+                {/if}
+              {/if}
+            </li>
+          {/each}
+        </ol>
+        <div class="row wrap">
+          <button class="secondary" onclick={() => rounds.push({ name: '', isHand: false, req: [{ kind: 'run', length: 3 }] })}>+ {app.t('setup.addRound')}</button>
+          <button class="secondary" onclick={resetRounds}>{app.t('setup.resetRounds')}</button>
+        </div>
+      {/if}
     </section>
 
     {#if error}<p class="banner error" role="alert">{error}</p>{/if}

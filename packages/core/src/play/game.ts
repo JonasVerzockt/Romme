@@ -13,8 +13,8 @@
 import { defaultOptions, type RuleOptions } from '../options';
 import { MAX_PLAYERS, MIN_PLAYERS, HAND_SIZE } from '../players';
 import { standardRounds, type RoundDef } from '../rounds';
-import { fullDeck, isJoker, playingCardValue, type CardId } from './cards';
-import { CONTRACT_REQUIREMENTS, fulfils } from './contract';
+import { cardOf, fullDeck, isJoker, playingCardValue, rankIndex, type CardId } from './cards';
+import { fulfils, isPlayableRound, requirementsOf } from './contract';
 import {
   buildMeld,
   checkRun,
@@ -38,7 +38,12 @@ export interface PlayPlayer {
   name: string;
   /** Account on the server, if the player is signed in (otherwise a guest). */
   accountId?: string;
+  /** Index of the round in which the player left the game (rulebook 8.1). */
+  leftInRound?: number;
 }
+
+/** Penalty for leaving (rulebook 8.1): this much more than the worst remaining player. */
+export const LEAVE_PENALTY = 500;
 
 export type TurnAction =
   | { type: 'meld'; meld: MeldInput }
@@ -88,7 +93,9 @@ export type RoundEvent =
   | { type: 'turn'; player: string; cameOut: boolean; wentOut: boolean }
   | { type: 'reshuffle' }
   | { type: 'wrong_move'; player: string; challenger: string; violations: Violation[] }
-  | { type: 'false_challenge'; player: string; challenger: string };
+  | { type: 'false_challenge'; player: string; challenger: string }
+  | { type: 'leave'; player: string }
+  | { type: 'timeout'; player: string };
 
 export interface LastTurn {
   player: string;
@@ -187,8 +194,8 @@ export function newPlayGame(input: NewPlayGameInput, rng: RandomSource): PlayGam
     throw new TurnError('invalid_dealer');
   }
   const rounds = input.rounds ?? standardRounds();
-  // Custom rounds (option 9.13) need their own requirements – not yet playable.
-  if (rounds.length === 0 || rounds.some((r) => r.contract === null)) throw new TurnError('rounds_not_playable');
+  // Custom rounds (option 9.13) need their combinations (or must be a hand round).
+  if (rounds.length === 0 || !rounds.every(isPlayableRound)) throw new TurnError('rounds_not_playable');
   const game: PlayGame = {
     version: 1,
     id: input.id,
@@ -202,22 +209,43 @@ export function newPlayGame(input: NewPlayGameInput, rng: RandomSource): PlayGam
     round: null,
     finished: false,
   };
-  return startRound(game, 0, rng);
+  return startRound(game, 0, rng, null);
+}
+
+function isActive(game: PlayGame, seat: number): boolean {
+  return game.players[seat]!.leftInRound === undefined;
+}
+
+/** The next seat clockwise whose player is still in the game. */
+function nextActive(game: PlayGame, seat: number): number {
+  const n = game.players.length;
+  for (let k = 1; k <= n; k++) {
+    const s = (seat + k) % n;
+    if (isActive(game, s)) return s;
+  }
+  return seat;
+}
+
+export function activePlayers(game: PlayGame): PlayPlayer[] {
+  return game.players.filter((p) => p.leftInRound === undefined);
 }
 
 /** Deals a round: 12 cards each, 13 for the player left of the dealer, who starts by discarding. */
-function startRound(game: PlayGame, index: number, rng: RandomSource): PlayGame {
+function startRound(game: PlayGame, index: number, rng: RandomSource, prevDealer: number | null): PlayGame {
   const n = game.players.length;
-  const dealer = (game.firstDealer + index) % n;
-  const starter = (dealer + 1) % n;
+  const first = isActive(game, game.firstDealer) ? game.firstDealer : nextActive(game, game.firstDealer);
+  const dealer = prevDealer === null ? first : nextActive(game, prevDealer);
+  const starter = nextActive(game, dealer);
   const deck = shuffle(fullDeck(), rng);
   const hands: Record<string, CardId[]> = {};
   const turns: Record<string, number> = {};
   const cameOut: Record<string, boolean> = {};
   const penalties: Record<string, number> = {};
   for (let k = 0; k < n; k++) {
-    const p = game.players[(starter + k) % n]!;
-    hands[p.id] = deck.splice(0, k === 0 ? HAND_SIZE + 1 : HAND_SIZE);
+    const seat = (starter + k) % n;
+    if (!isActive(game, seat)) continue;
+    const p = game.players[seat]!;
+    hands[p.id] = deck.splice(0, seat === starter ? HAND_SIZE + 1 : HAND_SIZE);
     turns[p.id] = 0;
     cameOut[p.id] = false;
     penalties[p.id] = 0;
@@ -397,8 +425,7 @@ function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: Tu
     const firstLap = round.turns[playerId] === 0;
     const firstLapAllowed = opts.allowFirstLapComeOut || (handRound && opts.round8FirstLapComeOut);
     if (firstLap && !firstLapAllowed) violations.push({ code: 'first_lap' });
-    const contract = roundDef(game, round.index).contract!;
-    const requirements = CONTRACT_REQUIREMENTS[contract];
+    const requirements = requirementsOf(roundDef(game, round.index));
     if (requirements === null) {
       const onlyMelds = turn.actions.every((a) => a.type === 'meld');
       if (!onlyMelds || hand.length !== 1) violations.push({ code: 'hand_not_all_laid' });
@@ -459,7 +486,7 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
     round.phase = 'over';
     round.winner = null;
   } else {
-    round.current = (round.current + 1) % game.players.length;
+    round.current = nextActive(game, round.current);
     round.phase = 'draw';
   }
   return { ...game, round, updatedAt: now ?? game.updatedAt };
@@ -502,7 +529,8 @@ export function scoreRound(game: PlayGame, round: RoundState): PlayRoundResult {
   if (handRound && game.options.round8DoublePoints) factor = 2;
   const points: Record<string, number> = {};
   const cardsLeft: Record<string, number> = {};
-  for (const p of game.players) {
+  // Players who left get their penalty in the final standings instead.
+  for (const p of game.players.filter((x) => x.leftInRound === undefined || x.leftInRound > round.index)) {
     const hand = round.hands[p.id] ?? [];
     cardsLeft[p.id] = hand.length;
     let pts = p.id === round.winner ? 0 : hand.reduce((s, c) => s + playingCardValue(c), 0);
@@ -521,7 +549,81 @@ export function finishRound(game: PlayGame, rng: RandomSource, now?: string): Pl
   const results = [...game.results, scoreRound(game, round)];
   const next = { ...game, results, round: null, updatedAt: now ?? game.updatedAt };
   if (results.length >= game.rounds.length) return { ...next, finished: true };
-  return startRound(next, results.length, rng);
+  return startRound(next, results.length, rng, round.dealer);
+}
+
+/**
+ * A player leaves the game (rulebook 8.1): the others play on; their melds
+ * stay on the table, their hand is out of play. With one player left the
+ * game ends at once. The leaver ends LEAVE_PENALTY points behind the worst
+ * remaining player.
+ */
+export function leaveGame(game: PlayGame, playerId: string, now?: string): PlayGame {
+  if (game.finished) throw new TurnError('game_finished');
+  const seat = game.players.findIndex((p) => p.id === playerId);
+  if (seat < 0) throw new TurnError('unknown_player');
+  if (!isActive(game, seat)) throw new TurnError('already_left');
+  const index = game.round?.index ?? game.results.length;
+  const players = game.players.map((p, i) => (i === seat ? { ...p, leftInRound: index } : p));
+  const next: PlayGame = { ...game, players, updatedAt: now ?? game.updatedAt };
+  if (activePlayers(next).length <= 1) return { ...next, round: null, finished: true };
+  if (!game.round) return next;
+  const round = clone(game.round);
+  delete round.hands[playerId];
+  round.log.push({ type: 'leave', player: playerId });
+  if (round.lastTurn?.player === playerId) round.lastTurn = null;
+  if (round.current === seat && round.phase !== 'over') {
+    round.current = nextActive(next, seat);
+    round.phase = 'draw';
+    round.drawnFromDiscard = null;
+    // Nobody can draw from an empty discard pile; the draw pile is always there.
+  }
+  return { ...next, round };
+}
+
+/**
+ * The turn timer ran out (rulebook 4.1): draw from the draw pile if not done
+ * yet, then discard a random card – weighted 4 for single cards, 2 for cards
+ * that could belong to a combination, 1 for jokers. Nothing is laid down.
+ */
+export function autoTurn(game: PlayGame, playerId: string, rng: RandomSource, now?: string): PlayGame {
+  let g = game;
+  if (requireRound(g).phase === 'draw') g = draw(g, playerId, 'pile', rng);
+  const round = requireTurn(g, playerId, 'play');
+  const hand = round.hands[playerId]!;
+  const candidates = hand.filter(
+    (c) => c !== round.drawnFromDiscard && !(g.options.noJokerDiscard && isJoker(c)),
+  );
+  const pool = candidates.length ? candidates : hand;
+  const weights = pool.map((c) => discardWeight(c, hand));
+  let pick = rng.int(weights.reduce((a, b) => a + b, 0));
+  let card = pool[0]!;
+  for (let i = 0; i < pool.length; i++) {
+    pick -= weights[i]!;
+    if (pick < 0) {
+      card = pool[i]!;
+      break;
+    }
+  }
+  const played = playTurn(g, playerId, { actions: [], discard: card }, now);
+  const r = clone(played.round!);
+  r.log.push({ type: 'timeout', player: playerId });
+  return { ...played, round: r };
+}
+
+/** Weight of a card for the random discard (rulebook 4.1). */
+export function discardWeight(card: CardId, hand: readonly CardId[]): number {
+  if (isJoker(card)) return 1;
+  const c = cardOf(card);
+  const fits = hand.some((o) => {
+    if (o === card || isJoker(o)) return false;
+    const x = cardOf(o);
+    if (x.rank === c.rank) return x.suit !== c.suit; // could become a set
+    if (x.suit !== c.suit) return false;
+    const d = Math.abs(rankIndex(x.rank!) - rankIndex(c.rank!));
+    return Math.min(d, 13 - d) <= 2; // could become a run (with a joker in a gap)
+  });
+  return fits ? 2 : 4;
 }
 
 export interface PlayStanding {
@@ -532,10 +634,13 @@ export interface PlayStanding {
 }
 
 export function playStandings(game: PlayGame): PlayStanding[] {
-  const totals = game.players.map((p) => ({
-    playerId: p.id,
-    total: game.results.reduce((s, r) => s + (r.points[p.id] ?? 0), 0),
-  }));
+  const sum = (id: string) => game.results.reduce((s, r) => s + (r.points[id] ?? 0), 0);
+  const active = activePlayers(game).map((p) => ({ playerId: p.id, total: sum(p.id) }));
+  const worst = Math.max(0, ...active.map((t) => t.total));
+  const left = game.players
+    .filter((p) => p.leftInRound !== undefined)
+    .map((p) => ({ playerId: p.id, total: worst + LEAVE_PENALTY }));
+  const totals = [...active, ...left];
   const sorted = [...totals].sort((a, b) => a.total - b.total);
   return sorted.map((t) => ({ ...t, place: sorted.findIndex((x) => x.total === t.total) + 1 }));
 }
