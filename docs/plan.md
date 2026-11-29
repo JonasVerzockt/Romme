@@ -262,6 +262,23 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Aktualisierung | live über die bestehende Verbindung |
 | Sprache | kein Filter, alle sehen alle Tische |
 
+#### Entscheidungen zu 3.4 (gemütlich über Stunden/Tage, Benachrichtigungen)
+
+| Thema | Entscheidung |
+|---|---|
+| Zugzeit | beim Eröffnen wählbar: 1 h, 8 h, 24 h (Standard) oder 72 h; Live oder gemütlich wird beim Eröffnen festgelegt und bleibt so |
+| Zeit abgelaufen | der Server zieht und wirft automatisch ab (wie live); nach 3 verpassten Zügen gilt man als „hat verlassen“; die 5-Minuten-Regel für Verbindungsabbrüche gilt nicht |
+| Speichern | **alle** Tische (live und gemütlich) in der Datenbank – auch ein Server-Update beendet dann keine Partie mehr |
+| Benachrichtigungen | **Web Push** (RFC 8030, VAPID RFC 8292; npm `web-push`, MPL-2.0) für Browser/Web-App und **UnifiedPush** (z. B. mit ntfy) für die Android-App; kein Firebase; Linux-App nur Hinweis, solange sie läuft |
+| Anlässe | „Du bist am Zug“, „Partie hat begonnen“, „Partie ist zu Ende“, „Nur noch 1 Stunde für deinen Zug“ – einzeln abschaltbar |
+| Inhalt | so wenig wie möglich (z. B. „Rommé: Du bist am Zug (Tisch von Anna)“), keine Karten, keine Punkte |
+| Nachtruhe | 22–8 Uhr in der Zeitzone des Spielers am Zug: Benachrichtigungen werden zurückgehalten **und** die Zugzeit hält an |
+| Grenzen | höchstens 3 Live-Tische und zusätzlich 10 gemütliche Tische |
+| Wertung | in denselben Ranglisten wie live |
+| Lobby | gemütliche Tische stehen mit in den offenen Tischen, markiert mit ihrer Zugzeit |
+| Kurznachrichten | bleiben ungespeichert (nur live weitergeleitet) |
+| Version | 3.3.0 |
+
 Hinweis zu 3.1: Laufende Tische liegen nur im Arbeitsspeicher des Servers. Ein Neustart des Servers (z. B. ein Update) beendet laufende Online-Partien ohne Wertung. Fertige Partien sind sofort in der Statistik gespeichert. Für 3.4 (gemütlich über Tage) müssen Tische dauerhaft gespeichert werden – das wird dort geklärt.
 
 ## Konten und Statistik (Server)

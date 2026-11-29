@@ -262,6 +262,23 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Updates | live over the existing connection |
 | Language | no filter, everyone sees all tables |
 
+#### Decisions on 3.4 (leisurely over hours/days, notifications)
+
+| Topic | Decision |
+|---|---|
+| Time per turn | chosen when opening: 1 h, 8 h, 24 h (default) or 72 h; live or leisurely is fixed when opening |
+| Time up | the server draws and discards automatically (as live); after 3 missed turns the player has left; the 5-minute rule for dropouts does not apply |
+| Storage | **all** tables (live and leisurely) in the database – a server update then ends no game either |
+| Notifications | **Web Push** (RFC 8030, VAPID RFC 8292; npm `web-push`, MPL-2.0) for browser/web app and **UnifiedPush** (e.g. with ntfy) for the Android app; no Firebase; Linux app only a notice while it runs |
+| Occasions | "your turn", "game started", "game over", "1 hour left for your turn" – each can be switched off |
+| Content | as little as possible (e.g. "Rommé: your turn (Anna's table)"), no cards, no points |
+| Night rest | 22:00–08:00 in the time zone of the player to move: notifications are held back **and** the turn time pauses |
+| Limits | at most 3 live tables plus 10 leisurely tables |
+| Rating | same rankings as live |
+| Lobby | leisurely tables are listed among the open tables, marked with their time per turn |
+| Quick messages | stay unstored (only forwarded live) |
+| Version | 3.3.0 |
+
 Note on 3.1: running tables live only in the server's memory. A server restart (e.g. an update) ends running online games without a result. Finished games are stored in the statistics right away. For 3.4 (leisurely play over days) tables must be stored permanently – to be settled there.
 
 ## Accounts and statistics (server)
