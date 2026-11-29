@@ -18,7 +18,7 @@ import {
   type RegistrationMode,
 } from '@romme/api';
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from 'fastify';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 import type { Database } from './db';
 import { VERSION } from './version';
@@ -32,6 +32,7 @@ import {
   verifySecret,
 } from './secrets';
 import { gameRoutes, loadSummaries } from './games';
+import { rankingExport, rankingRoutes } from './ranking';
 import { joinRoutes } from './joins';
 import { isNameReserved } from './owner';
 import { createSession, deleteAllSessions, deleteSession, resolveSession } from './sessions';
@@ -187,7 +188,7 @@ export async function accountRoutes(
   const me = async (userId: string): Promise<MeResponse> => {
     const u = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at', 'role'])
+      .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     return {
@@ -195,6 +196,7 @@ export async function accountRoutes(
       displayName: u.display_name,
       createdAt: new Date(u.created_at).toISOString(),
       role: u.role,
+      rankingOptOut: u.ranking_opt_out,
     };
   };
 
@@ -280,6 +282,7 @@ export async function accountRoutes(
       })),
       leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at) })),
       games: await loadSummaries(db, userId),
+      ranking: await rankingExport(db, userId),
       notStored: [
         'email address',
         'IP addresses (only kept briefly in memory for rate limits)',
@@ -300,13 +303,19 @@ export async function accountRoutes(
     if (!(await verifySecret(user.password_hash, password))) {
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // Sessions, leave events and game summaries are removed by ON DELETE CASCADE.
-    await db.deleteFrom('users').where('id', '=', req.userId!).execute();
+    // Sessions, leave events, game summaries, ratings and season places are removed by ON DELETE CASCADE.
+    await db.transaction().execute(async (trx) => {
+      // Line-ups of rated games hold account IDs as text (no cascade).
+      await trx.deleteFrom('rated_games').where(sql<boolean>`${req.userId!} = any(string_to_array(lineup, ','))`).execute();
+      await trx.deleteFrom('users').where('id', '=', req.userId!).execute();
+    });
     req.log.info('Account deleted');
     return reply.code(204).send();
   });
 
   // ---- statistics (phase 2.6) and joining games (2.7) ----
   await gameRoutes(app, db, authed);
+  // ---- rankings (phase 3.2) ----
+  await rankingRoutes(app, db, authed);
   await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });
 }

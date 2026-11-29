@@ -14,6 +14,8 @@ export interface UsersTable {
   recovery_hash: string;
   /** 'owner' only via romme-admin set-owner, never through the API. */
   role: ColumnType<'user' | 'owner', 'user' | 'owner' | undefined, 'user' | 'owner'>;
+  /** Not listed in the rankings (phase 3.2). */
+  ranking_opt_out: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }
@@ -56,12 +58,53 @@ export interface JoinCodesTable {
   joined_at: Timestamp | null;
 }
 
+export interface RatingsTable {
+  user_id: string;
+  /** 'standard' | 'robber' | 'house' */
+  list: string;
+  /** 'all' or e.g. '2026-Q4' */
+  season: string;
+  mu: number;
+  sigma: number;
+  games: number;
+  last_game_at: Timestamp;
+}
+
+export interface RatedGamesTable {
+  game_id: string;
+  list: string;
+  /** Calendar day in Europe/Berlin. */
+  day: string;
+  /** Sorted account ids of the line-up. */
+  lineup: string;
+  /** false: over the limit per day and line-up. */
+  rated: boolean;
+  finished_at: Timestamp;
+}
+
+export interface SeasonPlacesTable {
+  user_id: string;
+  list: string;
+  season: string;
+  place: number;
+}
+
+export interface ClosedSeasonsTable {
+  list: string;
+  season: string;
+  closed_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
   leave_events: LeaveEventsTable;
   games: GamesTable;
   join_codes: JoinCodesTable;
+  ratings: RatingsTable;
+  rated_games: RatedGamesTable;
+  season_places: SeasonPlacesTable;
+  closed_seasons: ClosedSeasonsTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

@@ -112,4 +112,59 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('join_codes').execute();
     },
   },
+  '0005_ranking': {
+    async up(db: Kysely<unknown>) {
+      // Rankings (phase 3.2): OpenSkill rating per account, list and season ("all" = all-time).
+      await db.schema
+        .alterTable('users')
+        .addColumn('ranking_opt_out', 'boolean', (c) => c.notNull().defaultTo(false))
+        .execute();
+      await db.schema
+        .createTable('ratings')
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('list', 'text', (c) => c.notNull())
+        .addColumn('season', 'text', (c) => c.notNull())
+        .addColumn('mu', 'double precision', (c) => c.notNull())
+        .addColumn('sigma', 'double precision', (c) => c.notNull())
+        .addColumn('games', 'integer', (c) => c.notNull())
+        .addColumn('last_game_at', 'timestamptz', (c) => c.notNull())
+        .addPrimaryKeyConstraint('ratings_pk', ['user_id', 'list', 'season'])
+        .execute();
+      await db.schema.createIndex('ratings_list_season').on('ratings').columns(['list', 'season']).execute();
+      // One row per rated game, for the limit per day and line-up.
+      await db.schema
+        .createTable('rated_games')
+        .addColumn('game_id', 'text', (c) => c.primaryKey())
+        .addColumn('list', 'text', (c) => c.notNull())
+        .addColumn('day', 'text', (c) => c.notNull())
+        .addColumn('lineup', 'text', (c) => c.notNull())
+        .addColumn('rated', 'boolean', (c) => c.notNull())
+        .addColumn('finished_at', 'timestamptz', (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex('rated_games_lineup_day').on('rated_games').columns(['lineup', 'day']).execute();
+      // Final season places (season badges), written when a season is closed.
+      await db.schema
+        .createTable('season_places')
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('list', 'text', (c) => c.notNull())
+        .addColumn('season', 'text', (c) => c.notNull())
+        .addColumn('place', 'integer', (c) => c.notNull())
+        .addPrimaryKeyConstraint('season_places_pk', ['user_id', 'list', 'season'])
+        .execute();
+      await db.schema
+        .createTable('closed_seasons')
+        .addColumn('list', 'text', (c) => c.notNull())
+        .addColumn('season', 'text', (c) => c.notNull())
+        .addColumn('closed_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addPrimaryKeyConstraint('closed_seasons_pk', ['list', 'season'])
+        .execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('closed_seasons').execute();
+      await db.schema.dropTable('season_places').execute();
+      await db.schema.dropTable('rated_games').execute();
+      await db.schema.dropTable('ratings').execute();
+      await db.schema.alterTable('users').dropColumn('ranking_opt_out').execute();
+    },
+  },
 };

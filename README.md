@@ -3,7 +3,7 @@
 An open-source app for **Rommé** (German contract rummy, played in 8 rounds with fixed contracts):
 a score keeper first, later the full game – locally on one device and online multiplayer.
 
-> **Status:** app **3.0.0** (beta) – online play at private tables (code/QR invite, server checks every move, turn timer, quick messages); phase 2 complete: play by the rules on one device (all optional rules incl. robber rummy and practice mode, turn timer), other players join with their own account via QR code, personal statistics and badges, score keeper, optional account on a self-hostable server (with verified operator badge), web version (PWA), Linux app. Plan: v0.19.
+> **Status:** app **3.1.0** (beta) – online play at private tables (code/QR invite, server checks every move, turn timer, quick messages, everyone's ping) and rankings (OpenSkill, all-time and per quarter); phase 2 complete: play by the rules on one device (all optional rules incl. robber rummy and practice mode, turn timer), other players join with their own account via QR code, personal statistics and badges, score keeper, optional account on a self-hostable server (with verified operator badge), web version (PWA), Linux app. Plan: v0.19.
 > Server image: `ghcr.io/jonasverzockt/romme-server` · Proxmox guide: [deploy/PROXMOX.de.md](deploy/PROXMOX.de.md)
 
 ## Get the app

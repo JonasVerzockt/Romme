@@ -22,6 +22,8 @@
   let deleting = $state(false);
   let deletePassword = $state('');
   let deleteError = $state<string | null>(null);
+  /** null until loaded (older servers do not know it). */
+  let rankingOptOut = $state<boolean | null>(null);
 
   /** Runs an account call; signs out locally if the session is no longer valid. */
   async function run(action: () => Promise<void>) {
@@ -54,6 +56,7 @@
       const me = await app.client(app.account!.serverUrl).me();
       // Do not overwrite what the user is typing right now.
       if (!nameEdited) displayName = me.displayName;
+      rankingOptOut = me.rankingOptOut;
       if (me.displayName !== app.account!.displayName || me.role !== app.account!.role) {
         await app.setAccount({ ...app.account!, displayName: me.displayName, role: me.role });
       }
@@ -167,6 +170,28 @@
       <p class="hint">{app.t('auth.passwordHint', { min: PASSWORD_MIN_LENGTH })}</p>
       <button class="secondary" type="submit" disabled={busy}>{app.t('account.changePassword')}</button>
     </form>
+
+    {#if rankingOptOut !== null}
+      <section>
+        <h2>{app.t('ranking.title')}</h2>
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={!rankingOptOut}
+            disabled={busy}
+            onchange={(e) => {
+              const show = (e.currentTarget as HTMLInputElement).checked;
+              void run(async () => {
+                await app.client(app.account!.serverUrl).setRankingOptOut(!show);
+                rankingOptOut = !show;
+              });
+            }}
+          />
+          <span>{app.t('ranking.showMe')}</span>
+        </label>
+        <p class="hint">{app.t('ranking.showMeHint')}</p>
+      </section>
+    {/if}
 
     <section>
       <h2>{app.t('account.privacy')}</h2>

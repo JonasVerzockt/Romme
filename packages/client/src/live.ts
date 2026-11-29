@@ -11,7 +11,13 @@ export type LiveServerMessage =
   | { t: 'table'; table: Record<string, unknown> & { id: string } }
   | { t: 'quick'; tableId: string; from: string; key: string }
   | { t: 'error'; code: string; detail?: unknown; minAppVersion?: string }
-  | { t: 'pong' };
+  | { t: 'pong' }
+  /** The server measures the round-trip time; the app answers with pong. */
+  | { t: 'ping'; id: number }
+  /** Own ping in ms (null until measured). */
+  | { t: 'latency'; ms: number | null }
+  /** Everyone's ping at a table (null: not measured / not connected). */
+  | { t: 'pings'; tableId: string; pings: Record<string, number | null> };
 
 export interface LiveOptions {
   serverUrl: string;
@@ -56,6 +62,10 @@ export class LiveConnection {
       try {
         m = JSON.parse(String(e.data)) as LiveServerMessage;
       } catch {
+        return;
+      }
+      if (m.t === 'ping') {
+        this.send({ t: 'pong', id: m.id });
         return;
       }
       if (m.t === 'hello') {

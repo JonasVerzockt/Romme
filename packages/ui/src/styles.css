@@ -1317,3 +1317,20 @@ input[type='password'] {
   font-size: 1.3rem;
   min-width: 2.8rem;
 }
+
+/* Rankings (3.2) */
+.ranking tr.me td {
+  font-weight: 700;
+  background: var(--surface-2);
+}
+.ping {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ping.slow {
+  color: var(--warn-text);
+}
+.ping.bad {
+  color: var(--error-text);
+  font-weight: 700;
+}

@@ -20,6 +20,7 @@ export type Screen =
   | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean }
   | { name: 'playSetup' }
   | { name: 'stats' }
+  | { name: 'rankings' }
   | { name: 'join'; code?: string }
   | { name: 'online'; code?: string }
   | { name: 'onlineTable'; id: string }
@@ -316,6 +317,10 @@ export class AppState {
   // ---- Online play (phase 3.1) ----
   live: LiveConnection | null = null;
   liveStatus = $state<'connecting' | 'online' | 'offline'>('offline');
+  /** Own ping to the server in ms (online play). */
+  livePing = $state<number | null>(null);
+  /** Everyone's ping per table. */
+  livePings = $state<Record<string, Record<string, number | null>>>({});
   /** Views of the online tables, by id (each with only this player's cards). */
   liveTables = $state.raw<Record<string, OnlineTable>>({});
   /** Latest quick message per table and player (speech bubbles). */
@@ -335,7 +340,10 @@ export class AppState {
       serverUrl: acc.serverUrl,
       token: acc.token,
       appVersion: this.config.version,
-      onStatus: (s) => (this.liveStatus = s),
+      onStatus: (s) => {
+        this.liveStatus = s;
+        if (s !== 'online') this.livePing = null;
+      },
       onMessage: (m) => this.onLive(m),
     });
     return this.live;
@@ -346,6 +354,8 @@ export class AppState {
     this.live = null;
     this.liveTables = {};
     this.liveStatus = 'offline';
+    this.livePing = null;
+    this.livePings = {};
   }
 
   /** Create a table or join one by code; the table screen opens when the server answers. */
@@ -369,6 +379,10 @@ export class AppState {
         this.openNext = false;
         this.go({ name: 'onlineTable', id: table.id });
       }
+    } else if (m.t === 'latency') {
+      this.livePing = m.ms;
+    } else if (m.t === 'pings') {
+      this.livePings = { ...this.livePings, [m.tableId]: m.pings };
     } else if (m.t === 'quick') {
       if (this.quickOff || this.mutedPlayers.includes(m.from)) return;
       this.liveBubbles = { ...this.liveBubbles, [`${m.tableId}:${m.from}`]: { key: m.key, at: Date.now() } };

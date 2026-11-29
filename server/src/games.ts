@@ -9,6 +9,7 @@ import type { FastifyInstance, RouteShorthandOptions } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { Database } from './db';
 import { joinedGameOf } from './joins';
+import { seasonBadgeCounts } from './ranking';
 
 type GameSummary = play.GameSummary;
 
@@ -153,7 +154,7 @@ export async function gameRoutes(app: FastifyInstance, db: Kysely<Database>, aut
       : {};
     return {
       stats,
-      badges: play.computeBadges(summaries, userId),
+      badges: play.computeBadges(summaries, userId, await seasonBadgeCounts(db, userId)),
       ruleSets: [...new Set(summaries.map((s) => s.ruleSet))].sort(),
       names,
     };

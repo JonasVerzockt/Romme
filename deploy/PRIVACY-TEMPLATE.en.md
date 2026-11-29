@@ -24,6 +24,8 @@ This server provides accounts for the Rommé app. **Only** the following is stor
 | Recovery code – only as an Argon2id hash | password reset | until deleted or renewed |
 | Sessions (hash of the sign-in token, created/used/expiry times) | staying signed in | up to 90 days after last use, or until sign-out |
 | Summaries of finished games (from app 2.3.0): date and duration, rule set, places and points, per round turns, draw source, joker use, combinations laid and cards left; other players with an account by their account ID, guests without names | personal statistics and badges | until the account is deleted |
+| Rating for the rankings (from app 3.1.0): per list and season skill, uncertainty, number of games and time of the last game; season places 1–3; the setting "do not show me in rankings"; per online game the day and line-up (account IDs) for the limit of 5 rated games per day | rankings and season badges; in the rankings other signed-in accounts see display name, value and number of games | until the account is deleted |
+| Ping (response time to the server) in online games | shown to the other players at the table | not stored, only in memory during the connection |
 | "Left a game" timestamps (from a later version) | fairness flag (more than 6 times in 3 months) | [set a period] |
 
 **Not** stored: email addresses, real names, score-keeper games (they stay on the

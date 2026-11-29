@@ -28,6 +28,8 @@ export interface AppOptions {
   disableRateLimit?: boolean;
   /** Override MIN_APP_VERSION (tests only; in production it is set in compat.ts). */
   minAppVersion?: string;
+  /** Tests only: a shorter ping interval for the online socket. */
+  livePingIntervalMs?: number;
 }
 
 /** 180 days, in seconds. */
@@ -40,6 +42,7 @@ export function buildApp({
   tls,
   disableRateLimit = false,
   minAppVersion = MIN_APP_VERSION,
+  livePingIntervalMs,
 }: AppOptions): FastifyInstance {
   const app = Fastify({
     ...(tls ? { https: { cert: tls.cert, key: tls.key } } : {}),
@@ -136,7 +139,7 @@ export function buildApp({
       registration: config.registration,
       disableRateLimit,
     });
-    await liveRoutes(scoped, { db, minAppVersion });
+    await liveRoutes(scoped, { db, minAppVersion, ...(livePingIntervalMs ? { pingIntervalMs: livePingIntervalMs } : {}) });
   });
 
   // The web app (PWA) at /, if the build is present (Docker image: /app/public).

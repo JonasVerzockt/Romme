@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.19 · App: 2.4.0 (phase 2 complete) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.20 · App: 3.1.0 (beta, phase 3.2) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -241,7 +241,7 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Step | Content | Version |
 |---|---|---|
 | **3.1** | Online foundation: WebSocket connection, **private tables** (create, code/link, waiting room, start by the host), the server plays with the game logic and checks every move, everyone only sees their own cards, turn timer on the server, lost connection (5 minutes / 3 missed turns), quick messages; online games count in the statistics | 3.0.0 |
-| **3.2** | Ranking with OpenSkill: all-time and per quarter, standard rules and per rule set, ranking screen, opt-out, season badges | 3.1.0 |
+| **3.2** | Ranking with OpenSkill: all-time and per quarter, standard rules and per rule set, ranking screen, opt-out, season badges; plus the **ping** to the server for everyone at the table (measured by the server every 5 s) | 3.1.0 |
 | **3.3** | Public lobby with open tables | 3.2.0 |
 | **3.4** | Leisurely play over hours/days, notifications | 3.3.0 |
 | **3.5** | Automatic matching by rating | 3.4.0 |
@@ -299,6 +299,23 @@ Note on 3.1: running tables live only in the server's memory. A server restart (
 - **All-time and season ranking** side by side. A season lasts **one quarter** and starts for everyone **from zero**; the all-time rating continues.
 - One ranking per server; it only shows the display name. **Visibility:** everyone appears automatically and can opt out at any time in the account settings (then without a place in the rankings; their own rating continues).
 - Rating, rankings and statistics are part of the data export and are deleted with the account.
+
+#### Decisions on 3.2 (ranking)
+
+| Topic | Decision |
+|---|---|
+| Rankings | **Standard** (no options) · **Robber rummy** (with 9.1, whatever other options) · **House rules** (without 9.1, with hand rummy bonus and/or double points in round 8). The timer is not a rule. Each list all-time and per season |
+| What is rated | only the **placing** at the end of the game (ties share a place), not the point margin |
+| Leaving | whoever leaves (themselves, away 5 minutes, 3 missed turns) is rated **last**; the game is **always** rated, even if only one player remains |
+| Display | (μ − 3σ) × 100, rounded; starts at 0. Package `openskill` 5.0.1 (MIT; dependencies ramda, sort-unwind: MIT; @stdlib: Apache-2.0) |
+| Provisional | in the all-time list from **10** rated games, in the season from **3**; before that you see your own value marked "provisional" |
+| Season | calendar quarters (1 Jan, 1 Apr, 1 Jul, 1 Oct), change at midnight **Europe/Berlin** (CET/CEST) |
+| Season badges | at the end of the quarter per list: 1st place and places 1–3, only non-provisional players, not when opted out; on ties everyone tied gets it |
+| Screen | place, display name (with operator badge), value, games, badges; the top 100 and your own position; switch all-time/season, list, past seasons |
+| Inactive | hidden from the all-time list after 6 months without a rated game; the value stays, visible again with the next game |
+| Collusion | at most **5 rated games per day** with the same line-up; further games only count in the statistics |
+| Deleted accounts | disappear from all lists; other players' values are not recalculated |
+| Visible to | only signed-in accounts on this server |
 
 ### Badges and achievements
 

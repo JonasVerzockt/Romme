@@ -263,7 +263,12 @@ const TIERS: Record<BadgeId, number[]> = {
 };
 
 /** All badges with progress (all time, all rule sets). */
-export function computeBadges(summaries: readonly GameSummary[], accountId: string): Badge[] {
+export function computeBadges(
+  summaries: readonly GameSummary[],
+  accountId: string,
+  /** Season places from the server's rankings (phase 3.2); without them the badges come later. */
+  season?: { winner: number; podium: number },
+): Badge[] {
   const all = computeStats(summaries, accountId, { period: 'all', ruleSet: 'all' });
   const games = gamesOf(summaries, accountId);
   const me = (g: GameSummary) => g.players.findIndex((p) => p.accountId === accountId);
@@ -291,8 +296,8 @@ export function computeBadges(summaries: readonly GameSummary[], accountId: stri
     complete: wentOutIn.size,
     cleanGame: cleanGames,
     fairPlay: longestFair,
-    seasonWinner: 0,
-    seasonPodium: 0,
+    seasonWinner: season?.winner ?? 0,
+    seasonPodium: season?.podium ?? 0,
   };
   return (Object.keys(TIERS) as BadgeId[]).map((id) => {
     const tiers = TIERS[id];
@@ -301,7 +306,7 @@ export function computeBadges(summaries: readonly GameSummary[], accountId: stri
       tiers,
       value: values[id],
       reached: tiers.filter((t) => values[id] >= t).length,
-      ...(id === 'seasonWinner' || id === 'seasonPodium' ? { later: true } : {}),
+      ...(!season && (id === 'seasonWinner' || id === 'seasonPodium') ? { later: true } : {}),
     };
   });
 }

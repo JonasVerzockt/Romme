@@ -1,7 +1,9 @@
 <script lang="ts">
   import { ONLINE_TIMER_DEFAULT } from '@romme/api';
+  import { rankingListOf } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import { onMount } from 'svelte';
+  import Ping from '../components/Ping.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -32,6 +34,7 @@
   {:else}
     <p class="hint">
       {app.t(`live.status.${app.liveStatus}` as MessageKey)}
+      {#if app.liveStatus === 'online'}· <Ping {app} ms={app.livePing} />{/if}
     </p>
     {#if err}<p class="banner error" role="alert">{err}</p>{/if}
 
@@ -78,6 +81,7 @@
       <label class="switch"><input type="checkbox" bind:checked={opt.instantHandBonus} /><span>{app.t('setup.optInstantHand')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={opt.round8DoublePoints} /><span>{app.t('playSetup.opt911a')}</span></label>
       <p class="hint">{app.t('live.createHint')}</p>
+      <p class="hint">{app.t('live.rated', { list: app.t(`ranking.list.${rankingListOf(opt)}` as MessageKey) })}</p>
       <button
         class="primary big"
         onclick={() =>

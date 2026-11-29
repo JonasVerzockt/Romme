@@ -12,6 +12,7 @@ import {
   RegisterResponse,
   ExportResponse,
   UploadGameResponse,
+  RankingResponse,
   type GameSummaryInput,
   type ChangePasswordRequest,
   type DeleteAccountRequest,
@@ -198,6 +199,15 @@ export class RommeClient {
   stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all') {
     const q = new URLSearchParams({ period, ruleSet });
     return this.request('GET', `/me/stats?${q}`, null, undefined, true) as Promise<StatsResponse>;
+  }
+  /** A ranking list (phase 3.2); `season`: 'all' or e.g. '2026-Q4'. */
+  rankings(list: 'standard' | 'robber' | 'house' = 'standard', season = 'all') {
+    const q = new URLSearchParams({ list, season });
+    return this.request('GET', `/rankings?${q}`, RankingResponse, undefined, true);
+  }
+  /** Show or hide oneself in the rankings (the rating still runs). */
+  setRankingOptOut(optOut: boolean) {
+    return this.request('PUT', '/me/ranking', null, { optOut }, true);
   }
 }
 

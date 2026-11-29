@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.19 · App: 2.4.0 (Phase 2 abgeschlossen) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.20 · App: 3.1.0 (Beta, Phase 3.2) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -241,7 +241,7 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Schritt | Inhalt | Version |
 |---|---|---|
 | **3.1** | Online-Grundlage: WebSocket-Verbindung, **private Tische** (anlegen, Code/Link, Warteraum, Start durch den Gastgeber), Server spielt mit der Spiel-Logik und prüft jeden Zug, jeder sieht nur seine Karten, Zug-Timer auf dem Server, Verbindungsabbruch (5 Minuten / 3 verpasste Züge), Kurznachrichten; Online-Partien zählen in der Statistik | 3.0.0 |
-| **3.2** | Ranking mit OpenSkill: ewig und je Quartal, Standardregeln und je Regelsatz, Ranglisten-Bildschirm, Abmelden, Saison-Abzeichen | 3.1.0 |
+| **3.2** | Ranking mit OpenSkill: ewig und je Quartal, Standardregeln und je Regelsatz, Ranglisten-Bildschirm, Abmelden, Saison-Abzeichen; dazu **Ping** zum Server für jeden am Tisch (alle 5 s vom Server gemessen) | 3.1.0 |
 | **3.3** | Öffentliche Lobby mit offenen Tischen | 3.2.0 |
 | **3.4** | Gemütlich über Stunden/Tage, Benachrichtigungen | 3.3.0 |
 | **3.5** | Automatische Suche nach Wertung | 3.4.0 |
@@ -299,6 +299,23 @@ Hinweis zu 3.1: Laufende Tische liegen nur im Arbeitsspeicher des Servers. Ein N
 - **Ewige Rangliste und Saison-Rangliste** parallel. Eine Saison dauert **ein Quartal** und beginnt für alle **bei null**; die ewige Wertung läuft weiter.
 - Je Server eine Rangliste; dort steht nur der Anzeigename. **Sichtbarkeit:** Jeder erscheint automatisch und kann sich in den Kontoeinstellungen jederzeit abmelden (dann ohne Platz in den Ranglisten, die eigene Wertung läuft weiter).
 - Wertung, Ranglisten und Statistik sind Teil des Datenexports und werden mit dem Konto gelöscht.
+
+#### Entscheidungen zu 3.2 (Ranking)
+
+| Thema | Entscheidung |
+|---|---|
+| Ranglisten | **Standard** (ohne Optionen) · **Räuber-Rommé** (mit 9.1, egal welche weiteren Optionen) · **Hausregeln** (ohne 9.1, mit Hand-Rommé-Bonus und/oder doppelten Punkten in Runde 8). Der Timer zählt nicht als Regel. Jede Liste ewig und je Saison |
+| Gewertet wird | nur die **Platzierung** am Ende der Partie (Gleichstand = gleicher Platz), nicht der Punkteabstand |
+| Verlassen | wer verlässt (selbst, 5 Minuten weg, 3 verpasste Züge), wird als **Letzter** gewertet; die Partie wird **immer** gewertet, auch wenn nur ein Spieler übrig bleibt |
+| Anzeige | (μ − 3σ) × 100, gerundet; Start bei 0. Paket `openskill` 5.0.1 (MIT; Abhängigkeiten ramda, sort-unwind: MIT; @stdlib: Apache-2.0) |
+| Vorläufig | in der ewigen Liste ab **10** gewerteten Partien, in der Saison ab **3**; vorher sieht man den eigenen Wert mit „vorläufig“ |
+| Saison | Kalenderquartale (1.1., 1.4., 1.7., 1.10.), Wechsel um Mitternacht **Europe/Berlin** (MEZ/MESZ) |
+| Saison-Abzeichen | am Quartalsende je Liste: Platz 1 und Platz 1–3, nur nicht vorläufige Spieler, nicht bei Abmeldung; bei Gleichstand bekommen es alle Betroffenen |
+| Bildschirm | Platz, Anzeigename (mit Betreiber-Abzeichen), Wert, Partien, Abzeichen; die besten 100 und die eigene Position; Umschalten ewig/Saison, Liste, vergangene Saisons |
+| Inaktiv | nach 6 Monaten ohne gewertete Partie aus der ewigen Liste ausgeblendet; Wert bleibt, mit der nächsten Partie wieder sichtbar |
+| Absprachen | höchstens **5 gewertete Partien pro Tag** mit derselben Besetzung; weitere zählen nur in der Statistik |
+| Gelöschte Konten | verschwinden aus allen Listen; die Werte der anderen werden nicht neu berechnet |
+| Sichtbar für | nur angemeldete Konten auf diesem Server |
 
 ### Abzeichen und Erfolge
 

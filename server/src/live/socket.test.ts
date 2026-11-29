@@ -47,7 +47,7 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
   beforeAll(async () => {
     await sql`drop schema public cascade; create schema public`.execute(db);
     await migrateToLatest(db);
-    app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null, disableRateLimit: true });
+    app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null, disableRateLimit: true, livePingIntervalMs: 150 });
     await app.listen({ host: '127.0.0.1', port: 0 });
     port = (app.server.address() as { port: number }).port;
   });
@@ -98,6 +98,17 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     // Anna's view never contains Ben's cards as a hand.
     expect(JSON.stringify(view)).not.toContain(JSON.stringify(benView.game.hand));
 
+    // Ping: the server measures, the app answers; everyone at the table sees everyone's ping.
+    const probe = (await a2.next((m) => m.t === 'ping')) as unknown as { id: number };
+    a2.send({ t: 'pong', id: probe.id });
+    b2.send({ t: 'pong', id: ((await b2.next((m) => m.t === 'ping')) as unknown as { id: number }).id });
+    const pings = (await b2.next(
+      (m) => m.t === 'pings' && Object.values(m.pings as Record<string, number | null>).every((v) => v !== null),
+    )) as unknown as { pings: Record<string, number> };
+    expect(Object.keys(pings.pings).sort()).toEqual([anna.accountId, ben.accountId].sort());
+    expect(pings.pings[anna.accountId]).toBeGreaterThanOrEqual(0);
+    expect(((await a2.next((m) => m.t === 'latency' && m.ms !== null)) as unknown as { ms: number }).ms).toBeLessThan(1000);
+
     // Quick message reaches both.
     a2.send({ t: 'quick', tableId: created.id, key: 'goodLuck' });
     expect((await b2.next((m) => m.t === 'quick')).key).toBe('goodLuck');
@@ -117,6 +128,11 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     expect(rows.every((r) => r.uploaded_by === null)).toBe(true);
     const leaves = await db.selectFrom('leave_events').select(['user_id']).execute();
     expect(leaves.map((l) => l.user_id)).toEqual([ben.accountId]);
+    // Rated (3.2): Ben left, so Anna is first.
+    for (let i = 0; i < 20 && (await db.selectFrom('ratings').selectAll().execute()).length < 4; i++) await new Promise((r) => setTimeout(r, 50));
+    const ratings = await db.selectFrom('ratings').selectAll().where('season', '=', 'all').execute();
+    expect(ratings.map((r) => r.list)).toEqual(['robber', 'robber']);
+    expect(ratings.find((r) => r.user_id === anna.accountId)!.mu).toBeGreaterThan(ratings.find((r) => r.user_id === ben.accountId)!.mu);
 
     for (const c of [a, b, a2, b2]) c.ws.close();
   });

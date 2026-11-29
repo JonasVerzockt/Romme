@@ -17,6 +17,7 @@
   import Stats from './screens/Stats.svelte';
   import Join from './screens/Join.svelte';
   import Online from './screens/Online.svelte';
+  import Rankings from './screens/Rankings.svelte';
   import OnlineTable from './screens/OnlineTable.svelte';
 
   let { app }: { app: AppState } = $props();
@@ -79,6 +80,8 @@
       <Stats {app} />
     {:else if screen.name === 'join'}
       <Join {app} code={screen.code} />
+    {:else if screen.name === 'rankings'}
+      <Rankings {app} />
     {:else if screen.name === 'online'}
       <Online {app} code={screen.code} />
     {:else if screen.name === 'onlineTable'}

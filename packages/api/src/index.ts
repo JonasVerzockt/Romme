@@ -188,8 +188,58 @@ export const MeResponse = z.object({
   createdAt: z.string(),
   /** 'owner' = the server's operator (verified badge). Older servers do not send it. */
   role: AccountRole.default('user'),
+  /** Not shown in the rankings (phase 3.2); the rating still runs. */
+  rankingOptOut: z.boolean().default(false),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
+
+// ---------------------------------------------------------------------------
+// Rankings (phase 3.2)
+// ---------------------------------------------------------------------------
+
+export const RankingListSchema = z.enum(['standard', 'robber', 'house']);
+/** "all" or a season like "2026-Q4". */
+export const RankingSeason = z.string().regex(/^(all|\d{4}-Q[1-4])$/);
+
+export const RankingEntry = z.object({
+  place: z.number().int(),
+  accountId: z.string(),
+  displayName: z.string(),
+  role: AccountRole,
+  value: z.number().int(),
+  games: z.number().int(),
+  /** Season badges (all lists). */
+  seasonWins: z.number().int(),
+  podiums: z.number().int(),
+});
+export type RankingEntry = z.infer<typeof RankingEntry>;
+
+export const RankingResponse = z.object({
+  list: RankingListSchema,
+  season: z.string(),
+  currentSeason: z.string(),
+  /** Seasons with rated games in this list, newest first. */
+  seasons: z.array(z.string()),
+  /** Rated games before a player is listed. */
+  rankedAfter: z.number().int(),
+  /** The top 100. */
+  entries: z.array(RankingEntry),
+  /** Own standing; null without a rated game in this list and season. */
+  me: z
+    .object({
+      value: z.number().int(),
+      games: z.number().int(),
+      place: z.number().int().nullable(),
+      provisional: z.boolean(),
+      optedOut: z.boolean(),
+      inactive: z.boolean(),
+    })
+    .nullable(),
+});
+export type RankingResponse = z.infer<typeof RankingResponse>;
+
+export const UpdateRankingRequest = z.object({ optOut: z.boolean() });
+export type UpdateRankingRequest = z.input<typeof UpdateRankingRequest>;
 
 export const UpdateMeRequest = z.object({ displayName: DisplayName });
 export type UpdateMeRequest = z.input<typeof UpdateMeRequest>;
@@ -243,6 +293,17 @@ export const ExportResponse = z.object({
   leaveEvents: z.array(z.object({ gameId: z.string(), leftAt: z.string() })),
   /** Summaries of finished games (statistics, from 2.3.0). */
   games: z.array(z.unknown()).optional(),
+  /** Ratings per list and season, season places and the opt-out (from 3.1.0). */
+  ranking: z
+    .object({
+      optOut: z.boolean(),
+      ratings: z.array(
+        z.object({ list: z.string(), season: z.string(), mu: z.number(), sigma: z.number(), value: z.number(), games: z.number(), lastGameAt: z.string() }),
+      ),
+      seasonPlaces: z.array(z.object({ list: z.string(), season: z.string(), place: z.number() })),
+      ratedGames: z.array(z.object({ gameId: z.string(), list: z.string(), day: z.string(), rated: z.boolean() })),
+    })
+    .optional(),
   notStored: z.array(z.string()),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;
@@ -323,6 +384,9 @@ export const ONLINE_AWAY_MINUTES = 5;
 export const ONLINE_MISSED_TURNS = 3;
 
 /** Quick messages (only the key is sent; each app shows it in its language). */
+/** How often the server measures each connection's round-trip time (ping). */
+export const LIVE_PING_INTERVAL_MS = 5000;
+
 export const QUICK_MESSAGES = [
   'hello', 'goodLuck', 'goodGame', 'congrats', 'thanks', 'sorry', 'wait', 'back', 'ohNo', 'close', 'again', 'bye',
   'jokerMine', 'thatWasMine', 'almostOut', 'niceMove', 'lucky', 'notMyDay',
@@ -376,5 +440,7 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('turn'), tableId: TableId, turn: TurnSchema }),
   z.object({ t: z.literal('quick'), tableId: TableId, key: z.string().max(20) }),
   z.object({ t: z.literal('ping') }),
+  /** Answer to the server's ping (round-trip time, shown to everyone at the table). */
+  z.object({ t: z.literal('pong'), id: z.number().int().min(0) }),
 ]);
 export type LiveClientMessage = z.infer<typeof LiveClientMessage>;

@@ -3,6 +3,7 @@
   import { defaultOptions, play, standardRounds, type Suit } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import Ping from '../components/Ping.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
   import QrCode from '../components/QrCode.svelte';
   import TopBar from '../components/TopBar.svelte';
@@ -175,6 +176,7 @@
     return (QUICK_EMOJIS as readonly string[]).includes(b.key) ? b.key : app.t(`quick.${b.key}` as MessageKey);
   };
   const link = $derived(table && app.account ? `${app.account.serverUrl}/?table=${table.code}` : '');
+  const pingOf = (uid: string) => app.livePings[id]?.[uid] ?? (uid === me ? app.livePing : null);
   const format = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
 </script>
 
@@ -205,7 +207,10 @@
       <h2>{app.t('live.players', { n: table.seats.length })}</h2>
       <ul class="seats">
         {#each table.seats as s (s.userId)}
-          <li>{s.connected ? '●' : '○'} {s.name}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</li>
+          <li>
+            {s.connected ? '●' : '○'} {s.name}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}
+            {#if s.connected}· <Ping {app} ms={pingOf(s.userId)} />{/if}
+          </li>
         {/each}
       </ul>
       {#if table.hostId === me}
@@ -223,7 +228,7 @@
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
           <b>{s.name}</b>
-          {#if s.left}{app.t('play.hasLeft')}{:else}{app.t('play.cards', { n: g.handSizes[s.userId] ?? 0 })}{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{s.connected ? '' : ' · ⚡'}{/if}
+          {#if s.left}{app.t('play.hasLeft')}{:else}{app.t('play.cards', { n: g.handSizes[s.userId] ?? 0 })}{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}
           {#if !s.left && bubble(s.userId)}<span class="bubble" role="status">{bubble(s.userId)}</span>{/if}
         </span>
       {/each}
