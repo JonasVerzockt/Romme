@@ -1114,3 +1114,39 @@ input[type='password'] {
   content: '✕ ';
   font-weight: 700;
 }
+.meld.takeable {
+  outline: 3px dashed var(--select);
+  outline-offset: 3px;
+}
+.meld.takeable .pc {
+  cursor: pointer;
+}
+.meld.takeable .pc + .pc {
+  margin-left: -24px;
+}
+.meld.hint {
+  outline: 3px solid var(--select);
+  outline-offset: 3px;
+}
+.hand.bench {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.hand.open-hand {
+  padding-top: 4px;
+}
+.hand.open-hand .pc + .pc {
+  margin-left: -26px;
+}
+.pc.combo {
+  outline: 2px dashed var(--primary);
+  outline-offset: 2px;
+}
+.pc.tip {
+  outline: 3px dotted var(--accent);
+  outline-offset: 2px;
+}
+.practice-hints p {
+  margin: 0.2rem 0;
+  font-size: 0.9rem;
+}

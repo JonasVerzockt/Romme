@@ -53,6 +53,7 @@
               <strong>{g.players.map((p) => p.name).join(', ')}</strong>
               <span class="muted">
                 {date(g.updatedAt)} ·
+                {#if g.options.practiceMode}{app.t('home.practice')} ·{/if}
                 {g.finished
                   ? app.t('home.finished')
                   : app.t('home.round', { current: (g.round?.index ?? 0) + 1, total: g.rounds.length })}

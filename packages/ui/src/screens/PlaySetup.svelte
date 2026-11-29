@@ -21,6 +21,8 @@
   let autoCheck = $state(false);
   // Optional rules (rulebook 9).
   let opt = $state({
+    robberRummy: false,
+    practiceMode: false,
     instantHandBonus: false,
     swappedJokerMustBeMelded: false,
     exactContractLength: false,
@@ -107,7 +109,8 @@
         rounds: roundDefs,
         options: {
           ...opt,
-          autoValidation: autoCheck,
+          // Practice mode explains wrong moves at once (9.14 c).
+          autoValidation: autoCheck || opt.practiceMode,
           falseChallengePenalty: penaltyOn ? Math.max(0, Math.floor(penaltyPoints)) : 0,
           turnTimerSeconds: timerOn ? Math.min(600, Math.max(10, Math.floor(timerSeconds))) : 0,
           customRounds: customOn,
@@ -198,7 +201,7 @@
           <input type="number" inputmode="numeric" min="0" step="1" bind:value={penaltyPoints} />
         </label>
       {/if}
-      {#each [['swappedJokerMustBeMelded', 'playSetup.opt94'], ['exactContractLength', 'playSetup.opt95'], ['limitedRunLength', 'playSetup.opt96'], ['discardMustBeUsed', 'playSetup.opt97'], ['noJokerDiscard', 'playSetup.opt98'], ['allowFirstLapComeOut', 'playSetup.opt912'], ['round8DoublePoints', 'playSetup.opt911a'], ['round8NoDiscardDraw', 'playSetup.opt911b'], ['round8FirstLapComeOut', 'playSetup.opt911c']] as const as [key, label] (key)}
+      {#each [['robberRummy', 'playSetup.opt91'], ['practiceMode', 'playSetup.opt914'], ['swappedJokerMustBeMelded', 'playSetup.opt94'], ['exactContractLength', 'playSetup.opt95'], ['limitedRunLength', 'playSetup.opt96'], ['discardMustBeUsed', 'playSetup.opt97'], ['noJokerDiscard', 'playSetup.opt98'], ['allowFirstLapComeOut', 'playSetup.opt912'], ['round8DoublePoints', 'playSetup.opt911a'], ['round8NoDiscardDraw', 'playSetup.opt911b'], ['round8FirstLapComeOut', 'playSetup.opt911c']] as const as [key, label] (key)}
         <label class="switch">
           <input type="checkbox" bind:checked={opt[key]} />
           <span>{app.t(label)}</span>

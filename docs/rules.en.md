@@ -1,7 +1,7 @@
 # Rummy – Rulebook
 
 > Language: English · Deutsche Version: [regeln.md](regeln.md)
-> Status: draft v0.4 – house rules defined by the project owner. Not "official" rules.
+> Status: draft v0.5 – house rules defined by the project owner. Not "official" rules.
 
 ## 1. Equipment and players
 
@@ -139,7 +139,7 @@ Each option can be toggled individually.
 
 | No. | Option | Default |
 |---|---|---|
-| 9.1 | **Robber rummy:** melded combinations – including other players' – may be rearranged; runs may be split or single cards taken for one's own combinations. Every combination must still have at least 3 connected cards afterwards. A joker may not be moved (it keeps its card), only swapped. | off |
+| 9.1 | **Robber rummy:** melded combinations – including other players' – may be rearranged; runs may be split or single cards taken for one's own combinations. Every combination must still have at least 3 connected cards afterwards. A joker may not be moved (it keeps its card), only swapped. Details below. | off |
 | 9.2 | **Instant-hand bonus:** if a player lays everything at once and goes out in rounds 1–7, **all other players' remaining cards count double**. Not in round 8. | off |
 | 9.3 | **Turn timer:** time limit per turn, adjustable (default **60 seconds**). Optional locally, mandatory in multiplayer. Expiry see 4.1. | local off / online on |
 | 9.4 | A swapped joker must be melded in the same turn. | off |
@@ -152,4 +152,21 @@ Each option can be toggled individually.
 | 9.11 | **Special rules for round 8**, each switchable: **(a)** double points in round 8; **(b)** no drawing from the discard pile in round 8; **(c)** coming out already in the first lap allowed in round 8. | all off |
 | 9.12 | **Allow coming out in the first lap.** | off (= ban applies) |
 | 9.13 | **Freely editable round list:** define contracts, number and order of rounds (custom variants). | off (= 8 standard rounds) |
-| 9.14 | **Practice mode:** open cards and hints for beginners. Not counted in statistics. | off |
+| 9.14 | **Practice mode:** open cards and hints for beginners. Not counted in statistics. Details below. | off |
+
+### 9.1 Robber rummy in detail
+
+- Only a player who **has already come out** (also in the same turn) may rearrange.
+- The **round contract** must be laid from **one's own hand** when coming out; cards from the table do not count for it.
+- Cards taken from the table must go **back onto the table in the same turn** – into new or existing combinations. Taking them into the hand is not allowed.
+- At the end of the turn **every combination on the table must be valid**. A combination may also be **dissolved completely** if all its cards end up in other combinations.
+- Examples: splitting a run (3-4-5-6-7-8 → 3-4-5 and 6-7-8), taking end cards of a run as long as 3 connected cards remain, taking one card from a set of 4.
+- A **joker is not moved**: it may not be taken from the table or moved into another combination, and it **keeps its card**. Cards around it may be rearranged as long as it still represents the same card afterwards (e.g. 5♥ 6♥ J 8♥ 9♥ 10♥ with J = 7♥ → 5♥ 6♥ J and 8♥ 9♥ 10♥). It only leaves the table by being swapped (6.3).
+- Newly formed combinations belong to the player who builds them; changed ones keep their owner.
+- A player who **goes out** this way wins the round as usual – as long as one card remains to discard.
+
+### 9.14 Practice mode in detail
+
+- **Open cards:** all hands are visible to everyone; the device does not have to be passed on face down.
+- **Hints:** combinations in the hand are marked; the app shows whether you can come out or what is still missing; wrong moves are explained at once (automatic checking as in 9.9); a discard tip; when laying off, matching combinations on the table are marked.
+- The game is scored as usual but **not counted for statistics and ranking**, and is marked "practice" in the list.

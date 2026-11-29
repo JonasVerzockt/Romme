@@ -25,6 +25,11 @@ import {
   TurnError,
   buildMeld,
   arrangeRun,
+  canLayAllButOne,
+  cardsInCombinations,
+  contractStatus,
+  discardTip,
+  layoffTargets,
   autoTurn,
   discardWeight,
   leaveGame,
@@ -528,5 +533,122 @@ describe('leaving (8.1), timer (4.1) and custom rounds (9.13)', () => {
     });
     expect(checkTurn(h, 'a', turn(1)).map((v) => v.code)).toEqual(['contract_not_met']);
     expect(checkTurn(h, 'a', turn(2))).toEqual([]);
+  });
+});
+
+describe('robber rummy (9.1)', () => {
+  const H = (r: Rank) => c(r, 'hearts');
+  const run6 = [H('5'), H('6'), J(), H('8'), H('9'), H('10')]; // joker = 7♥
+  const tableWith = (g: PlayGame, melds: { cards: CardId[]; owner: string; kind?: 'run' | 'set' }[]) => ({
+    ...g,
+    round: {
+      ...g.round!,
+      turns: { a: 1, b: 1, c: 1 },
+      cameOut: { a: true, b: true, c: false },
+      melds: melds.map((m, i) => buildMeld(`t${i + 1}`, m.owner, { kind: m.kind ?? 'run', cards: m.cards }, rules).meld),
+    },
+  });
+
+  it('splits a run around the joker; the joker keeps its card', () => {
+    let g = setup({ a: [c('2', 'clubs'), c('3', 'clubs')] }, { options: { robberRummy: true } });
+    g = tableWith(g, [{ cards: run6, owner: 'b' }]);
+    // Take nothing but split: take 8♥ 9♥ 10♥ and lay them as a new run.
+    const turn: TurnInput = {
+      actions: [
+        { type: 'take', take: { meldId: 't1', cards: [H('8'), H('9'), H('10')] } },
+        { type: 'meld', meld: { kind: 'run', cards: [H('8'), H('9'), H('10')] } },
+      ],
+      discard: c('2', 'clubs'),
+    };
+    expect(checkTurn(g, 'a', turn)).toEqual([]);
+    const after = playTurn(g, 'a', turn);
+    expect(after.round!.melds.map((m) => m.cards.length)).toEqual([3, 3]);
+    expect(after.round!.melds[0]!.faces[2]).toEqual({ suit: 'hearts', rank: '7' });
+    expect(after.round!.melds[1]!.owner).toBe('a'); // new combination belongs to the builder
+  });
+
+  it('end cards may be taken while 3 connected cards remain; the joker may not move or change its card', () => {
+    const base = () => tableWith(setup({ a: [H('J'), H('Q'), c('2', 'clubs')] }, { options: { robberRummy: true } }), [{ cards: run6, owner: 'b' }]);
+    const ok: TurnInput = {
+      actions: [
+        { type: 'take', take: { meldId: 't1', cards: [H('10')] } },
+        { type: 'meld', meld: { kind: 'run', cards: [H('10'), H('J'), H('Q')] } },
+      ],
+      discard: c('2', 'clubs'),
+    };
+    expect(checkTurn(base(), 'a', ok)).toEqual([]);
+    const jokerTaken: TurnInput = {
+      actions: [
+        { type: 'take', take: { meldId: 't1', cards: [J()] } },
+        { type: 'meld', meld: { kind: 'run', cards: [H('J'), H('Q'), J()] } },
+      ],
+      discard: c('2', 'clubs'),
+    };
+    expect(checkTurn(base(), 'a', jokerTaken).map((v) => v.code)).toContain('joker_moved');
+    // Taking 5♥ and 6♥ leaves J 8 9 10: the joker would become the 7… still 7 – fine;
+    // taking 8♥ 9♥ 10♥ AND laying 6♥ elsewhere leaves 5 J: too short.
+    const tooShort: TurnInput = {
+      actions: [{ type: 'take', take: { meldId: 't1', cards: [H('6')] } }, { type: 'meld', meld: { kind: 'run', cards: [H('6'), H('J'), H('Q')] } }],
+      discard: c('2', 'clubs'),
+    };
+    expect(checkTurn(base(), 'a', tooShort).map((v) => v.code)).toContain('invalid_meld');
+  });
+
+  it('a combination may be dissolved completely; cards from the table must go back before the discard', () => {
+    let g = setup({ a: [c('2', 'clubs'), c('3', 'clubs')] }, { options: { robberRummy: true } });
+    const set3 = SUITS.slice(0, 3).map((s) => c('9', s));
+    g = tableWith(g, [{ cards: set3, owner: 'b', kind: 'set' }, { cards: [c('10', 'diamonds'), c('J', 'diamonds'), c('Q', 'diamonds')], owner: 'b' }]);
+    expect(() => playTurn(g, 'a', { actions: [{ type: 'take', take: { meldId: 't1', cards: [set3[0]!] } }], discard: c('2', 'clubs') })).toThrow(
+      'table_cards_left',
+    );
+    const take9d: TurnInput = {
+      actions: [{ type: 'take', take: { meldId: 't2', cards: [c('Q', 'diamonds')] } }, { type: 'meld', meld: { kind: 'run', cards: [c('Q', 'diamonds')] } }],
+      discard: c('2', 'clubs'),
+    };
+    expect(checkTurn(g, 'a', take9d).map((v) => v.code)).toContain('invalid_meld');
+  });
+
+  it('needs the option, and the contract must come from the hand', () => {
+    const g0 = setup({ a: [H('J'), H('Q'), c('2', 'clubs')] });
+    const g = tableWith(g0, [{ cards: run6, owner: 'b' }]);
+    expect(() => checkTurn(g, 'a', { actions: [{ type: 'take', take: { meldId: 't1', cards: [H('10')] } }], discard: c('2', 'clubs') })).toThrow('robber_off');
+    // c has not come out: a run made with a card from the table does not count for the contract.
+    let h = setup({ c: [H('J'), H('Q'), c('2', 'clubs')] }, { options: { robberRummy: true } });
+    h = tableWith(h, [{ cards: run6, owner: 'b' }]);
+    h = { ...h, round: { ...h.round!, current: 2 } };
+    const turn: TurnInput = {
+      actions: [{ type: 'take', take: { meldId: 't1', cards: [H('10')] } }, { type: 'meld', meld: { kind: 'run', cards: [H('10'), H('J'), H('Q')] } }],
+      discard: c('2', 'clubs'),
+    };
+    expect(checkTurn(h, 'c', turn).map((v) => v.code)).toContain('contract_not_met');
+  });
+});
+
+describe('practice hints (9.14)', () => {
+  const r = { limitedRunLength: false };
+  it('marks combinations in the hand and says whether the contract can be laid', () => {
+    const hand = [c('5', 'hearts'), c('6', 'hearts'), c('7', 'hearts'), c('9', 'clubs'), c('9', 'spades'), J(), c('K', 'diamonds')];
+    const marked = cardsInCombinations(hand, r);
+    expect([...marked].sort((a, b) => a - b)).toEqual([c('5', 'hearts'), c('6', 'hearts'), c('7', 'hearts')].sort((a, b) => a - b));
+    expect(contractStatus(hand, CONTRACT_REQUIREMENTS.run3set3!, r).canComeOut).toBe(true); // set 9♣ 9♠ + joker
+    const st = contractStatus(hand, CONTRACT_REQUIREMENTS.run7!, r);
+    expect(st.canComeOut).toBe(false);
+    expect(st.best).toEqual([4]); // 5 6 7 + one joker
+  });
+
+  it('finds whether the hand round can be laid at once', () => {
+    const twelve = [...RANKS.slice(0, 6).map((x) => c(x, 'hearts')), ...RANKS.slice(6, 12).map((x) => c(x, 'clubs'))];
+    expect(canLayAllButOne([...twelve, c('2', 'diamonds')], r)).toBe(true);
+    expect(canLayAllButOne([...twelve.slice(0, 11), c('2', 'diamonds'), c('9', 'diamonds')], r)).toBe(false);
+  });
+
+  it('tips the least useful card to discard and where cards can be laid off', () => {
+    const hand = [c('5', 'hearts'), c('6', 'hearts'), c('K', 'diamonds'), c('3', 'clubs'), J()];
+    expect(discardTip(hand)).toBe(c('K', 'diamonds'));
+    const run = buildMeld('m1', 'b', { kind: 'run', cards: [c('8', 'spades'), J(1), c('10', 'spades')] }, r).meld;
+    const set = buildMeld('m2', 'b', { kind: 'set', cards: [c('Q', 'clubs'), c('Q', 'hearts'), c('Q', 'spades')] }, r).meld;
+    expect(layoffTargets([run, set], [c('J', 'spades')], r)).toEqual(['m1']);
+    expect(layoffTargets([run, set], [c('9', 'spades')], r)).toEqual(['m1']); // swap for the joker
+    expect(layoffTargets([run, set], [c('Q', 'diamonds')], r)).toEqual(['m2']);
   });
 });

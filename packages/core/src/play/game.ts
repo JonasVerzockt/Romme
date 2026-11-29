@@ -10,6 +10,7 @@
  * (rulebook 7) – `challenge` then takes the whole turn back, except the
  * draw. With option 9.9 wrong turns are refused right away.
  */
+import type { Suit } from '../cards';
 import { defaultOptions, type RuleOptions } from '../options';
 import { MAX_PLAYERS, MIN_PLAYERS, HAND_SIZE } from '../players';
 import { standardRounds, type RoundDef } from '../rounds';
@@ -45,10 +46,17 @@ export interface PlayPlayer {
 /** Penalty for leaving (rulebook 8.1): this much more than the worst remaining player. */
 export const LEAVE_PENALTY = 500;
 
+/** Robber rummy (9.1): take cards from a combination on the table onto the workbench. */
+export interface TakeInput {
+  meldId: string;
+  cards: CardId[];
+}
+
 export type TurnAction =
   | { type: 'meld'; meld: MeldInput }
   | { type: 'layoff'; layoff: LayoffInput }
-  | { type: 'swap'; swap: SwapInput };
+  | { type: 'swap'; swap: SwapInput }
+  | { type: 'take'; take: TakeInput };
 
 export interface TurnInput {
   /** Applied in this order. */
@@ -67,7 +75,8 @@ export type ViolationCode =
   | 'discard_drawn_card'
   | 'discard_card_unused'
   | 'joker_discard'
-  | 'joker_not_melded';
+  | 'joker_not_melded'
+  | 'joker_moved';
 
 export interface Violation {
   code: ViolationCode;
@@ -350,6 +359,39 @@ interface ActionsResult {
   violations: Violation[];
   newMelds: Meld[];
   swapped: CardId[];
+  /** Cards taken from the table that are not on the table again yet (robber rummy). */
+  bench: CardId[];
+  fromTable: Set<CardId>;
+}
+
+/** Removes cards from a meld; a run falls apart into its connected pieces. */
+function takeFromMeld(round: RoundState, index: number, cards: readonly CardId[], rules: MeldRules): Meld[] {
+  const meld = round.melds[index]!;
+  for (const c of cards) if (!meld.cards.includes(c)) throw new TurnError('card_not_in_meld');
+  const keep = (c: CardId) => !cards.includes(c);
+  if (meld.kind === 'set') {
+    const suits: Record<number, Suit> = {};
+    meld.cards.forEach((c, i) => {
+      if (isJoker(c) && meld.faces[i]) suits[c] = meld.faces[i]!.suit;
+    });
+    const rest = meld.cards.filter(keep);
+    const check = checkSet(rest, suits);
+    return [{ ...meld, cards: check.ordered, faces: check.faces }];
+  }
+  const pieces: CardId[][] = [];
+  let current: CardId[] = [];
+  for (const c of meld.cards) {
+    if (keep(c)) current.push(c);
+    else if (current.length) {
+      pieces.push(current);
+      current = [];
+    }
+  }
+  if (current.length) pieces.push(current);
+  return pieces.map((p, k) => {
+    const check = checkRun(p, rules);
+    return { ...meld, id: k === 0 ? meld.id : `m${round.nextMeldNo++}`, cards: p, faces: check.faces };
+  });
 }
 
 /** Applies the lay-down part of a turn to a copy of the round. */
@@ -360,10 +402,43 @@ function applyActions(game: PlayGame, round0: RoundState, playerId: string, acti
   const violations: Violation[] = [];
   const newMelds: Meld[] = [];
   const swapped: CardId[] = [];
+  const bench: CardId[] = [];
+  const fromTable = new Set<CardId>();
+  const touched = new Set<string>();
+  /** Cards for a meld or lay-off come from the workbench first, then from the hand. */
+  const use = (cards: readonly CardId[]) => {
+    for (const c of cards) {
+      const b = bench.indexOf(c);
+      if (b >= 0) bench.splice(b, 1);
+      else takeFromHand(hand, [c]);
+    }
+  };
+  // Jokers on the table keep the card they stand for (rulebook 6.3, 9.1).
+  const jokerFaces = new Map<CardId, string>();
+  for (const m of round0.melds) {
+    m.cards.forEach((c, i) => {
+      if (isJoker(c) && m.faces[i]) jokerFaces.set(c, `${m.faces[i]!.rank}${m.faces[i]!.suit}`);
+    });
+  }
 
   for (const action of actions) {
+    if (action.type === 'take') {
+      if (!game.options.robberRummy) throw new TurnError('robber_off');
+      const i = round.melds.findIndex((m) => m.id === action.take.meldId);
+      if (i < 0) throw new TurnError('unknown_meld');
+      if (action.take.cards.length === 0) throw new TurnError('empty_take');
+      const pieces = takeFromMeld(round, i, action.take.cards, rules);
+      round.melds.splice(i, 1, ...pieces);
+      for (const p of pieces) touched.add(p.id);
+      for (const c of action.take.cards) {
+        bench.push(c);
+        fromTable.add(c);
+        if (isJoker(c) && !violations.some((v) => v.code === 'joker_moved')) violations.push({ code: 'joker_moved' });
+      }
+      continue;
+    }
     if (action.type === 'meld') {
-      takeFromHand(hand, action.meld.cards);
+      use(action.meld.cards);
       if (action.meld.cards.length === 0) throw new TurnError('empty_meld');
       const { meld, check } = buildMeld(`m${round.nextMeldNo++}`, playerId, action.meld, rules);
       if (!check.ok) violations.push({ code: 'invalid_meld', meldId: meld.id, problems: check.problems });
@@ -373,7 +448,7 @@ function applyActions(game: PlayGame, round0: RoundState, playerId: string, acti
       const i = round.melds.findIndex((m) => m.id === action.layoff.meldId);
       if (i < 0) throw new TurnError('unknown_meld');
       if (action.layoff.cards.length === 0) throw new TurnError('empty_layoff');
-      takeFromHand(hand, action.layoff.cards);
+      use(action.layoff.cards);
       const { meld, check } = layOff(round.melds[i]!, action.layoff, rules);
       if (!check.ok) violations.push({ code: 'invalid_meld', meldId: meld.id, problems: check.problems });
       round.melds[i] = meld;
@@ -382,7 +457,8 @@ function applyActions(game: PlayGame, round0: RoundState, playerId: string, acti
       if (i < 0) throw new TurnError('unknown_meld');
       const meld = round.melds[i]!;
       if (!meld.cards.includes(action.swap.joker) || !isJoker(action.swap.joker)) throw new TurnError('joker_not_in_meld');
-      takeFromHand(hand, [action.swap.card]);
+      use([action.swap.card]);
+      jokerFaces.delete(action.swap.joker);
       const r = swapJoker(meld, action.swap);
       if (r.ok) {
         round.melds[i] = r.meld;
@@ -397,7 +473,26 @@ function applyActions(game: PlayGame, round0: RoundState, playerId: string, acti
       swapped.push(action.swap.joker);
     }
   }
-  return { round, violations, newMelds, swapped };
+
+  // Robber rummy: empty combinations disappear; every changed one must be valid again.
+  round.melds = round.melds.filter((m) => m.cards.length > 0);
+  for (const m of round.melds) {
+    if (touched.has(m.id) && m.faces.some((f) => f === null) && !violations.some((v) => v.meldId === m.id)) {
+      violations.push({ code: 'invalid_meld', meldId: m.id });
+    }
+  }
+  if (!violations.some((v) => v.code === 'joker_moved')) {
+    for (const m of round.melds) {
+      m.cards.forEach((c, i) => {
+        const before = jokerFaces.get(c);
+        const f = m.faces[i];
+        if (before && f && `${f.rank}${f.suit}` !== before && !violations.some((v) => v.code === 'joker_moved')) {
+          violations.push({ code: 'joker_moved', meldId: m.id });
+        }
+      });
+    }
+  }
+  return { round, violations, newMelds, swapped, bench, fromTable };
 }
 
 /**
@@ -406,15 +501,17 @@ function applyActions(game: PlayGame, round0: RoundState, playerId: string, acti
  */
 export function previewActions(game: PlayGame, playerId: string, actions: readonly TurnAction[]) {
   const round0 = requireTurn(game, playerId, 'play');
-  const { round, violations } = applyActions(game, round0, playerId, actions);
-  return { hand: round.hands[playerId]!, melds: round.melds, violations };
+  const { round, violations, bench } = applyActions(game, round0, playerId, actions);
+  return { hand: round.hands[playerId]!, melds: round.melds, violations, bench };
 }
 
 /** Applies a turn to a copy of the round and collects every broken rule. */
 function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: TurnInput): Simulation {
   const opts = game.options;
-  const { round, violations, newMelds, swapped } = applyActions(game, round0, playerId, turn.actions);
+  const { round, violations, newMelds, swapped, bench, fromTable } = applyActions(game, round0, playerId, turn.actions);
   const hand = round.hands[playerId]!;
+  // Cards from the table must be back on the table before the discard (9.1).
+  if (bench.length > 0) throw new TurnError('table_cards_left');
 
   // Coming out (rulebook 5): the contract at once; before that nothing else may be laid.
   const cameOutBefore = round.cameOut[playerId]!;
@@ -429,7 +526,14 @@ function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: Tu
     if (requirements === null) {
       const onlyMelds = turn.actions.every((a) => a.type === 'meld');
       if (!onlyMelds || hand.length !== 1) violations.push({ code: 'hand_not_all_laid' });
-    } else if (!fulfils(requirements, newMelds, opts.exactContractLength)) {
+    } else if (
+      // The contract comes from one's own hand, not from the table (9.1).
+      !fulfils(
+        requirements,
+        newMelds.filter((m) => m.cards.every((c) => !fromTable.has(c))),
+        opts.exactContractLength,
+      )
+    ) {
       violations.push({ code: 'contract_not_met' });
     }
     cameOut = true;

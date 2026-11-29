@@ -1,7 +1,7 @@
 # Rommé – Regelwerk
 
 > Sprache: Deutsch · English version: [rules.en.md](rules.en.md)
-> Status: Entwurf v0.4 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
+> Status: Entwurf v0.5 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
 
 ## 1. Material und Spieler
 
@@ -139,7 +139,7 @@ Alle Optionen sind einzeln schaltbar.
 
 | Nr. | Option | Standard |
 |---|---|---|
-| 9.1 | **Räuber-Rommé:** ausgelegte Kombinationen – auch die anderer Spieler – dürfen umgebaut werden; man darf Folgen auseinandernehmen oder einzelne Karten für eigene Kombinationen entnehmen. Jede Kombination muss danach noch mind. 3 zusammenhängende Karten haben. Ein Joker darf dabei nicht verschoben werden (er behält seine Karte), er darf nur ausgetauscht werden. | aus |
+| 9.1 | **Räuber-Rommé:** ausgelegte Kombinationen – auch die anderer Spieler – dürfen umgebaut werden; man darf Folgen auseinandernehmen oder einzelne Karten für eigene Kombinationen entnehmen. Jede Kombination muss danach noch mind. 3 zusammenhängende Karten haben. Ein Joker darf dabei nicht verschoben werden (er behält seine Karte), er darf nur ausgetauscht werden. Details siehe unten. | aus |
 | 9.2 | **Sofort-Hand-Bonus:** Wer in Runde 1–7 alles auf einmal auslegt und ausmacht, bei dem zählen die Restkarten **aller anderen doppelt**. Gilt nicht in Runde 8. | aus |
 | 9.3 | **Zug-Timer:** Zeitlimit pro Zug, Dauer einstellbar (Standard **60 Sekunden**). Lokal optional, im Multiplayer Pflicht. Ablauf siehe 4.1. | lokal aus / online an |
 | 9.4 | Eingetauschter Joker muss im selben Zug ausgelegt werden. | aus |
@@ -152,4 +152,21 @@ Alle Optionen sind einzeln schaltbar.
 | 9.11 | **Sonderregeln für Runde 8**, einzeln schaltbar: **(a)** doppelte Punkte in Runde 8; **(b)** in Runde 8 kein Ziehen vom Ablagestapel; **(c)** in Runde 8 Rauskommen schon im ersten Umlauf erlaubt. | alle aus |
 | 9.12 | **Rauskommen im ersten Umlauf erlauben.** | aus (= Verbot gilt) |
 | 9.13 | **Rundenliste frei bearbeitbar:** Aufgaben, Anzahl und Reihenfolge der Runden selbst festlegen (eigene Varianten). | aus (= 8 Standardrunden) |
-| 9.14 | **Übungsmodus:** offene Karten und Hinweise für Anfänger. Wird nicht in die Statistik gewertet. | aus |
+| 9.14 | **Übungsmodus:** offene Karten und Hinweise für Anfänger. Wird nicht in die Statistik gewertet. Details siehe unten. | aus |
+
+### 9.1 Räuber-Rommé im Detail
+
+- Umbauen darf nur, wer **selbst schon rausgekommen** ist (auch im selben Zug).
+- Die **Rundenaufgabe** muss beim Rauskommen aus der **eigenen Hand** gelegt werden; Karten vom Tisch zählen dafür nicht.
+- Vom Tisch genommene Karten müssen **im selben Zug wieder auf den Tisch** – in neue oder bestehende Kombinationen. Auf die Hand nehmen ist nicht erlaubt.
+- Am Ende des Zuges muss **jede Kombination auf dem Tisch gültig** sein. Eine Kombination darf auch **ganz aufgelöst** werden, wenn alle ihre Karten in anderen Kombinationen liegen.
+- Beispiele: eine Folge teilen (3-4-5-6-7-8 → 3-4-5 und 6-7-8), Randkarten einer Folge nehmen, solange 3 zusammenhängende Karten bleiben, aus einem Satz aus 4 eine Karte nehmen.
+- Ein **Joker wird nicht bewegt**: Er darf nicht vom Tisch genommen und nicht in eine andere Kombination verschoben werden, und er **behält seine Karte**. Um ihn herum darf umgebaut werden, solange er danach dieselbe Karte vertritt (z. B. 5♥ 6♥ J 8♥ 9♥ 10♥ mit J = 7♥ → 5♥ 6♥ J und 8♥ 9♥ 10♥). Weg vom Tisch kommt er nur durch Austauschen (6.3).
+- Neu gebildete Kombinationen gehören dem, der sie baut; veränderte behalten ihren Besitzer.
+- Wer dabei **ausmacht**, gewinnt die Runde wie sonst auch – solange eine Karte zum Abwerfen bleibt.
+
+### 9.14 Übungsmodus im Detail
+
+- **Offene Karten:** Alle Hände sind für alle sichtbar; das Gerät muss nicht verdeckt weitergegeben werden.
+- **Hinweise:** Kombinationen in der Hand werden markiert; die App zeigt, ob man rauskommen kann bzw. was noch fehlt; falsche Züge werden sofort erklärt (automatische Prüfung wie 9.9); Abwurf-Tipp; beim Anlegen werden passende Kombinationen auf dem Tisch markiert.
+- Die Partie wird normal gezählt, aber **nicht in Statistik und Ranking** gewertet und in der Liste als „Übung“ gekennzeichnet.

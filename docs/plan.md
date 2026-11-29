@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.19 · App: 2.1.0 · Regeln: [regeln.md](regeln.md) (v0.4)
+> Status: Entwurf v0.19 · App: 2.2.0 (Beta) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -201,7 +201,7 @@ Rommé nach dem Regelwerk auf **einem Gerät** spielen, gegen echte Personen. Mi
 | **2.2** ✅ | Spielen an einem Gerät: Partie anlegen (Konto + Gäste, Geber wählen), Weitergabe-Bildschirm mit Sichtschutz, Hand (überlappend, wischbar, sortierbar), Ziehen/Abwerfen, Kombinationen bauen, Rundenende, automatisches Speichern | 2.0.0 |
 | **2.3** ✅ | Melden: Knopf auf dem Weitergabe-Bildschirm bis zum Ziehen des Nächsten, Rücknahme falscher Züge, Fehlmeldungen im Protokoll; Option 9.9 | 2.0.0 |
 | **2.4** ✅ | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1. Server: `http://` auf dem HTTPS-Port wird per **308** auf `https://` (gleicher Host, Port, Pfad) umgeleitet; dazu **HSTS** (nur dieser Hostname, ohne Subdomains, per `.env` abschaltbar) | 2.1.0 |
-| **2.5** | Räuber-Rommé 9.1, Übungsmodus 9.14 | 2.2.0 |
+| **2.5** ✅ | Räuber-Rommé 9.1 (Knopf „Umbauen“, Tischkarten auf eine Werkbank, Abwerfen erst mit leerer Werkbank), Übungsmodus 9.14 (offene Karten, Hinweise a–e) – Details im Regelwerk v0.5 | 2.2.0 |
 | **2.6** | Statistik: Server-Tabellen, Hochladen/Synchronisieren, Statistik-Bildschirm, Abzeichen | 2.3.0 |
 | **2.7** | Mitspieler mit Konto per QR-Code vom eigenen Handy | 2.4.0 |
 

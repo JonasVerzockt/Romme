@@ -17,7 +17,7 @@
   /** Actions built in this turn, played together with the discard. */
   let staged = $state<play.TurnAction[]>([]);
   let selected = $state<play.CardId[]>([]);
-  let mode = $state<'normal' | 'layoff'>('normal');
+  let mode = $state<'normal' | 'layoff' | 'take'>('normal');
   let message = $state<{ ok: boolean; text: string } | null>(null);
   let askChallenger = $state(false);
   let askJokerEnd = $state<play.CardId[] | null>(null);
@@ -39,6 +39,7 @@
 
   const name = (pid: string | null | undefined) => game?.players.find((p) => p.id === pid)?.name ?? '';
   const KNOWN_ERRORS = new Set([
+    'table_cards_left',
     'card_not_in_hand',
     'no_card_to_discard',
     'discard_pile_empty',
@@ -66,8 +67,35 @@
     return play.sortHand(cards, app.handSort);
   });
   const melds = $derived(preview?.melds ?? round?.melds ?? []);
+  /** Robber rummy: cards taken from the table this turn, still to be laid again. */
+  const bench = $derived(preview?.bench ?? []);
+  const practice = $derived(!!game?.options.practiceMode);
+  const rules = $derived({ limitedRunLength: !!game?.options.limitedRunLength });
+
+  // ---- Practice mode hints (9.14) ----
+  const combos = $derived(practice && preview ? play.cardsInCombinations(preview.hand, rules) : new Set<number>());
+  const targets = $derived(practice && selected.length ? new Set(play.layoffTargets(melds, selected, rules)) : new Set<string>());
+  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null) : null);
+  const contractHint = $derived.by(() => {
+    if (!practice || !game || !round || !current || !preview || round.cameOut[current.id]) return null;
+    const def = game.rounds[round.index]!;
+    const req = play.requirementsOf(def);
+    if (req === null) {
+      return play.canLayAllButOne(preview.hand, rules) ? app.t('hint.canComeOut') : app.t('hint.handRoundNotYet');
+    }
+    const st = play.contractStatus(preview.hand, req, rules, game.options.exactContractLength);
+    if (st.canComeOut) return app.t('hint.canComeOut');
+    return app.t('hint.missing', {
+      parts: req
+        .map((r, i) => app.t(r.kind === 'run' ? 'hint.partRun' : 'hint.partSet', { need: r.length, have: st.best[i] ?? 0 }))
+        .join(', '),
+    });
+  });
   const owners = $derived(game ? game.players.filter((p) => melds.some((m) => m.owner === p.id)) : []);
-  const showHand = $derived(!!current && revealedFor === current.id && round?.phase !== 'over');
+  // Practice mode: open cards, no hiding between turns.
+  const showHand = $derived(
+    !!current && (revealedFor === current.id || !!game?.options.practiceMode) && round?.phase !== 'over',
+  );
 
   // Turn timer (9.3): runs while the hand is shown; on expiry the app plays the turn (4.1).
   let deadline = $state<number | null>(null);
@@ -209,8 +237,23 @@
     stage({ type: 'layoff', layoff: { meldId: meld.id, cards: [...selected] } });
   }
 
+  function startTake() {
+    mode = mode === 'take' ? 'normal' : 'take';
+    selected = [];
+    message = mode === 'take' ? { ok: true, text: app.t('play.takePick') } : null;
+  }
+
+  /** Robber rummy: a card from the table goes onto the workbench. */
+  function takeCard(meld: play.Meld, card: play.CardId) {
+    if (mode !== 'take') return;
+    stage({ type: 'take', take: { meldId: meld.id, cards: [card] } });
+    mode = 'take';
+    message = { ok: true, text: app.t('play.takePick') };
+  }
+
   async function discard() {
     if (!game || !current) return;
+    if (bench.length) return (message = { ok: false, text: app.t('play.benchNotEmpty') });
     if (selected.length !== 1) return (message = { ok: false, text: app.t('play.selectOne') });
     const turn: play.TurnInput = { actions: staged, discard: selected[0]! };
     try {
@@ -380,15 +423,53 @@
           <div class="who">{owner.name}</div>
           <div class="melds">
             {#each melds.filter((m) => m.owner === owner.id) as meld (meld.id)}
-              <button class="meld" class:pickable={mode === 'layoff'} disabled={mode !== 'layoff'} onclick={() => pickMeld(meld)}>
-                {#each meld.cards as c (c)}
-                  <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
-                {/each}
-              </button>
+              {#if mode === 'take'}
+                <div class="meld takeable">
+                  {#each meld.cards as c (c)}
+                    <button class="pc small" onclick={() => takeCard(meld, c)} aria-label={app.t('play.takeCard')}>
+                      <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+                    </button>
+                  {/each}
+                </div>
+              {:else}
+                <button
+                  class="meld"
+                  class:pickable={mode === 'layoff'}
+                  class:hint={targets.has(meld.id)}
+                  disabled={mode !== 'layoff'}
+                  onclick={() => pickMeld(meld)}
+                >
+                  {#each meld.cards as c (c)}
+                    <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                  {/each}
+                </button>
+              {/if}
             {/each}
           </div>
         {/each}
       </section>
+
+      {#if bench.length}
+        <div class="handbar"><span>{app.t('play.bench', { n: bench.length })}</span></div>
+        <div class="hand bench">
+          {#each bench as c (c)}
+            <button class="pc" class:sel={selected.includes(c)} aria-pressed={selected.includes(c)} onclick={() => toggle(c)}>
+              <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      {#if practice}
+        {#each play.activePlayers(game).filter((p) => p.id !== current.id) as p (p.id)}
+          <div class="handbar"><span>{app.t('play.openHand', { name: p.name })}</span></div>
+          <div class="hand open-hand">
+            {#each play.sortHand(round.hands[p.id] ?? [], app.handSort) as c (c)}
+              <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+            {/each}
+          </div>
+        {/each}
+      {/if}
 
       <div class="handbar">
         <span>{app.t('play.yourHand', { n: hand.length })}</span>
@@ -404,6 +485,8 @@
           <button
             class="pc"
             class:sel={selected.includes(c)}
+            class:combo={combos.has(c)}
+            class:tip={tip === c}
             aria-pressed={selected.includes(c)}
             disabled={round.phase !== 'play'}
             onclick={() => toggle(c)}
@@ -412,6 +495,15 @@
           </button>
         {/each}
       </div>
+
+      {#if practice && round.phase === 'play'}
+        <div class="practice-hints">
+          {#if contractHint}<p>💡 {contractHint}</p>{/if}
+          {#if combos.size}<p>💡 {app.t('hint.combos')}</p>{/if}
+          {#if tip !== null}<p>💡 {app.t('hint.discard')}</p>{/if}
+          {#if selected.length && targets.size}<p>💡 {app.t('hint.targets')}</p>{/if}
+        </div>
+      {/if}
 
       {#if round.phase === 'draw'}
         <p class="hint">{app.t('play.drawHint')}</p>
@@ -447,6 +539,9 @@
           <button class="secondary" onclick={() => layRun()}>{app.t('play.layRun')}</button>
           <button class="secondary" onclick={() => laySet()}>{app.t('play.laySet')}</button>
           <button class="secondary" class:active={mode === 'layoff'} onclick={startLayoff}>{app.t('play.layOff')}</button>
+          {#if game.options.robberRummy}
+            <button class="secondary" class:active={mode === 'take'} onclick={startTake}>{app.t('play.take')}</button>
+          {/if}
           <button class="primary" onclick={discard}>{app.t('play.discard')}</button>
           {#if staged.length}
             <button class="link" onclick={resetTurnUi}>{app.t('play.undo')}</button>
