@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.14 · App: 1.3.0 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.15 · App: 1.4.0 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -69,11 +69,20 @@
 |---|---|
 | Android | APK via GitHub Releases; the app reports new versions (stable, beta via switch); optional Obtainium |
 | Windows, macOS, iPhone, iPad | **web version (PWA)** served by the Rommé server at `/`; installable, works offline, updates with the server |
-| Linux | own app with Tauri (delivery 2): AppImage with automatic updates, `.deb`/`.rpm` with an update notice |
+| Linux | **own app with Tauri** (from 1.4.0): the AppImage updates itself after confirmation; `.deb`/`.rpm` show new versions with a download and the install command |
 
 - No Apple Developer Program, no code-signing certificates (decision: no costs).
 - **Update channels:** stable = newest release that is not a pre-release; while there is none, the newest beta. Beta = newest release of any kind. Source: GitHub API (`/releases`), which allows browser calls (CORS).
 - Automatic check at most once a day; "Check now" in the settings.
+
+### Linux app (from 1.4.0)
+
+- `apps/desktop/` is a Tauri shell around the same web app as Android and the PWA. It is built on `ubuntu-22.04` so the AppImage also runs on older distributions.
+- The app recognises its package format from the information the Tauri bundler writes into the program (`bundle_type`).
+- **AppImage updates:** every release contains `romme-update.json` (Tauri updater format) and the AppImage signature. The app picks the release by channel (as on Android) and passes its `romme-update.json` to the Tauri updater, which checks the signature with the public key built into the app, replaces the AppImage file and restarts. Only addresses under `github.com/JonasVerzockt/Romme/releases/download/` are accepted.
+- Signing key: GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If the private key is lost, installed AppImages can no longer accept updates (the new version must then be downloaded manually).
+- **`.deb`/`.rpm`:** the app shows new versions with a download button and the command (`sudo apt install ./…deb` or `sudo dnf install ./…rpm`).
+- The licenses of the Rust libraries are appended to `THIRD-PARTY-NOTICES.txt` during the build (`scripts/rust-notices.mjs`) and can be read in the app under "About".
 
 ## Phase 1b – detailed plan (server and accounts)
 
@@ -241,6 +250,7 @@ packages/
 apps/
   web/       assembles the modules (PWA / content of the native apps)
   android/   Capacitor shell for Android
+  desktop/   Tauri shell for Linux (AppImage, .deb, .rpm)
 server/      accounts, statistics, sync (phase 1b), game server (phase 3)
 ```
 
@@ -258,6 +268,7 @@ None at the moment (decisions for phase 1b see above).
 - Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Capacitor Share/Clipboard: https://capacitorjs.com/docs/apis/share · https://capacitorjs.com/docs/apis/clipboard
 - GDPR Art. 17 (erasure), Art. 20 (data portability): https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679
 - Android developer verification: https://developer.android.com/developer-verification
+- Tauri updater (signature, manifest format): https://v2.tauri.app/plugin/updater/ · Linux packages with Tauri: https://v2.tauri.app/distribute/appimage/ · https://v2.tauri.app/distribute/debian/ · https://v2.tauri.app/distribute/rpm/
 - Proxmox: Docker in LXC (`nesting`, `keyctl`): https://pve.proxmox.com/wiki/Linux_Container · VM recommended for maximum isolation: https://pve.proxmox.com/pve-docs/chapter-pct.html
 - Let's Encrypt challenge types (HTTP-01 only port 80, TLS-ALPN-01 only 443, DNS-01): https://letsencrypt.org/docs/challenge-types/
 - Node.js TLS `setSecureContext` (swap certificate without restart): https://nodejs.org/api/tls.html

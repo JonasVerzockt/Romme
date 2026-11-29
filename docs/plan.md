@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.14 · App: 1.3.0 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.15 · App: 1.4.0 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -69,11 +69,20 @@
 |---|---|
 | Android | APK über GitHub Releases; die App meldet neue Versionen (stabil, Beta per Schalter); optional Obtainium |
 | Windows, macOS, iPhone, iPad | **Web-Version (PWA)**, ausgeliefert vom Romme-Server unter `/`; installierbar, offline nutzbar, aktualisiert sich mit dem Server |
-| Linux | eigene App mit Tauri (Lieferung 2): AppImage mit automatischen Updates, `.deb`/`.rpm` mit Update-Hinweis |
+| Linux | **eigene App mit Tauri** (ab 1.4.0): AppImage aktualisiert sich nach Bestätigung selbst; `.deb`/`.rpm` zeigen neue Versionen mit Download und Installationsbefehl |
 
 - Kein Apple Developer Program, keine Code-Signatur-Zertifikate (Entscheidung: kein Geld ausgeben).
 - **Update-Kanäle:** stabil = neuestes Release ohne „Pre-release“; solange es keines gibt, die neueste Beta. Beta = neuestes Release überhaupt. Quelle: GitHub-API (`/releases`), die Browser-Aufrufe erlaubt (CORS).
 - Automatische Prüfung höchstens einmal täglich; „Jetzt suchen“ in den Einstellungen.
+
+### Linux-App (ab 1.4.0)
+
+- `apps/desktop/` ist eine Tauri-Hülle um dieselbe Web-App wie Android und die PWA. Gebaut wird auf `ubuntu-22.04`, damit das AppImage auch auf älteren Distributionen läuft.
+- Die App erkennt ihr Paketformat über die Information, die der Tauri-Bundler ins Programm schreibt (`bundle_type`).
+- **AppImage-Updates:** Jedes Release enthält `romme-update.json` (Tauri-Updater-Format) und die Signatur des AppImages. Die App wählt das Release nach Kanal (wie bei Android) und übergibt dessen `romme-update.json` dem Tauri-Updater. Der prüft die Signatur mit dem in der App hinterlegten öffentlichen Schlüssel, ersetzt die AppImage-Datei und startet neu. Angenommen werden nur Adressen unter `github.com/JonasVerzockt/Romme/releases/download/`.
+- Signierschlüssel: GitHub-Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Geht der private Schlüssel verloren, können installierte AppImages keine Updates mehr annehmen (dann neue Version manuell herunterladen).
+- **`.deb`/`.rpm`:** die App zeigt neue Versionen mit Download-Knopf und Befehl (`sudo apt install ./…deb` bzw. `sudo dnf install ./…rpm`).
+- Lizenzen der Rust-Bibliotheken werden beim Build an `THIRD-PARTY-NOTICES.txt` angehängt (`scripts/rust-notices.mjs`) und sind in der App unter „Über“ lesbar.
 
 ## Phase 1b – Detailplan (Server und Konten)
 
@@ -241,6 +250,7 @@ packages/
 apps/
   web/       setzt die Module zusammen (PWA / Inhalt der nativen Apps)
   android/   Capacitor-Hülle für Android
+  desktop/   Tauri-Hülle für Linux (AppImage, .deb, .rpm)
 server/      Konten, Statistik, Sync (Phase 1b), Spielserver (Phase 3)
 ```
 
@@ -258,6 +268,7 @@ Derzeit keine (Entscheidungen zu Phase 1b siehe oben).
 - Fastify: https://fastify.dev · Kysely: https://kysely.dev · Zod: https://zod.dev · node-argon2: https://github.com/ranisalt/node-argon2 · pino: https://getpino.io · Capacitor Share/Clipboard: https://capacitorjs.com/docs/apis/share · https://capacitorjs.com/docs/apis/clipboard
 - DSGVO Art. 17 (Löschung), Art. 20 (Datenübertragbarkeit): https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679
 - Android-Entwickler-Verifizierung: https://developer.android.com/developer-verification
+- Tauri-Updater (Signatur, Manifest-Format): https://v2.tauri.app/plugin/updater/ · Linux-Pakete mit Tauri: https://v2.tauri.app/distribute/appimage/ · https://v2.tauri.app/distribute/debian/ · https://v2.tauri.app/distribute/rpm/
 - Proxmox: Docker im LXC (`nesting`, `keyctl`): https://pve.proxmox.com/wiki/Linux_Container · Empfehlung VM für maximale Isolation: https://pve.proxmox.com/pve-docs/chapter-pct.html
 - Let's Encrypt Challenge-Typen (HTTP-01 nur Port 80, TLS-ALPN-01 nur 443, DNS-01): https://letsencrypt.org/docs/challenge-types/
 - Node.js TLS `setSecureContext` (Zertifikat ohne Neustart tauschen): https://nodejs.org/api/tls.html

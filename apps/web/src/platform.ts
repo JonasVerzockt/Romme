@@ -1,10 +1,64 @@
-import type { AppState, Platform } from '@romme/ui';
+import type { AppState, AvailableUpdate, Platform } from '@romme/ui';
+
+/** True inside the Linux app (Tauri). */
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+/** Linux app (Tauri): native commands from apps/desktop/src-tauri/src/lib.rs. */
+async function createLinuxPlatform(): Promise<Platform> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const { openUrl } = await import('@tauri-apps/plugin-opener');
+  const { writeText } = await import('@tauri-apps/plugin-clipboard-manager');
+  const kind = await invoke<'appimage' | 'deb' | 'rpm' | 'other'>('install_kind').catch(() => 'other' as const);
+
+  const updates: Platform['updates'] =
+    kind === 'appimage'
+      ? {
+          assetPattern: /\.AppImage$/,
+          async install(update: AvailableUpdate) {
+            const manifest = update.release.assets.find((a) => a.name === 'romme-update.json');
+            if (!manifest) throw new Error('release has no update manifest');
+            await invoke('install_update', { manifestUrl: manifest.url });
+          },
+        }
+      : kind === 'deb'
+        ? { assetPattern: /_amd64\.deb$/, installCommand: (f) => `sudo apt install ./${f}` }
+        : kind === 'rpm'
+          ? { assetPattern: /\.x86_64\.rpm$/, installCommand: (f) => `sudo dnf install ./${f}` }
+          : { assetPattern: /\.AppImage$/ }; // e.g. a self-built binary: just point to the download
+
+  return {
+    kind: 'linux',
+    updates,
+    async openExternal(url) {
+      await openUrl(url);
+    },
+    async copyText(text) {
+      try {
+        await writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    shareText: null,
+    async saveJsonFile(fileName, json) {
+      try {
+        return await invoke<boolean>('save_json_file', { fileName, contents: json });
+      } catch {
+        return false;
+      }
+    },
+  };
+}
 
 /**
- * Native glue. Uses Capacitor plugins inside the Android app and
- * the browser APIs elsewhere.
+ * Native glue. Uses Capacitor plugins inside the Android app, Tauri inside
+ * the Linux app and the browser APIs elsewhere.
  */
 export async function createPlatform(): Promise<Platform> {
+  if (isTauri()) return createLinuxPlatform();
   const { Capacitor } = await import('@capacitor/core');
   if (Capacitor.isNativePlatform()) {
     const { Clipboard } = await import('@capacitor/clipboard');
@@ -13,6 +67,7 @@ export async function createPlatform(): Promise<Platform> {
     const { AppLauncher } = await import('@capacitor/app-launcher');
     return {
       kind: 'android',
+      updates: { assetPattern: /\.apk$/i, obtainium: true },
       async openExternal(url) {
         await AppLauncher.openUrl({ url });
       },
@@ -51,6 +106,7 @@ export async function createPlatform(): Promise<Platform> {
   }
   return {
     kind: 'web',
+    updates: null, // the service worker loads new versions by itself
     async openExternal(url) {
       window.open(url, '_blank', 'noopener');
     },
@@ -93,6 +149,7 @@ export async function createPlatform(): Promise<Platform> {
 
 /** Hardware back button inside the Android app. */
 export async function setupPlatform(state: AppState): Promise<void> {
+  if (isTauri()) return;
   const { Capacitor } = await import('@capacitor/core');
   if (!Capacitor.isNativePlatform()) return;
   const { App } = await import('@capacitor/app');

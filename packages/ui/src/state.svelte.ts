@@ -12,15 +12,29 @@ export type Screen =
   | { name: 'result'; id: string }
   | { name: 'rules' }
   | { name: 'about' }
+  | { name: 'notices' }
   | { name: 'settings' }
   | { name: 'auth'; mode?: 'login' | 'register' | 'recover' }
   | { name: 'account' }
   | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean };
 
+/** How this installation gets new versions (null: the web version, which updates itself). */
+export interface PlatformUpdates {
+  /** Release file that fits this installation, e.g. /\.apk$/. */
+  assetPattern: RegExp;
+  /** Installs the update inside the app and restarts (AppImage). Throws on failure. */
+  install?: (update: AvailableUpdate) => Promise<void>;
+  /** Terminal command that installs the downloaded file (.deb/.rpm). */
+  installCommand?: (fileName: string) => string;
+  /** Offer Obtainium (Android). */
+  obtainium?: boolean;
+}
+
 /** Native or browser functions the UI needs; provided by the host app. */
 export interface Platform {
-  /** Where the app runs: decides how updates work. */
-  kind: 'android' | 'web';
+  /** Where the app runs. */
+  kind: 'android' | 'web' | 'linux';
+  updates: PlatformUpdates | null;
   /** Opens a link outside the app (browser, other apps such as Obtainium). */
   openExternal(url: string): Promise<void>;
   /** Copies text; returns false if not possible. */
@@ -61,6 +75,8 @@ export class AppState {
   /** Newer app version found by the update check (Android). */
   update = $state.raw<AvailableUpdate | null>(null);
   updateDismissed = $state(false);
+  /** An in-app update (AppImage) is being downloaded and installed. */
+  updateInstalling = $state(false);
   betaUpdates = $state(false);
   /** Set by the web host when a new version was loaded in the background. */
   webUpdateReady = $state(false);
@@ -149,7 +165,7 @@ export class AppState {
 
   /** Whether this platform installs updates via the update check (not the web version). */
   get updatesByCheck(): boolean {
-    return this.config.platform.kind === 'android';
+    return this.config.platform.updates !== null;
   }
 
   /**
@@ -157,17 +173,33 @@ export class AppState {
    * Returns 'update', 'current' or 'failed'.
    */
   async checkForUpdates(force = false): Promise<'update' | 'current' | 'failed' | 'skipped'> {
-    if (!this.updatesByCheck) return 'skipped';
+    const updates = this.config.platform.updates;
+    if (!updates) return 'skipped';
     const s = await this.config.store.getSettings();
     if (!force && !isCheckDue(s.lastUpdateCheck)) return 'skipped';
     try {
       const releases = await fetchReleases();
       await this.updateSettings({ lastUpdateCheck: new Date().toISOString() });
-      this.update = findUpdate(releases, this.config.version, this.betaUpdates ? 'beta' : 'stable', /\.apk$/i);
+      this.update = findUpdate(releases, this.config.version, this.betaUpdates ? 'beta' : 'stable', updates.assetPattern);
       this.updateDismissed = false;
       return this.update ? 'update' : 'current';
     } catch {
       return 'failed';
+    }
+  }
+
+  /** Installs the found update inside the app (AppImage); the app restarts afterwards. */
+  async installUpdate(): Promise<void> {
+    const install = this.config.platform.updates?.install;
+    if (!install || !this.update || this.updateInstalling) return;
+    this.updateInstalling = true;
+    this.error = null;
+    try {
+      await install(this.update);
+    } catch {
+      this.error = this.t('update.installFailed');
+    } finally {
+      this.updateInstalling = false;
     }
   }
 

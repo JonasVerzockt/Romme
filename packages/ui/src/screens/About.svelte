@@ -10,9 +10,9 @@
   <p>{app.t('about.text', { version: app.config.version })}</p>
   <p>
     {app.t('about.source')}:
-    <a href={app.config.sourceUrl} target="_blank" rel="noopener noreferrer">{app.config.sourceUrl}</a>
+    <button class="link" onclick={() => app.config.platform.openExternal(app.config.sourceUrl)}>{app.config.sourceUrl}</button>
   </p>
   <p>
-    <a href="./THIRD-PARTY-NOTICES.txt" target="_blank">{app.t('about.notices')}</a>
+    <button class="link" onclick={() => app.go({ name: 'notices' })}>{app.t('about.notices')}</button>
   </p>
 </main>

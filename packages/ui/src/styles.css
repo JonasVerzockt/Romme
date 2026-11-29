@@ -815,3 +815,20 @@ input[type='password'] {
 .prose a {
   color: var(--primary);
 }
+.install-command code {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+.update-banner p.hint {
+  font-weight: 400;
+}
+.notices {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  margin: 0;
+}

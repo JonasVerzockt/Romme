@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Romme",
+  "mainBinaryName": "romme",
+  "version": "../../../package.json",
+  "identifier": "io.github.jonasverzockt.romme",
+  "build": {
+    "beforeBuildCommand": "npm run build -w @romme/web --prefix ../.. && node ../../scripts/rust-notices.mjs",
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Rommé",
+        "width": 480,
+        "height": 860,
+        "minWidth": 360,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "rpm"],
+    "createUpdaterArtifacts": true,
+    "category": "CardGame",
+    "shortDescription": "Rommé score keeper",
+    "longDescription": "Rommé – keeps the score of your rummy rounds. Open source.",
+    "publisher": "Beier",
+    "copyright": "MIT License",
+    "license": "MIT",
+    "homepage": "https://github.com/JonasVerzockt/Romme",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA0NkMzQjRFOUFGQUMwMTcKUldRWHdQcWFUanRzQkR0aFVzY1JqeDRBVDNZOGRkOVZNcmN5c1RrckREeGJVTUZRTGRvUlFBRUUK",
+      "endpoints": []
+    }
+  }
+}

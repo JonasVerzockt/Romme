@@ -7,6 +7,7 @@
   import Result from './screens/Result.svelte';
   import Rules from './screens/Rules.svelte';
   import About from './screens/About.svelte';
+  import Notices from './screens/Notices.svelte';
   import Settings from './screens/Settings.svelte';
   import Auth from './screens/Auth.svelte';
   import Account from './screens/Account.svelte';
@@ -54,6 +55,8 @@
       <Rules {app} />
     {:else if screen.name === 'about'}
       <About {app} />
+    {:else if screen.name === 'notices'}
+      <Notices {app} />
     {:else if screen.name === 'settings'}
       <Settings {app} />
     {:else if screen.name === 'auth'}

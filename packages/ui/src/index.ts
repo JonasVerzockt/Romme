@@ -4,7 +4,8 @@ import { AppState, type AppConfig } from './state.svelte';
 import './styles.css';
 
 export { AppState };
-export type { AppConfig, Platform, Screen } from './state.svelte';
+export type { AppConfig, Platform, PlatformUpdates, Screen } from './state.svelte';
+export type { AvailableUpdate } from '@romme/updates';
 
 /**
  * Mounts the app and returns its state. The host (web or Android shell)

@@ -1,0 +1,32 @@
+[package]
+name = "romme"
+version = "1.0.0"
+description = "Rommé – score keeper (Linux app)"
+authors = ["Beier"]
+license = "MIT"
+repository = "https://github.com/JonasVerzockt/Romme"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "romme_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.5", features = [] }
+tauri-plugin-updater = "=2.14.1"
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-clipboard-manager = "=2.5.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

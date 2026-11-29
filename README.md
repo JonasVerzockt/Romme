@@ -3,7 +3,7 @@
 An open-source app for **Rommé** (German contract rummy, played in 8 rounds with fixed contracts):
 a score keeper first, later the full game – locally on one device and online multiplayer.
 
-> **Status:** app **1.3.0** – score keeper, optional account on a self-hostable server, web version (PWA). Plan: v0.14.
+> **Status:** app **1.4.0** – score keeper, optional account on a self-hostable server, web version (PWA), Linux app. Plan: v0.15.
 > Server image: `ghcr.io/jonasverzockt/romme-server` · Proxmox guide: [deploy/PROXMOX.de.md](deploy/PROXMOX.de.md)
 
 ## Get the app
@@ -11,8 +11,16 @@ a score keeper first, later the full game – locally on one device and online m
 | Platform | How |
 |---|---|
 | **Android** (12+) | APK from [GitHub Releases](https://github.com/JonasVerzockt/Romme/releases) – the app shows when a new version is available |
-| **Windows, macOS, iPhone, iPad, Linux** | open the web version in the browser: [romme.jonasverzocktserver.de:7843](https://romme.jonasverzocktserver.de:7843) – install it via “Add to Home Screen” / “Install app”; works offline and updates itself |
-| **Linux app** | planned (AppImage with automatic updates) |
+| **Windows, macOS, iPhone, iPad** (and Linux without installing) | open the web version in the browser: [romme.jonasverzocktserver.de:7843](https://romme.jonasverzocktserver.de:7843) – install it via “Add to Home Screen” / “Install app”; works offline and updates itself |
+| **Linux** (x86_64) | from [GitHub Releases](https://github.com/JonasVerzockt/Romme/releases): **AppImage** (updates itself after you confirm), `.deb` (Debian, Ubuntu, Mint) or `.rpm` (Fedora, openSUSE) – these show when a new version is available |
+
+### Linux app
+
+- **AppImage:** download `Romme_<version>_amd64.AppImage`, make it executable (`chmod +x Romme_*.AppImage`) and start it. Updates: the app asks, downloads the new version, checks its signature and restarts.
+- **Debian/Ubuntu:** `sudo apt install ./Romme_<version>_amd64.deb`
+- **Fedora/openSUSE:** `sudo dnf install ./Romme-<version>-1.x86_64.rpm` (openSUSE: `sudo zypper install ./…rpm`)
+- Checksums: `SHA256SUMS.txt` in the release (`sha256sum -c SHA256SUMS.txt --ignore-missing`).
+- On some systems an AppImage needs FUSE 2 (`libfuse2`); see the [AppImage docs](https://docs.appimage.org/user-guide/troubleshooting/fuse.html).
 
 ### Automatic Android updates with Obtainium
 

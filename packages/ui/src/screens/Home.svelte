@@ -2,6 +2,7 @@
   import { currentRoundIndex, isFinished, type ScoreGame } from '@romme/core';
   import { LANGUAGES, type Language } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
 
   let { app }: { app: AppState } = $props();
@@ -28,15 +29,7 @@
     {@const u = app.update}
     <section class="banner ok update-banner" role="status">
       <p>{app.t('update.available', { version: u.release.version })}</p>
-      <div class="row wrap">
-        <button class="primary" onclick={() => app.config.platform.openExternal(u.asset?.url ?? u.release.pageUrl)}>
-          {app.t('update.download')}
-        </button>
-        <button class="secondary" onclick={() => app.config.platform.openExternal(u.release.pageUrl)}>
-          {app.t('update.whatsNew')}
-        </button>
-        <button class="link" onclick={() => (app.updateDismissed = true)}>{app.t('update.later')}</button>
-      </div>
+      <UpdateActions {app} update={u} onLater={() => (app.updateDismissed = true)} />
     </section>
   {/if}
 

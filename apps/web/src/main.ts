@@ -62,7 +62,7 @@ async function main() {
   });
   await setupPlatform(state);
   if (platform.kind === 'web') registerServiceWorker(() => (state.webUpdateReady = true));
-  // Android: look for a newer version (at most once a day).
+  // Android and Linux app: look for a newer version (at most once a day).
   void state.checkForUpdates();
 }
 

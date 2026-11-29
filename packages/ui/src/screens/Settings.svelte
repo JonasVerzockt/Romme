@@ -1,6 +1,7 @@
 <script lang="ts">
   import { normalizeServerUrl } from '@romme/client';
   import TopBar from '../components/TopBar.svelte';
+  import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
 
   let { app }: { app: AppState } = $props();
@@ -112,14 +113,18 @@
         <p class="banner {updateMessage.ok ? 'ok' : 'error'}" role="status">{updateMessage.text}</p>
       {/if}
       {#if app.update}
-        <button class="primary" onclick={() => app.config.platform.openExternal(app.update!.asset?.url ?? app.update!.release.pageUrl)}>
-          {app.t('update.download')}
-        </button>
+        <UpdateActions {app} update={app.update} />
       {/if}
-      <button class="secondary" onclick={() => app.config.platform.openExternal(OBTAINIUM_LINK)}>
-        {app.t('settings.obtainium')}
-      </button>
-      <p class="hint">{app.t('settings.obtainiumHint')}</p>
+      {#if app.config.platform.updates?.obtainium}
+        <button class="secondary" onclick={() => app.config.platform.openExternal(OBTAINIUM_LINK)}>
+          {app.t('settings.obtainium')}
+        </button>
+        <p class="hint">{app.t('settings.obtainiumHint')}</p>
+      {:else if app.config.platform.updates?.install}
+        <p class="hint">{app.t('settings.appImageHint')}</p>
+      {:else if app.config.platform.updates?.installCommand}
+        <p class="hint">{app.t('settings.packageHint')}</p>
+      {/if}
     {:else}
       <p class="hint">{app.t('settings.webAutoUpdate')}</p>
     {/if}

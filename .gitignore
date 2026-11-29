@@ -20,3 +20,8 @@ apps/web/public/THIRD-PARTY-NOTICES.txt
 server/dist/
 deploy/.env
 deploy/certs/
+
+# Linux app (Tauri) build output
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+*.key
