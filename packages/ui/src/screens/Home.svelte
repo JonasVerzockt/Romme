@@ -24,6 +24,22 @@
 </header>
 
 <main class="content">
+  {#if app.update && !app.updateDismissed}
+    {@const u = app.update}
+    <section class="banner ok update-banner" role="status">
+      <p>{app.t('update.available', { version: u.release.version })}</p>
+      <div class="row wrap">
+        <button class="primary" onclick={() => app.config.platform.openExternal(u.asset?.url ?? u.release.pageUrl)}>
+          {app.t('update.download')}
+        </button>
+        <button class="secondary" onclick={() => app.config.platform.openExternal(u.release.pageUrl)}>
+          {app.t('update.whatsNew')}
+        </button>
+        <button class="link" onclick={() => (app.updateDismissed = true)}>{app.t('update.later')}</button>
+      </div>
+    </section>
+  {/if}
+
   <button class="primary big" onclick={() => app.go({ name: 'setup' })}>
     {app.t('home.newGame')}
   </button>

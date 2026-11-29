@@ -18,6 +18,10 @@ export interface Settings {
   /** Server address chosen by the user, e.g. "https://romme.example.de:7843". */
   serverUrl?: string;
   account?: StoredAccount;
+  /** Offer beta versions in the update check. */
+  betaUpdates?: boolean;
+  /** ISO time of the last automatic update check. */
+  lastUpdateCheck?: string;
 }
 
 export interface Store {

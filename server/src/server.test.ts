@@ -212,3 +212,38 @@ describe('CORS', () => {
     await db.destroy();
   });
 });
+
+describe('web app (PWA) at /', () => {
+  it('serves the built app with cache and security headers, API stays JSON', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync: w, rmSync: rm } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'romme-web-'));
+    mkdirSync(join(dir, 'assets'));
+    w(join(dir, 'index.html'), '<!doctype html><title>Rommé</title>');
+    w(join(dir, 'sw.js'), '// sw');
+    w(join(dir, 'assets', 'app-abc.js'), 'console.log(1)');
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent', webDir: dir }, db, tls: null });
+    const index = await app.inject('/');
+    expect(index.statusCode).toBe(200);
+    expect(index.body).toContain('Rommé');
+    expect(index.headers['cache-control']).toBe('no-cache');
+    expect(String(index.headers['content-security-policy'])).toContain("frame-ancestors 'none'");
+    expect((await app.inject('/sw.js')).headers['cache-control']).toBe('no-cache');
+    expect((await app.inject('/assets/app-abc.js')).headers['cache-control']).toContain('immutable');
+    expect((await app.inject('/../package.json')).statusCode).toBe(404);
+    const info = await app.inject('/api/v1/info');
+    expect(info.json().name).toBe('romme-server');
+    expect((await app.inject('/api/v1/nope')).json()).toEqual({ error: 'not_found' });
+    await app.close();
+    await db.destroy();
+    rm(dir, { recursive: true, force: true });
+  });
+
+  it('serves only the API when no web build is configured', async () => {
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    expect((await app.inject('/')).statusCode).toBe(404);
+    await app.close();
+    await db.destroy();
+  });
+});

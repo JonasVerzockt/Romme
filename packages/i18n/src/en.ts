@@ -194,6 +194,22 @@ export const en = {
   'account.deleted': 'Your account has been deleted.',
   'account.privacyPolicy': 'Server\'s privacy policy',
   'auth.privacyNote': 'By registering, this server\'s privacy policy applies:',
+  'update.available': 'Version {version} is available.',
+  'update.download': 'Download',
+  'update.later': 'Later',
+  'update.whatsNew': 'What\'s new?',
+  'settings.updates': 'Updates',
+  'settings.currentVersion': 'Installed version: {version}',
+  'settings.betaUpdates': 'Receive beta versions',
+  'settings.betaHint': 'Betas are newer but less tested. While there is no stable version yet, you always get the newest beta.',
+  'settings.checkNow': 'Check for updates now',
+  'settings.upToDate': 'You have the newest version.',
+  'settings.checkFailed': 'Could not check for updates. Please try again later.',
+  'settings.webAutoUpdate': 'The web version updates itself as soon as the server is updated.',
+  'settings.obtainium': 'Update automatically with Obtainium',
+  'settings.obtainiumHint': 'Obtainium is a free app that installs updates directly from GitHub. It must be installed.',
+  'web.updated': 'A new version has been loaded.',
+  'web.reload': 'Reload',
 } as const;
 
 export type MessageKey = keyof typeof en;

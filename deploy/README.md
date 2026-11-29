@@ -5,7 +5,9 @@
 > Prebuilt images: `ghcr.io/jonasverzockt/romme-server` with tags `latest`
 > (newest release, or newest beta while there is no release), `beta` and exact versions.
 
-In the app: Settings → server address, e.g. `romme.example.de:7843`.
+The server also serves the **web version of the app** (PWA) at `/`, e.g.
+`https://romme.example.de:7843/` – installable in the browser and usable offline.
+In the native app: Settings → server address, e.g. `romme.example.de:7843`.
 
 ## Requirements
 
@@ -55,6 +57,7 @@ their password themselves with their recovery code.
 | `ROMME_LOG_LEVEL` | `info` | log level |
 | `ROMME_TRUST_PROXY` | `false` | `true` only behind your own reverse proxy (for correct client IPs in rate limits) |
 | `ROMME_PRIVACY_URL` | – | HTTPS link to your privacy policy, shown in the app |
+| `ROMME_WEB_DIR` | `/app/public` (in the image) | directory of the web app served at `/`; unset = API only |
 
 Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
 `ROMME_TLS_KEY_FILE`, `ROMME_LISTEN_PORT` (port inside the container, 7843),

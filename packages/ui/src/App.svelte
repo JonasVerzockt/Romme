@@ -20,6 +20,12 @@
   {#if !app.config.persistent}
     <p class="banner warn">{app.t('common.noStorage')}</p>
   {/if}
+  {#if app.webUpdateReady}
+    <p class="banner ok" role="status">
+      {app.t('web.updated')}
+      <button class="link" onclick={() => location.reload()}>{app.t('web.reload')}</button>
+    </p>
+  {/if}
   {#if app.notice}
     <p class="banner ok" role="status">
       {app.notice}

@@ -10,7 +10,12 @@ export async function createPlatform(): Promise<Platform> {
     const { Clipboard } = await import('@capacitor/clipboard');
     const { Share } = await import('@capacitor/share');
     const { Directory, Encoding, Filesystem } = await import('@capacitor/filesystem');
+    const { AppLauncher } = await import('@capacitor/app-launcher');
     return {
+      kind: 'android',
+      async openExternal(url) {
+        await AppLauncher.openUrl({ url });
+      },
       async copyText(text) {
         try {
           await Clipboard.write({ string: text });
@@ -45,6 +50,10 @@ export async function createPlatform(): Promise<Platform> {
     };
   }
   return {
+    kind: 'web',
+    async openExternal(url) {
+      window.open(url, '_blank', 'noopener');
+    },
     async copyText(text) {
       try {
         await navigator.clipboard.writeText(text);

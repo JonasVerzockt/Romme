@@ -9,6 +9,27 @@
   let input = $state(app.serverUrl);
   let busy = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
+  let updateMessage = $state<{ ok: boolean; text: string } | null>(null);
+  let checking = $state(false);
+
+  const OBTAINIUM_LINK = 'obtainium://add/https://github.com/JonasVerzockt/Romme';
+
+  async function checkNow() {
+    updateMessage = null;
+    checking = true;
+    const r = await app.checkForUpdates(true);
+    checking = false;
+    if (r === 'current') updateMessage = { ok: true, text: app.t('settings.upToDate') };
+    else if (r === 'failed') updateMessage = { ok: false, text: app.t('settings.checkFailed') };
+    else if (r === 'update' && app.update) {
+      updateMessage = { ok: true, text: app.t('update.available', { version: app.update.release.version }) };
+    }
+  }
+
+  async function toggleBeta(e: Event) {
+    await app.setBetaUpdates((e.currentTarget as HTMLInputElement).checked);
+    if (app.updatesByCheck) await checkNow();
+  }
 
   const signedInElsewhere = $derived.by(() => {
     if (!app.account) return false;
@@ -74,6 +95,33 @@
     </div>
     {#if message}
       <p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>
+    {/if}
+  </section>
+
+  <section>
+    <h2>{app.t('settings.updates')}</h2>
+    <p>{app.t('settings.currentVersion', { version: app.config.version })}</p>
+    {#if app.updatesByCheck}
+      <label class="switch">
+        <input type="checkbox" checked={app.betaUpdates} onchange={toggleBeta} />
+        <span>{app.t('settings.betaUpdates')}</span>
+      </label>
+      <p class="hint">{app.t('settings.betaHint')}</p>
+      <button class="secondary" disabled={checking} onclick={checkNow}>{app.t('settings.checkNow')}</button>
+      {#if updateMessage}
+        <p class="banner {updateMessage.ok ? 'ok' : 'error'}" role="status">{updateMessage.text}</p>
+      {/if}
+      {#if app.update}
+        <button class="primary" onclick={() => app.config.platform.openExternal(app.update!.asset?.url ?? app.update!.release.pageUrl)}>
+          {app.t('update.download')}
+        </button>
+      {/if}
+      <button class="secondary" onclick={() => app.config.platform.openExternal(OBTAINIUM_LINK)}>
+        {app.t('settings.obtainium')}
+      </button>
+      <p class="hint">{app.t('settings.obtainiumHint')}</p>
+    {:else}
+      <p class="hint">{app.t('settings.webAutoUpdate')}</p>
     {/if}
   </section>
 </main>

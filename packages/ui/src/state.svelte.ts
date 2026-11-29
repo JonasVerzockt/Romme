@@ -1,6 +1,7 @@
 import type { RoundDef, ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
 import { ApiError, RommeClient } from '@romme/client';
+import { fetchReleases, findUpdate, isCheckDue, type AvailableUpdate } from '@romme/updates';
 import type { Settings, Store, StoredAccount } from '@romme/storage';
 
 export type Screen =
@@ -18,6 +19,10 @@ export type Screen =
 
 /** Native or browser functions the UI needs; provided by the host app. */
 export interface Platform {
+  /** Where the app runs: decides how updates work. */
+  kind: 'android' | 'web';
+  /** Opens a link outside the app (browser, other apps such as Obtainium). */
+  openExternal(url: string): Promise<void>;
   /** Copies text; returns false if not possible. */
   copyText(text: string): Promise<boolean>;
   /** Opens the share sheet; null if the platform cannot share. */
@@ -53,6 +58,12 @@ export class AppState {
   error = $state<string | null>(null);
   /** Positive confirmation shown at the top (e.g. "account deleted"). */
   notice = $state<string | null>(null);
+  /** Newer app version found by the update check (Android). */
+  update = $state.raw<AvailableUpdate | null>(null);
+  updateDismissed = $state(false);
+  betaUpdates = $state(false);
+  /** Set by the web host when a new version was loaded in the background. */
+  webUpdateReady = $state(false);
   serverUrl = $state('');
   account = $state.raw<StoredAccount | null>(null);
 
@@ -133,6 +144,36 @@ export class AppState {
     const s = await this.config.store.getSettings();
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
+    this.betaUpdates = s.betaUpdates ?? false;
+  }
+
+  /** Whether this platform installs updates via the update check (not the web version). */
+  get updatesByCheck(): boolean {
+    return this.config.platform.kind === 'android';
+  }
+
+  /**
+   * Looks for a newer version on GitHub. Without `force` at most once a day.
+   * Returns 'update', 'current' or 'failed'.
+   */
+  async checkForUpdates(force = false): Promise<'update' | 'current' | 'failed' | 'skipped'> {
+    if (!this.updatesByCheck) return 'skipped';
+    const s = await this.config.store.getSettings();
+    if (!force && !isCheckDue(s.lastUpdateCheck)) return 'skipped';
+    try {
+      const releases = await fetchReleases();
+      await this.updateSettings({ lastUpdateCheck: new Date().toISOString() });
+      this.update = findUpdate(releases, this.config.version, this.betaUpdates ? 'beta' : 'stable', /\.apk$/i);
+      this.updateDismissed = false;
+      return this.update ? 'update' : 'current';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  async setBetaUpdates(on: boolean): Promise<void> {
+    this.betaUpdates = on;
+    await this.updateSettings({ betaUpdates: on });
   }
 
   async save(game: ScoreGame): Promise<void> {

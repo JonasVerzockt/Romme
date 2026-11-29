@@ -1,6 +1,6 @@
 {
   "name": "romme",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "Rommé score keeper and (later) game – modular monorepo",
   "license": "MIT",
@@ -10,6 +10,7 @@
     "packages/storage",
     "packages/api",
     "packages/client",
+    "packages/updates",
     "packages/ui",
     "apps/web",
     "apps/android",

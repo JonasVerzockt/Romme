@@ -19,6 +19,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Link to the operator's privacy policy, shown in the app. */
   privacyUrl: string | null;
+  /** Directory with the built web app (served at /), or null to serve only the API. */
+  webDir: string | null;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -71,6 +73,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     registration: registration.data!,
     trustProxy: env.ROMME_TRUST_PROXY === 'true',
     privacyUrl: env.ROMME_PRIVACY_URL?.trim() || null,
+    webDir: env.ROMME_WEB_DIR?.trim() || null,
     logLevel,
   };
 }

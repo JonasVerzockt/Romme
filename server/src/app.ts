@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { API_PREFIX, API_VERSION, type HealthResponse, type InfoResponse } from '@romme/api';
+import { existsSync } from 'node:fs';
 import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
@@ -12,7 +14,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -90,6 +92,48 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
       disableRateLimit,
     });
   });
+
+  // The web app (PWA) at /, if the build is present (Docker image: /app/public).
+  if (config.webDir && existsSync(`${config.webDir}/index.html`)) {
+    const webDir = config.webDir;
+    app.register(async (web) => {
+      web.addHook('onSend', async (_req, reply, payload) => {
+        reply.header('X-Content-Type-Options', 'nosniff');
+        reply.header('Referrer-Policy', 'no-referrer');
+        reply.header(
+          'Content-Security-Policy',
+          [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data:",
+            // The app may talk to another Rommé server chosen in the settings.
+            "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+            "manifest-src 'self'",
+            "worker-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'",
+          ].join('; '),
+        );
+        return payload;
+      });
+      await web.register(fastifyStatic, {
+        root: webDir,
+        prefix: '/',
+        index: ['index.html'],
+        setHeaders(res, path) {
+          if (/(^|\/)(index\.html|sw\.js|manifest\.webmanifest)$/.test(path)) {
+            res.header('Cache-Control', 'no-cache');
+          } else if (path.includes('/assets/')) {
+            res.header('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.header('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      });
+    });
+  }
 
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'not_found' }));
 

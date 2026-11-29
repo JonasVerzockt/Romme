@@ -475,6 +475,15 @@ input[type='password'] {
   color: var(--text);
   min-height: var(--tap);
 }
+.update-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.update-banner p {
+  margin: 0;
+  font-weight: 600;
+}
 .chips {
   list-style: none;
   padding: 0;

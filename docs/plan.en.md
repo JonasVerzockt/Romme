@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.13 · App: 1.2.1 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.14 · App: 1.3.0 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -62,6 +62,18 @@
 - **Channels:** a tag `vX.Y.Z` on a commit that is only on `beta` → **pre-release "(Beta)"**. If the commit is already on `main` → **normal release**.
 - The version lives only in `package.json` (app, APK and tag use it).
 - **Note for later:** Google plans Android developer verification worldwide from 2027; the package name may then have to be registered with Google even without a store (see sources).
+
+## Platforms without costs (from app 1.3.0)
+
+| Platform | How |
+|---|---|
+| Android | APK via GitHub Releases; the app reports new versions (stable, beta via switch); optional Obtainium |
+| Windows, macOS, iPhone, iPad | **web version (PWA)** served by the Rommé server at `/`; installable, works offline, updates with the server |
+| Linux | own app with Tauri (delivery 2): AppImage with automatic updates, `.deb`/`.rpm` with an update notice |
+
+- No Apple Developer Program, no code-signing certificates (decision: no costs).
+- **Update channels:** stable = newest release that is not a pre-release; while there is none, the newest beta. Beta = newest release of any kind. Source: GitHub API (`/releases`), which allows browser calls (CORS).
+- Automatic check at most once a day; "Check now" in the settings.
 
 ## Phase 1b – detailed plan (server and accounts)
 

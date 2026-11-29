@@ -9,12 +9,45 @@ const SOURCE_URL = 'https://github.com/JonasVerzockt/Romme';
 /** Project server; can be changed in the app settings or overridden at build time. */
 const DEFAULT_SERVER_URL = 'https://romme.jonasverzocktserver.de:7843';
 
+/**
+ * When the web app is served by a Rommé server (PWA), that server is the
+ * natural default: same address for app and API.
+ */
+async function sameOriginServer(): Promise<string | null> {
+  if (!/^https?:$/.test(location.protocol)) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2000);
+  try {
+    const res = await fetch(new URL('/api/v1/info', location.origin), { signal: ctrl.signal });
+    if (!res.ok) return null;
+    const info = (await res.json()) as { name?: string };
+    return info.name === 'romme-server' ? location.origin : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Offline support for the web version; tells the UI when a new version was loaded. */
+function registerServiceWorker(onUpdate: () => void) {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) onUpdate();
+  });
+  void navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 async function main() {
   const { store, persistent } = await createDefaultStore();
   const settings = await store.getSettings();
   const language = isLanguage(settings.language)
     ? settings.language
     : detectLanguage(navigator.languages ?? [navigator.language]);
+
+  const platform = await createPlatform();
+  const ownServer = platform.kind === 'web' ? await sameOriginServer() : null;
 
   const state = await startApp(document.getElementById('app')!, {
     store,
@@ -24,10 +57,13 @@ async function main() {
     sourceUrl: SOURCE_URL,
     language,
     // Build-time override, e.g. VITE_ROMME_SERVER_URL=https://romme.example.de:7843
-    defaultServerUrl: import.meta.env.VITE_ROMME_SERVER_URL ?? DEFAULT_SERVER_URL,
-    platform: await createPlatform(),
+    defaultServerUrl: ownServer ?? import.meta.env.VITE_ROMME_SERVER_URL ?? DEFAULT_SERVER_URL,
+    platform,
   });
   await setupPlatform(state);
+  if (platform.kind === 'web') registerServiceWorker(() => (state.webUpdateReady = true));
+  // Android: look for a newer version (at most once a day).
+  void state.checkForUpdates();
 }
 
 void main();

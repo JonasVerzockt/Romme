@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.13 · App: 1.2.1 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.14 · App: 1.3.0 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -62,6 +62,18 @@
 - **Kanäle:** Ein Tag `vX.Y.Z` auf einem Commit, der nur auf `beta` liegt → **Pre-release „(Beta)“**. Liegt der Commit bereits auf `main` → **normales Release**.
 - Die Version steht nur in `package.json` (App, APK und Tag übernehmen sie).
 - **Hinweis für später:** Google plant die Android-Entwickler-Verifizierung ab 2027 weltweit; dann muss der Paketname ggf. auch ohne Store bei Google registriert werden (siehe Quellen).
+
+## Plattformen ohne Kosten (ab App 1.3.0)
+
+| Plattform | Weg |
+|---|---|
+| Android | APK über GitHub Releases; die App meldet neue Versionen (stabil, Beta per Schalter); optional Obtainium |
+| Windows, macOS, iPhone, iPad | **Web-Version (PWA)**, ausgeliefert vom Romme-Server unter `/`; installierbar, offline nutzbar, aktualisiert sich mit dem Server |
+| Linux | eigene App mit Tauri (Lieferung 2): AppImage mit automatischen Updates, `.deb`/`.rpm` mit Update-Hinweis |
+
+- Kein Apple Developer Program, keine Code-Signatur-Zertifikate (Entscheidung: kein Geld ausgeben).
+- **Update-Kanäle:** stabil = neuestes Release ohne „Pre-release“; solange es keines gibt, die neueste Beta. Beta = neuestes Release überhaupt. Quelle: GitHub-API (`/releases`), die Browser-Aufrufe erlaubt (CORS).
+- Automatische Prüfung höchstens einmal täglich; „Jetzt suchen“ in den Einstellungen.
 
 ## Phase 1b – Detailplan (Server und Konten)
 

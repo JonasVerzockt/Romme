@@ -75,6 +75,9 @@ jobs:
             sleep 2
           done
           curl -fsS http://localhost:7843/api/v1/info
+          curl -fsS http://localhost:7843/ | grep -q '<title>Rommé</title>'
+          curl -fsS http://localhost:7843/manifest.webmanifest | grep -q standalone
+          curl -fsS -o /dev/null http://localhost:7843/sw.js
           docker exec romme node dist/healthcheck.js
           docker logs romme
           docker rm -f romme

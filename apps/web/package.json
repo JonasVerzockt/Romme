@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@capacitor/app": "8.1.2",
+    "@capacitor/app-launcher": "8.0.1",
     "@capacitor/clipboard": "8.0.1",
     "@capacitor/core": "8.6.2",
     "@capacitor/filesystem": "8.1.5",
@@ -20,6 +21,7 @@
     "@romme/i18n": "1.0.0",
     "@romme/storage": "1.0.0",
     "@romme/ui": "1.0.0",
+    "@romme/updates": "1.0.0",
     "marked": "18.2.0"
   }
 }
