@@ -24,6 +24,8 @@ import {
   swapJoker,
   TurnError,
   buildMeld,
+  arrangeRun,
+  jokerSuitChoices,
   type CardId,
   type PlayGame,
   type TurnInput,
@@ -430,5 +432,21 @@ describe('turns, coming out and challenges', () => {
     expect(g.finished).toBe(true);
     expect(g.results).toHaveLength(8);
     expect(g.results.every((r) => r.winnerId === null)).toBe(true);
+  });
+});
+
+describe('arranging selected cards (UI helpers)', () => {
+  it('orders a run, fills gaps with jokers and wraps over the corner', () => {
+    expect(arrangeRun([c('7', 'hearts'), c('5', 'hearts'), J()])).toEqual([c('5', 'hearts'), J(), c('7', 'hearts')]);
+    expect(arrangeRun([c('2', 'clubs'), c('K', 'clubs'), c('A', 'clubs')])).toEqual([c('K', 'clubs'), c('A', 'clubs'), c('2', 'clubs')]);
+    expect(arrangeRun([c('5', 'hearts'), c('6', 'hearts'), J()])).toEqual([c('5', 'hearts'), c('6', 'hearts'), J()]);
+    expect(arrangeRun([c('5', 'hearts'), c('6', 'hearts'), J()], true)).toEqual([J(), c('5', 'hearts'), c('6', 'hearts')]);
+    expect(checkRun(arrangeRun([c('9', 'spades'), c('Q', 'spades'), J(0), J(1), c('J', 'spades')]), rules).ok).toBe(true);
+  });
+
+  it('lists the possible joker suits in a set', () => {
+    expect(jokerSuitChoices([c('8', 'clubs'), c('8', 'hearts'), J()]).map((a) => a[J()])).toEqual(['spades', 'diamonds']);
+    expect(jokerSuitChoices([c('8', 'clubs'), c('8', 'spades'), c('8', 'hearts'), J()]).map((a) => a[J()])).toEqual(['diamonds']);
+    expect(jokerSuitChoices([c('8', 'clubs'), c('8', 'hearts')])).toEqual([]);
   });
 });

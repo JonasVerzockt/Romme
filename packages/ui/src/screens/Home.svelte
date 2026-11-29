@@ -36,9 +36,33 @@
     </section>
   {/if}
 
-  <button class="primary big" onclick={() => app.go({ name: 'setup' })}>
-    {app.t('home.newGame')}
+  <button class="primary big" onclick={() => app.go({ name: 'playSetup' })}>
+    {app.t('home.play')}
   </button>
+  <button class="secondary big" onclick={() => app.go({ name: 'setup' })}>
+    {app.t('home.scoreKeeper')}
+  </button>
+
+  {#if app.plays.length}
+    <section>
+      <h2>{app.t('home.runningPlays')}</h2>
+      <ul class="cards">
+        {#each app.plays as g (g.id)}
+          <li class="card">
+            <button class="card-main" onclick={() => app.go({ name: 'play', id: g.id })}>
+              <strong>{g.players.map((p) => p.name).join(', ')}</strong>
+              <span class="muted">
+                {date(g.updatedAt)} ·
+                {g.finished
+                  ? app.t('home.finished')
+                  : app.t('home.round', { current: (g.round?.index ?? 0) + 1, total: g.rounds.length })}
+              </span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   <section>
     <h2>{app.t('home.savedGames')}</h2>

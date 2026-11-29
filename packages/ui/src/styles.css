@@ -15,6 +15,17 @@
   --win: #e3f2e9;
   --radius: 14px;
   --tap: 48px;
+  /* Playing cards look the same in light and dark mode. */
+  --card-face: #ffffff;
+  --card-back: #1f6b4a;
+  --card-black: #1d1f1c;
+  --card-red: #c8102e;
+  --card-clubs: #1f7a3a;
+  --card-diamonds: #1f5fbf;
+  --card-joker: #6b3fa0;
+  --table: #2f6b4f;
+  --table-text: #ffffff;
+  --select: #e0a400;
   color-scheme: light dark;
 }
 
@@ -843,4 +854,177 @@ input[type='password'] {
   font-weight: 700;
   white-space: nowrap;
   vertical-align: middle;
+}
+
+/* ---- Playing by the rules (phase 2) ---- */
+.play {
+  gap: 0.6rem;
+}
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.others b {
+  color: var(--text);
+}
+.others .current b {
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-decoration-thickness: 2px;
+}
+.pc {
+  display: block;
+  width: 64px;
+  height: 92px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  min-height: 0;
+  transition: transform 0.12s ease;
+}
+.pc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pc.small {
+  width: 44px;
+  height: 63px;
+}
+.pc.empty {
+  box-shadow: none;
+  border: 2px dashed rgba(255, 255, 255, 0.5);
+}
+.pc.sel {
+  transform: translateY(-14px);
+  box-shadow: 0 0 0 3px var(--select), 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+.table {
+  background: var(--table);
+  color: var(--table-text);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem 0.9rem;
+}
+.piles {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+}
+.pile {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 0;
+}
+.pile:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.pilecount {
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+.who {
+  font-size: 0.8rem;
+  margin: 0.6rem 0 0.25rem;
+  opacity: 0.9;
+}
+.melds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+}
+.meld {
+  display: flex;
+  background: none;
+  border: none;
+  padding: 0;
+  min-height: 0;
+  border-radius: 8px;
+}
+.meld:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.meld .pc + .pc {
+  margin-left: -24px;
+}
+.meld.pickable {
+  outline: 3px dashed var(--select);
+  outline-offset: 3px;
+  cursor: pointer;
+}
+.handbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.handbar .link[aria-pressed='true'] {
+  font-weight: 700;
+}
+.hand {
+  display: flex;
+  overflow-x: auto;
+  padding: 18px 2px 8px;
+  scroll-snap-type: x proximity;
+}
+.hand .pc + .pc {
+  margin-left: -40px;
+}
+/* Positioned like the raised (selected) card, so every card stays above the one before it. */
+.hand .pc {
+  position: relative;
+}
+.hand .pc:disabled {
+  opacity: 1;
+}
+.handover,
+.round-over,
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ask {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+}
+.ask p {
+  margin: 0;
+  font-weight: 600;
+}
+.actions .active {
+  outline: 3px solid var(--select);
+}
+.delete-play {
+  align-self: flex-start;
+  margin-top: 1rem;
+  color: var(--muted);
+}
+.seat-account {
+  flex: 1;
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+.handover h2,
+.round-over h2 {
+  font-size: 1.35rem;
+  color: var(--text);
+  margin: 0.5rem 0 0;
 }

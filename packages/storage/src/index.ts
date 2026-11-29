@@ -2,7 +2,9 @@
  * Storage module. The UI only talks to the `Store` interface,
  * so the backend (IndexedDB now, server sync later) can be swapped.
  */
-import type { ScoreGame } from '@romme/core';
+import type { play, ScoreGame } from '@romme/core';
+
+type PlayGame = play.PlayGame;
 
 /** A signed-in account on one server (only one at a time). */
 export interface StoredAccount {
@@ -24,6 +26,10 @@ export interface Settings {
   betaUpdates?: boolean;
   /** ISO time of the last automatic update check. */
   lastUpdateCheck?: string;
+  /** Card faces: classic black/red or four colours (for colour-blind players). */
+  cardColors?: 'classic' | 'four';
+  /** Hand order when playing. */
+  handSort?: 'suit' | 'rank';
 }
 
 export interface Store {
@@ -31,11 +37,16 @@ export interface Store {
   getGame(id: string): Promise<ScoreGame | undefined>;
   saveGame(game: ScoreGame): Promise<void>;
   deleteGame(id: string): Promise<void>;
+  /** Games played by the rulebook (phase 2), kept apart from score-keeper games. */
+  listPlays(): Promise<PlayGame[]>;
+  getPlay(id: string): Promise<PlayGame | undefined>;
+  savePlay(game: PlayGame): Promise<void>;
+  deletePlay(id: string): Promise<void>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<void>;
 }
 
-function byUpdatedDesc(a: ScoreGame, b: ScoreGame): number {
+function byUpdatedDesc(a: { updatedAt: string }, b: { updatedAt: string }): number {
   return b.updatedAt.localeCompare(a.updatedAt);
 }
 
@@ -44,6 +55,7 @@ const clone = <T>(v: T): T => structuredClone(v);
 /** In-memory store, used for tests and as fallback when IndexedDB is unavailable. */
 export function createMemoryStore(): Store {
   const games = new Map<string, ScoreGame>();
+  const plays = new Map<string, PlayGame>();
   let settings: Settings = {};
   return {
     async listGames() {
@@ -59,6 +71,19 @@ export function createMemoryStore(): Store {
     async deleteGame(id) {
       games.delete(id);
     },
+    async listPlays() {
+      return [...plays.values()].map(clone).sort(byUpdatedDesc);
+    },
+    async getPlay(id) {
+      const g = plays.get(id);
+      return g && clone(g);
+    },
+    async savePlay(game) {
+      plays.set(game.id, clone(game));
+    },
+    async deletePlay(id) {
+      plays.delete(id);
+    },
     async getSettings() {
       return { ...settings };
     },
@@ -69,9 +94,10 @@ export function createMemoryStore(): Store {
 }
 
 const DB_NAME = 'romme';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const GAMES = 'games';
 const KV = 'kv';
+const PLAYS = 'plays';
 
 function promisify<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -87,6 +113,8 @@ function openDb(factory: IDBFactory): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(GAMES)) db.createObjectStore(GAMES, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(KV)) db.createObjectStore(KV);
+      // Version 2: games played by the rulebook.
+      if (!db.objectStoreNames.contains(PLAYS)) db.createObjectStore(PLAYS, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -110,6 +138,19 @@ export async function createIndexedDbStore(factory: IDBFactory = indexedDB): Pro
     },
     async deleteGame(id) {
       await promisify(tx(GAMES, 'readwrite').delete(id));
+    },
+    async listPlays() {
+      const all = (await promisify(tx(PLAYS, 'readonly').getAll())) as PlayGame[];
+      return all.sort(byUpdatedDesc);
+    },
+    async getPlay(id) {
+      return (await promisify(tx(PLAYS, 'readonly').get(id))) as PlayGame | undefined;
+    },
+    async savePlay(game) {
+      await promisify(tx(PLAYS, 'readwrite').put(clone(game)));
+    },
+    async deletePlay(id) {
+      await promisify(tx(PLAYS, 'readwrite').delete(id));
     },
     async getSettings() {
       return ((await promisify(tx(KV, 'readonly').get('settings'))) as Settings | undefined) ?? {};

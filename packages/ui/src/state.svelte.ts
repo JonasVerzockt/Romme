@@ -1,4 +1,4 @@
-import type { RoundDef, ScoreGame } from '@romme/core';
+import type { play, RoundDef, ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
 import { ApiError, RommeClient } from '@romme/client';
 import { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
@@ -17,7 +17,9 @@ export type Screen =
   | { name: 'settings' }
   | { name: 'auth'; mode?: 'login' | 'register' | 'recover' }
   | { name: 'account' }
-  | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean };
+  | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean }
+  | { name: 'playSetup' }
+  | { name: 'play'; id: string };
 
 /** How this installation gets new versions (null: the web version, which updates itself). */
 export interface PlatformUpdates {
@@ -70,6 +72,10 @@ export class AppState {
   lang = $state<Language>('en');
   stack = $state.raw<Screen[]>([{ name: 'home' }]);
   games = $state.raw<ScoreGame[]>([]);
+  /** Games played by the rulebook (phase 2). */
+  plays = $state.raw<play.PlayGame[]>([]);
+  cardColors = $state<'classic' | 'four'>('classic');
+  handSort = $state<'suit' | 'rank'>('suit');
   error = $state<string | null>(null);
   /** Positive confirmation shown at the top (e.g. "account deleted"). */
   notice = $state<string | null>(null);
@@ -165,7 +171,10 @@ export class AppState {
 
   async load(): Promise<void> {
     this.games = await this.config.store.listGames();
+    this.plays = await this.config.store.listPlays();
     const s = await this.config.store.getSettings();
+    this.cardColors = s.cardColors ?? 'classic';
+    this.handSort = s.handSort ?? 'suit';
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
     this.betaUpdates = s.betaUpdates ?? false;
@@ -255,6 +264,35 @@ export class AppState {
       this.error = String(e);
       throw e;
     }
+  }
+
+  playGame(id: string): play.PlayGame | undefined {
+    return this.plays.find((g) => g.id === id);
+  }
+
+  async savePlay(game: play.PlayGame): Promise<void> {
+    try {
+      await this.config.store.savePlay(game);
+      this.plays = [game, ...this.plays.filter((g) => g.id !== game.id)];
+    } catch (e) {
+      this.error = String(e);
+      throw e;
+    }
+  }
+
+  async removePlay(id: string): Promise<void> {
+    await this.config.store.deletePlay(id);
+    this.plays = this.plays.filter((g) => g.id !== id);
+  }
+
+  async setCardColors(colors: 'classic' | 'four'): Promise<void> {
+    this.cardColors = colors;
+    await this.updateSettings({ cardColors: colors });
+  }
+
+  async setHandSort(sort: 'suit' | 'rank'): Promise<void> {
+    this.handSort = sort;
+    await this.updateSettings({ handSort: sort });
   }
 
   async remove(id: string): Promise<void> {

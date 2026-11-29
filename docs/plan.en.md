@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.19 · App: 1.6.0 (first stable version) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.19 · App: 2.0.0 (beta: local play) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -198,8 +198,8 @@ Play rummy by the rulebook on **one device** against real people. At least **one
 | Step | Content | Version |
 |---|---|---|
 | **2.1** ✅ | Game logic in `packages/core` (no UI, with tests): 110 cards with IDs, shuffling with secure randomness, dealing, turn flow, checking runs/sets/jokers, round contracts, coming out, laying off, swapping jokers, instant hand, reshuffling, round without a winner, scoring | – |
-| **2.2** | Playing on one device: set up a game (account + guests, choose dealer), hand-over screen that hides the hand, hand (overlapping, swipeable, sortable), draw/discard, building combinations, end of round, autosave | 2.0.0 |
-| **2.3** | Challenges: button on the hand-over screen until the next player draws, taking back wrong moves, false challenges in the log; option 9.9 | 2.0.0 |
+| **2.2** ✅ | Playing on one device: set up a game (account + guests, choose dealer), hand-over screen that hides the hand, hand (overlapping, swipeable, sortable), draw/discard, building combinations, end of round, autosave | 2.0.0 |
+| **2.3** ✅ | Challenges: button on the hand-over screen until the next player draws, taking back wrong moves, false challenges in the log; option 9.9 | 2.0.0 |
 | **2.4** | Options 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; turn timer 9.3 (default 60 s) with expiry 4.1; leaving 8.1 | 2.1.0 |
 | **2.5** | Robber rummy 9.1, practice mode 9.14 | 2.2.0 |
 | **2.6** | Statistics: server tables, upload/sync, statistics screen, badges | 2.3.0 |

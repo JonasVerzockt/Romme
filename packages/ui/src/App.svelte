@@ -12,6 +12,8 @@
   import Auth from './screens/Auth.svelte';
   import Account from './screens/Account.svelte';
   import Credentials from './screens/Credentials.svelte';
+  import PlaySetup from './screens/PlaySetup.svelte';
+  import Play from './screens/Play.svelte';
 
   let { app }: { app: AppState } = $props();
   const screen = $derived(app.screen);
@@ -65,6 +67,10 @@
       <Account {app} />
     {:else if screen.name === 'credentials'}
       <Credentials {app} accountId={screen.accountId} recoveryCode={screen.recoveryCode} isNew={screen.isNew} />
+    {:else if screen.name === 'playSetup'}
+      <PlaySetup {app} />
+    {:else if screen.name === 'play'}
+      <Play {app} id={screen.id} />
     {/if}
   {/key}
 </div>

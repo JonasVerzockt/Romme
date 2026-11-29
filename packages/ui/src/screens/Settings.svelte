@@ -109,6 +109,18 @@
   </section>
 
   <section>
+    <h2>{app.t('settings.cards')}</h2>
+    <label class="switch">
+      <input
+        type="checkbox"
+        checked={app.cardColors === 'four'}
+        onchange={(e) => app.setCardColors((e.currentTarget as HTMLInputElement).checked ? 'four' : 'classic')}
+      />
+      <span>{app.t('settings.fourColors')}</span>
+    </label>
+  </section>
+
+  <section>
     <h2>{app.t('settings.updates')}</h2>
     <p>{app.t('settings.currentVersion', { version: app.config.version })}</p>
     {#if app.updatesByCheck}

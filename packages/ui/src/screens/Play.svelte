@@ -1,0 +1,414 @@
+<script lang="ts">
+  import { play, type Suit } from '@romme/core';
+  import type { MessageKey } from '@romme/i18n';
+  import Confirm from '../components/Confirm.svelte';
+  import PlayingCard from '../components/PlayingCard.svelte';
+  import TopBar from '../components/TopBar.svelte';
+  import type { AppState } from '../state.svelte';
+
+  let { app, id }: { app: AppState; id: string } = $props();
+
+  const game = $derived(app.playGame(id));
+  const round = $derived(game?.round ?? null);
+  const current = $derived(game && round ? game.players[round.current]! : null);
+
+  /** The player who has tapped "show my cards"; null shows the hand-over screen. */
+  let revealedFor = $state<string | null>(null);
+  /** Actions built in this turn, played together with the discard. */
+  let staged = $state<play.TurnAction[]>([]);
+  let selected = $state<play.CardId[]>([]);
+  let mode = $state<'normal' | 'layoff'>('normal');
+  let message = $state<{ ok: boolean; text: string } | null>(null);
+  let askChallenger = $state(false);
+  let askJokerEnd = $state<play.CardId[] | null>(null);
+  let askJokerSuit = $state<{ cards: play.CardId[]; choices: Record<number, Suit>[] } | null>(null);
+  let confirmDelete = $state(false);
+
+  const name = (pid: string | null | undefined) => game?.players.find((p) => p.id === pid)?.name ?? '';
+  const KNOWN_ERRORS = new Set([
+    'card_not_in_hand',
+    'no_card_to_discard',
+    'discard_pile_empty',
+    'discard_draw_not_allowed',
+    'joker_pickup_not_allowed',
+  ]);
+  const turnText = (code: string) =>
+    app.t('play.notAllowed', {
+      reason: KNOWN_ERRORS.has(code) ? app.t(`turnError.${code}` as MessageKey) : app.t('turnError.other', { code }),
+    });
+  const violationText = (v: play.Violation[]) =>
+    v.map((x) => app.t(`violation.${x.code}` as MessageKey)).join('; ');
+
+  const preview = $derived.by(() => {
+    if (!game || !round || !current || round.phase !== 'play') return null;
+    try {
+      return play.previewActions(game, current.id, staged);
+    } catch {
+      return null;
+    }
+  });
+  const hand = $derived.by(() => {
+    if (!round || !current) return [];
+    const cards = preview?.hand ?? round.hands[current.id] ?? [];
+    return play.sortHand(cards, app.handSort);
+  });
+  const melds = $derived(preview?.melds ?? round?.melds ?? []);
+  const owners = $derived(game ? game.players.filter((p) => melds.some((m) => m.owner === p.id)) : []);
+  const showHand = $derived(!!current && revealedFor === current.id && round?.phase !== 'over');
+
+  async function save(next: play.PlayGame) {
+    await app.savePlay({ ...next, updatedAt: new Date().toISOString() });
+  }
+
+  function resetTurnUi() {
+    staged = [];
+    selected = [];
+    mode = 'normal';
+    askJokerEnd = null;
+    askJokerSuit = null;
+  }
+
+  function toggle(card: play.CardId) {
+    message = null;
+    selected = selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card];
+  }
+
+  async function doDraw(source: 'pile' | 'discard') {
+    if (!game || !round || !current || round.phase !== 'draw') return;
+    try {
+      await save(play.draw(game, current.id, source, play.secureRandom));
+      message = null;
+    } catch (e) {
+      message = { ok: false, text: turnText(e instanceof play.TurnError ? e.code : String(e)) };
+    }
+  }
+
+  function stage(action: play.TurnAction) {
+    if (!game || !current) return;
+    try {
+      play.previewActions(game, current.id, [...staged, action]);
+      staged = [...staged, action];
+      selected = [];
+      mode = 'normal';
+      message = null;
+    } catch (e) {
+      message = { ok: false, text: turnText(e instanceof play.TurnError ? e.code : String(e)) };
+    }
+  }
+
+  function layRun(spareAtStart?: boolean) {
+    const cards = askJokerEnd ?? selected;
+    askJokerEnd = null;
+    if (cards.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
+    const real = cards.filter((c) => !play.isJoker(c)).length;
+    const jokers = cards.length - real;
+    // Ask where a spare joker goes when it could be at either end.
+    if (spareAtStart === undefined && jokers > 0) {
+      const a = play.arrangeRun(cards, false);
+      const b = play.arrangeRun(cards, true);
+      if (a.join() !== b.join() && play.checkRun(a, { limitedRunLength: false }).ok) {
+        askJokerEnd = cards;
+        return;
+      }
+    }
+    stage({ type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(cards, spareAtStart ?? false) } });
+  }
+
+  function laySet(jokerSuits?: Record<number, Suit>) {
+    const cards = askJokerSuit?.cards ?? selected;
+    askJokerSuit = null;
+    if (cards.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
+    if (!jokerSuits) {
+      const choices = play.jokerSuitChoices(cards);
+      if (choices.length > 1) {
+        askJokerSuit = { cards, choices };
+        return;
+      }
+      jokerSuits = choices[0];
+    }
+    stage({ type: 'meld', meld: { kind: 'set', cards, jokerSuits } });
+  }
+
+  function startLayoff() {
+    if (selected.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
+    mode = 'layoff';
+    message = { ok: true, text: app.t('play.layOffPick') };
+  }
+
+  /** Lay off on a meld – or swap a joker if exactly its card is selected. */
+  function pickMeld(meld: play.Meld) {
+    if (mode !== 'layoff' || !game) return;
+    if (selected.length === 1 && !play.isJoker(selected[0]!)) {
+      const card = play.cardOf(selected[0]!);
+      const i = meld.cards.findIndex(
+        (c, k) => play.isJoker(c) && meld.faces[k]?.rank === card.rank && meld.faces[k]?.suit === card.suit,
+      );
+      if (i >= 0) return stage({ type: 'swap', swap: { meldId: meld.id, joker: meld.cards[i]!, card: selected[0]! } });
+    }
+    const rules = { limitedRunLength: game.options.limitedRunLength };
+    if (meld.kind === 'run') {
+      const cards = play.arrangeRun(selected);
+      const atEnd = play.layOff(meld, { meldId: meld.id, cards }, rules).check.ok;
+      const startCards = play.arrangeRun(selected, true);
+      const atStart = !atEnd && play.layOff(meld, { meldId: meld.id, cards: startCards, atStart: true }, rules).check.ok;
+      return stage({ type: 'layoff', layoff: { meldId: meld.id, cards: atStart ? startCards : cards, atStart } });
+    }
+    stage({ type: 'layoff', layoff: { meldId: meld.id, cards: [...selected] } });
+  }
+
+  async function discard() {
+    if (!game || !current) return;
+    if (selected.length !== 1) return (message = { ok: false, text: app.t('play.selectOne') });
+    const turn: play.TurnInput = { actions: staged, discard: selected[0]! };
+    try {
+      if (game.options.autoValidation) {
+        const v = play.checkTurn(game, current.id, turn);
+        if (v.length) return (message = { ok: false, text: app.t('play.wrongTurn', { reasons: violationText(v) }) });
+      }
+      await save(play.playTurn(game, current.id, turn));
+      resetTurnUi();
+      revealedFor = null;
+      message = null;
+    } catch (e) {
+      if (e instanceof play.RuleViolationError) {
+        message = { ok: false, text: app.t('play.wrongTurn', { reasons: violationText(e.violations) }) };
+      } else {
+        message = { ok: false, text: turnText(e instanceof play.TurnError ? e.code : String(e)) };
+      }
+    }
+  }
+
+  const canChallenge = $derived(!!round?.lastTurn && !round.lastTurn.challenged && !game?.options.autoValidation);
+
+  async function doChallenge(challenger: string) {
+    if (!game || !round?.lastTurn) return;
+    askChallenger = false;
+    const player = round.lastTurn.player;
+    const { game: next, result } = play.challenge(game, challenger);
+    await save(next);
+    revealedFor = null;
+    resetTurnUi();
+    message = result.wrong
+      ? { ok: false, text: `${app.t('play.challengeWrong', { name: name(player) })} (${violationText(result.violations)})` }
+      : { ok: true, text: app.t('play.challengeRight', { name: name(player) }) };
+  }
+
+  async function nextRound() {
+    if (!game) return;
+    await save(play.finishRound(game, play.secureRandom));
+    revealedFor = null;
+    message = null;
+    resetTurnUi();
+  }
+
+  async function deleteGame() {
+    await app.removePlay(id);
+    app.home();
+  }
+
+  const roundLabel = $derived(
+    game && round
+      ? app.t('play.round', { n: round.index + 1, total: game.rounds.length, contract: app.roundName(game.rounds[round.index]) })
+      : '',
+  );
+  const standings = $derived(game ? play.playStandings(game) : []);
+</script>
+
+<TopBar {app} title={game?.finished ? app.t('play.gameOver') : roundLabel} />
+
+{#if !game}
+  <main class="content"><p class="muted">…</p></main>
+{:else if game.finished}
+  <main class="content">
+    <table class="scores">
+      <thead>
+        <tr><th>{app.t('play.place')}</th><th></th><th class="num">{app.t('play.total')}</th></tr>
+      </thead>
+      <tbody>
+        {#each standings as s (s.playerId)}
+          <tr class:win={s.place === 1}><td>{s.place}.</td><td>{name(s.playerId)}</td><td class="num">{s.total}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <button class="primary big" onclick={() => app.home()}>{app.t('play.home')}</button>
+    <button class="secondary" onclick={() => (confirmDelete = true)}>{app.t('play.delete')}</button>
+  </main>
+{:else if round && current}
+  <main class="content play">
+    {#if message}
+      <p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>
+    {/if}
+
+    <div class="others">
+      {#each game.players as p, i (p.id)}
+        <span class:current={i === round.current}>
+          <b>{p.name}</b>
+          {app.t('play.cards', { n: (p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0 })}{round
+            .cameOut[p.id]
+            ? ` · ${app.t('play.out')}`
+            : ''}
+        </span>
+      {/each}
+    </div>
+
+    {#if round.phase === 'over'}
+      <section class="round-over">
+        <h2>{app.t('play.roundOver', { n: round.index + 1 })}</h2>
+        <p>
+          {#if round.winner}
+            {round.instantHand ? app.t('play.roundInstant', { name: name(round.winner) }) : app.t('play.roundWinner', { name: name(round.winner) })}
+          {:else}
+            {app.t('play.roundNoWinner')}
+          {/if}
+        </p>
+        <table class="scores">
+          <tbody>
+            {#each Object.entries(play.scoreRound(game, round).points) as [pid, pts] (pid)}
+              <tr class:win={pid === round.winner}><td>{name(pid)}</td><td class="num">{pts}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+        {#if canChallenge}
+          <p class="hint">{app.t('play.challengeWindow')}</p>
+          <button class="secondary" onclick={() => (askChallenger = true)}>{app.t('play.challenge')}</button>
+        {/if}
+        <button class="primary big" onclick={nextRound}>
+          {round.index + 1 >= game.rounds.length ? app.t('play.showResult') : app.t('play.nextRound')}
+        </button>
+      </section>
+    {:else if !showHand}
+      <section class="handover">
+        <h2>{app.t('play.handover', { name: current.name })}</h2>
+        <p class="hint">{app.t('play.handoverHint', { name: current.name })}</p>
+        {#if round.lastTurn && canChallenge}
+          <p>{app.t('play.lastTurn', { name: name(round.lastTurn.player) })}</p>
+          <button class="secondary" onclick={() => (askChallenger = true)}>{app.t('play.challenge')}</button>
+        {/if}
+        <button class="primary big" onclick={() => (revealedFor = current.id)}>{app.t('play.showCards')}</button>
+      </section>
+    {:else}
+      <section class="table" aria-label={app.t('play.drawPile')}>
+        <div class="piles">
+          <button class="pile" disabled={round.phase !== 'draw'} onclick={() => doDraw('pile')} aria-label={app.t('play.drawPile')}>
+            <div class="pc"><PlayingCard card={null} faceDown /></div>
+            <span class="pilecount">{round.drawPile.length}</span>
+          </button>
+          <button
+            class="pile"
+            disabled={round.phase !== 'draw' || round.discardPile.length === 0}
+            onclick={() => doDraw('discard')}
+            aria-label={app.t('play.discardPile')}
+          >
+            {#if round.discardPile.length}
+              <div class="pc"><PlayingCard card={round.discardPile.at(-1)!} colors={app.cardColors} lang={app.lang} /></div>
+            {:else}
+              <div class="pc empty"></div>
+            {/if}
+            <span class="pilecount">{app.t('play.discardPile')}</span>
+          </button>
+        </div>
+        {#each owners as owner (owner.id)}
+          <div class="who">{owner.name}</div>
+          <div class="melds">
+            {#each melds.filter((m) => m.owner === owner.id) as meld (meld.id)}
+              <button class="meld" class:pickable={mode === 'layoff'} disabled={mode !== 'layoff'} onclick={() => pickMeld(meld)}>
+                {#each meld.cards as c (c)}
+                  <div class="pc small"><PlayingCard card={c} colors={app.cardColors} lang={app.lang} /></div>
+                {/each}
+              </button>
+            {/each}
+          </div>
+        {/each}
+      </section>
+
+      <div class="handbar">
+        <span>{app.t('play.yourHand', { n: hand.length })}</span>
+        <span>
+          {app.t('play.sort')}:
+          <button class="link" aria-pressed={app.handSort === 'suit'} onclick={() => app.setHandSort('suit')}>{app.t('play.sortSuit')}</button>
+          ·
+          <button class="link" aria-pressed={app.handSort === 'rank'} onclick={() => app.setHandSort('rank')}>{app.t('play.sortRank')}</button>
+        </span>
+      </div>
+      <div class="hand">
+        {#each hand as c (c)}
+          <button
+            class="pc"
+            class:sel={selected.includes(c)}
+            aria-pressed={selected.includes(c)}
+            disabled={round.phase !== 'play'}
+            onclick={() => toggle(c)}
+          >
+            <PlayingCard card={c} colors={app.cardColors} lang={app.lang} />
+          </button>
+        {/each}
+      </div>
+
+      {#if round.phase === 'draw'}
+        <p class="hint">{app.t('play.drawHint')}</p>
+      {:else if round.turns[current.id] === 0 && round.discardPile.length === 0}
+        <p class="hint">{app.t('play.firstTurnHint')}</p>
+      {/if}
+
+      {#if askJokerEnd}
+        <div class="ask">
+          <p>{app.t('play.jokerWhere')}</p>
+          <div class="row wrap">
+            <button class="secondary" onclick={() => layRun(true)}>{app.t('play.jokerStart')}</button>
+            <button class="secondary" onclick={() => layRun(false)}>{app.t('play.jokerEnd')}</button>
+            <button class="link" onclick={() => (askJokerEnd = null)}>{app.t('play.cancel')}</button>
+          </div>
+        </div>
+      {:else if askJokerSuit}
+        <div class="ask">
+          <p>{app.t('play.jokerSuit')}</p>
+          <div class="row wrap">
+            {#each askJokerSuit.choices as choice, i (i)}
+              <button class="secondary" onclick={() => laySet(choice)}>
+                {Object.values(choice)
+                  .map((s) => ({ clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' })[s])
+                  .join(' ')}
+              </button>
+            {/each}
+            <button class="link" onclick={() => (askJokerSuit = null)}>{app.t('play.cancel')}</button>
+          </div>
+        </div>
+      {:else if round.phase === 'play'}
+        <div class="actions row wrap">
+          <button class="secondary" onclick={() => layRun()}>{app.t('play.layRun')}</button>
+          <button class="secondary" onclick={() => laySet()}>{app.t('play.laySet')}</button>
+          <button class="secondary" class:active={mode === 'layoff'} onclick={startLayoff}>{app.t('play.layOff')}</button>
+          <button class="primary" onclick={discard}>{app.t('play.discard')}</button>
+          {#if staged.length}
+            <button class="link" onclick={resetTurnUi}>{app.t('play.undo')}</button>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+
+    {#if askChallenger && round.lastTurn}
+      <div class="ask">
+        <p>{app.t('play.challengeWho')}</p>
+        <div class="row wrap">
+          {#each game.players.filter((p) => p.id !== round.lastTurn!.player) as p (p.id)}
+            <button class="secondary" onclick={() => doChallenge(p.id)}>{p.name}</button>
+          {/each}
+          <button class="link" onclick={() => (askChallenger = false)}>{app.t('play.cancel')}</button>
+        </div>
+      </div>
+    {/if}
+
+    <button class="link delete-play" onclick={() => (confirmDelete = true)}>{app.t('play.delete')}</button>
+  </main>
+{/if}
+
+{#if confirmDelete}
+  <Confirm
+    {app}
+    message={app.t('play.deleteConfirm')}
+    confirmLabel={app.t('common.delete')}
+    danger
+    onconfirm={deleteGame}
+    oncancel={() => (confirmDelete = false)}
+  />
+{/if}

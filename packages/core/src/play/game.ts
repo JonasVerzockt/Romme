@@ -317,17 +317,23 @@ function takeFromHand(hand: CardId[], cards: readonly CardId[]) {
   }
 }
 
-/** Applies a turn to a copy of the round and collects every broken rule. */
-function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: TurnInput): Simulation {
+interface ActionsResult {
+  round: RoundState;
+  violations: Violation[];
+  newMelds: Meld[];
+  swapped: CardId[];
+}
+
+/** Applies the lay-down part of a turn to a copy of the round. */
+function applyActions(game: PlayGame, round0: RoundState, playerId: string, actions: readonly TurnAction[]): ActionsResult {
   const round = clone(round0);
-  const opts = game.options;
-  const rules = meldRules(opts);
+  const rules = meldRules(game.options);
   const hand = round.hands[playerId]!;
   const violations: Violation[] = [];
   const newMelds: Meld[] = [];
   const swapped: CardId[] = [];
 
-  for (const action of turn.actions) {
+  for (const action of actions) {
     if (action.type === 'meld') {
       takeFromHand(hand, action.meld.cards);
       if (action.meld.cards.length === 0) throw new TurnError('empty_meld');
@@ -363,6 +369,24 @@ function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: Tu
       swapped.push(action.swap.joker);
     }
   }
+  return { round, violations, newMelds, swapped };
+}
+
+/**
+ * The table and hand after the actions built so far in the current turn
+ * (for the UI before the discard). Throws a TurnError for impossible actions.
+ */
+export function previewActions(game: PlayGame, playerId: string, actions: readonly TurnAction[]) {
+  const round0 = requireTurn(game, playerId, 'play');
+  const { round, violations } = applyActions(game, round0, playerId, actions);
+  return { hand: round.hands[playerId]!, melds: round.melds, violations };
+}
+
+/** Applies a turn to a copy of the round and collects every broken rule. */
+function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: TurnInput): Simulation {
+  const opts = game.options;
+  const { round, violations, newMelds, swapped } = applyActions(game, round0, playerId, turn.actions);
+  const hand = round.hands[playerId]!;
 
   // Coming out (rulebook 5): the contract at once; before that nothing else may be laid.
   const cameOutBefore = round.cameOut[playerId]!;

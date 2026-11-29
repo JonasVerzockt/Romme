@@ -4,3 +4,4 @@ export * from './contract';
 export * from './game';
 export * from './melds';
 export * from './random';
+export * from './arrange';
