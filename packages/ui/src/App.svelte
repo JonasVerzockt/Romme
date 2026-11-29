@@ -7,6 +7,10 @@
   import Result from './screens/Result.svelte';
   import Rules from './screens/Rules.svelte';
   import About from './screens/About.svelte';
+  import Settings from './screens/Settings.svelte';
+  import Auth from './screens/Auth.svelte';
+  import Account from './screens/Account.svelte';
+  import Credentials from './screens/Credentials.svelte';
 
   let { app }: { app: AppState } = $props();
   const screen = $derived(app.screen);
@@ -38,6 +42,14 @@
       <Rules {app} />
     {:else if screen.name === 'about'}
       <About {app} />
+    {:else if screen.name === 'settings'}
+      <Settings {app} />
+    {:else if screen.name === 'auth'}
+      <Auth {app} mode={screen.mode} />
+    {:else if screen.name === 'account'}
+      <Account {app} />
+    {:else if screen.name === 'credentials'}
+      <Credentials {app} accountId={screen.accountId} recoveryCode={screen.recoveryCode} isNew={screen.isNew} />
     {/if}
   {/key}
 </div>

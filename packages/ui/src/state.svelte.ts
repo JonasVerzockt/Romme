@@ -1,6 +1,7 @@
 import type { RoundDef, ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
-import type { Store } from '@romme/storage';
+import { ApiError, RommeClient } from '@romme/client';
+import type { Settings, Store, StoredAccount } from '@romme/storage';
 
 export type Screen =
   | { name: 'home' }
@@ -9,7 +10,19 @@ export type Screen =
   | { name: 'round'; id: string; roundIndex: number }
   | { name: 'result'; id: string }
   | { name: 'rules' }
-  | { name: 'about' };
+  | { name: 'about' }
+  | { name: 'settings' }
+  | { name: 'auth'; mode?: 'login' | 'register' | 'recover' }
+  | { name: 'account' }
+  | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean };
+
+/** Native or browser functions the UI needs; provided by the host app. */
+export interface Platform {
+  /** Copies text; returns false if not possible. */
+  copyText(text: string): Promise<boolean>;
+  /** Opens the share sheet; null if the platform cannot share. */
+  shareText: ((title: string, text: string) => Promise<boolean>) | null;
+}
 
 export interface AppConfig {
   store: Store;
@@ -20,6 +33,9 @@ export interface AppConfig {
   version: string;
   sourceUrl: string;
   language: Language;
+  /** Server address used when the user has not chosen one (may be empty). */
+  defaultServerUrl: string;
+  platform: Platform;
 }
 
 function newId(): string {
@@ -33,9 +49,43 @@ export class AppState {
   stack = $state.raw<Screen[]>([{ name: 'home' }]);
   games = $state.raw<ScoreGame[]>([]);
   error = $state<string | null>(null);
+  serverUrl = $state('');
+  account = $state.raw<StoredAccount | null>(null);
 
   constructor(readonly config: AppConfig) {
     this.lang = config.language;
+    this.serverUrl = config.defaultServerUrl;
+  }
+
+  /** API client for the current server (with the token if signed in there). */
+  client(serverUrl = this.serverUrl): RommeClient {
+    const token = this.account && this.account.serverUrl === serverUrl ? this.account.token : null;
+    return new RommeClient({ baseUrl: serverUrl, token });
+  }
+
+  /** Maps an error to a user-facing text. */
+  errorText = (err: unknown): string => {
+    const code = err instanceof ApiError ? err.code : 'unknown';
+    const key = `error.${code}` as MessageKey;
+    const text = this.t(key);
+    return text === key ? this.t('error.unknown', { code }) : text;
+  };
+
+  private async updateSettings(patch: Partial<Settings>): Promise<void> {
+    const s = await this.config.store.getSettings();
+    const next: Settings = { ...s, ...patch };
+    for (const k of Object.keys(patch) as (keyof Settings)[]) if (patch[k] === undefined) delete next[k];
+    await this.config.store.saveSettings(next);
+  }
+
+  async setServerUrl(url: string): Promise<void> {
+    this.serverUrl = url;
+    await this.updateSettings({ serverUrl: url });
+  }
+
+  async setAccount(account: StoredAccount | null): Promise<void> {
+    this.account = account;
+    await this.updateSettings({ account: account ?? undefined });
   }
 
   get screen(): Screen {
@@ -76,6 +126,9 @@ export class AppState {
 
   async load(): Promise<void> {
     this.games = await this.config.store.listGames();
+    const s = await this.config.store.getSettings();
+    if (s.serverUrl) this.serverUrl = s.serverUrl;
+    if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
   }
 
   async save(game: ScoreGame): Promise<void> {
@@ -97,7 +150,6 @@ export class AppState {
   async setLanguage(lang: Language): Promise<void> {
     this.lang = lang;
     document.documentElement.lang = lang;
-    const s = await this.config.store.getSettings();
-    await this.config.store.saveSettings({ ...s, language: lang });
+    await this.updateSettings({ language: lang });
   }
 }

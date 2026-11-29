@@ -59,8 +59,20 @@
     {/if}
   </section>
 
+  <section>
+    <h2>{app.t('home.account')}</h2>
+    {#if app.account}
+      <button class="card account-card" onclick={() => app.go({ name: 'account' })}>
+        {app.t('home.signedInAs', { name: app.account.displayName, id: app.account.accountId })}
+      </button>
+    {:else}
+      <button class="secondary" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>
+    {/if}
+  </section>
+
   <section class="row wrap">
     <button class="secondary" onclick={() => app.go({ name: 'rules' })}>{app.t('home.rules')}</button>
+    <button class="secondary" onclick={() => app.go({ name: 'settings' })}>{app.t('home.settings')}</button>
     <button class="secondary" onclick={() => app.go({ name: 'about' })}>{app.t('home.about')}</button>
   </section>
 

@@ -4,8 +4,20 @@
  */
 import type { ScoreGame } from '@romme/core';
 
+/** A signed-in account on one server (only one at a time). */
+export interface StoredAccount {
+  serverUrl: string;
+  accountId: string;
+  displayName: string;
+  token: string;
+  expiresAt: string;
+}
+
 export interface Settings {
   language?: string;
+  /** Server address chosen by the user, e.g. "https://romme.example.de:7843". */
+  serverUrl?: string;
+  account?: StoredAccount;
 }
 
 export interface Store {

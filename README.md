@@ -3,7 +3,7 @@
 An open-source app for **Rommé** (German contract rummy, played in 8 rounds with fixed contracts):
 a score keeper first, later the full game – locally on one device and online multiplayer.
 
-> **Status:** app **1.0.2** – score keeper (phase 1a), Android first. Plan: v0.10.
+> **Status:** app **1.1.0** – score keeper, optional account on a self-hostable server (phase 1b.3). Plan: v0.11.
 
 ## Planned features
 
@@ -46,6 +46,7 @@ packages/i18n      texts (de, en)
 packages/storage   storage interface + IndexedDB
 packages/ui        Svelte screens and components
 packages/api       shared API schemas (Zod) for app and server
+packages/client    the app's API client
 apps/web           assembles the modules (browser / app content)
 apps/android       Capacitor Android project
 server/            Fastify server + PostgreSQL (AGPL-3.0)
@@ -55,7 +56,7 @@ docs/              rulebook and plan (de, en)
 
 ## Development
 
-Requirements: **Node.js ≥ 24 with npm ≥ 11** (npm 10 fails to install vitest with an internal error), and for Android **JDK 21** and the **Android SDK** (platform 36).
+Requirements: **Node.js ≥ 24.7 (built-in Argon2) with npm ≥ 11** (npm 10 fails to install vitest with an internal error), and for Android **JDK 21** and the **Android SDK** (platform 36).
 
 ```bash
 npm install

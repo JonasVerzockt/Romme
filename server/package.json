@@ -10,6 +10,7 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@fastify/cors": "11.4.3",
     "@fastify/rate-limit": "11.2.2",
     "@romme/api": "1.0.0",
     "fastify": "5.12.8",

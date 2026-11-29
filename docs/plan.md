@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.10 · App: 1.0.2 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.11 · App: 1.1.0 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -130,7 +130,7 @@ deploy/            docker-compose.yml, .env.example, Proxy-Beispiel
 
 1. **1b.1** ✅ – Server-Grundgerüst, `/health`, `/api/v1/info`, Datenbank + Migrationen, TLS aus Dateien (Neuladen ohne Neustart), Docker-Image + Compose, CI-Tests mit PostgreSQL.
 2. **1b.2** ✅ – Registrierung (Konto-ID, Wiederherstellungscode), Anmeldung, Sitzungen, Rate-Limits, `romme-admin`, TLS aus Dateien, Tests.
-3. **1b.3** – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto, „Kopieren / Teilen“ für ID und Code.
+3. **1b.3** ✅ – App: Einstellungen mit Server-Adresse, Anmelden/Registrieren/Konto, „Kopieren / Teilen“ für ID und Code.
 4. **1b.4** – Kontolöschung, Datenexport, Passwort-Wiederherstellung, Datenschutz-Vorlage.
 5. **1b.5** – Image in der GitHub Container Registry, Self-Hosting-Anleitung (inkl. Proxmox-LXC), Backup-Anleitung.
 
@@ -153,6 +153,8 @@ Die App-Version steigt mit 1b auf **1.1.0**.
 | Daten der Testversion | **Bleiben erhalten** (Zähler-Partien sind ohnehin lokal). |
 | Projekt-Server | **Proxmox-LXC mit Debian 13**, Container-Optionen `nesting=1` und `keyctl=1`, darin Docker. |
 | HTTPS | Ohne Reverse-Proxy: Der Server liest **Zertifikat und Schlüssel aus Dateien** (Pfade per `.env`) und lädt sie bei Erneuerung neu. Wie das Zertifikat beschafft wird, entscheidet der Betreiber (beim Projekt-Server: eigenes ACME-Werkzeug per DNS-API). |
+| Projekt-Server | Standard-Adresse in der App: **`https://romme.jonasverzocktserver.de:7843`** (in den Einstellungen änderbar, beim Bauen per `VITE_ROMME_SERVER_URL` überschreibbar). |
+| CORS | Der Server erlaubt Aufrufe von jeder Herkunft (`*`), weil die Anmeldung per Bearer-Token im Header läuft und keine Cookies verwendet werden. |
 | Port | **Nicht 443, 8443 oder 4443.** Standard `7843`, per `.env` änderbar. Die App-Adresse lautet dann z. B. `https://romme.example.de:7843`. |
 
 ## Konten und Statistik (Server)

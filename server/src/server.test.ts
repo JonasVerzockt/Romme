@@ -181,3 +181,25 @@ describe.skipIf(!hasOpenssl())('TLS', () => {
     }
   });
 });
+
+describe('CORS', () => {
+  it('lets the app call the API from its own origin (bearer token, no cookies)', async () => {
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    const pre = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/v1/me',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'authorization',
+      },
+    });
+    expect(pre.statusCode).toBe(204);
+    expect(pre.headers['access-control-allow-origin']).toBe('*');
+    expect(String(pre.headers['access-control-allow-headers'])).toContain('authorization');
+    expect(pre.headers['access-control-allow-credentials']).toBeUndefined();
+    await app.close();
+    await db.destroy();
+  });
+});

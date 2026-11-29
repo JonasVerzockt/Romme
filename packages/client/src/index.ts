@@ -1,0 +1,153 @@
+/**
+ * API client of the app. Knows nothing about the UI or storage:
+ * give it a server address (and a token once signed in).
+ */
+import {
+  API_PREFIX,
+  InfoResponse,
+  LoginResponse,
+  MeResponse,
+  RecoverResponse,
+  RegisterResponse,
+  type ChangePasswordRequest,
+  type LoginRequest,
+  type RecoverRequest,
+  type RegisterRequest,
+  type UpdateMeRequest,
+} from '@romme/api';
+import type { z } from 'zod';
+
+/** Error codes from the server plus client-side ones. */
+export type ClientErrorCode =
+  | 'network'
+  | 'invalid_server_url'
+  | 'insecure_server_url'
+  | 'unexpected_response'
+  | string;
+
+export class ApiError extends Error {
+  constructor(
+    readonly code: ClientErrorCode,
+    readonly status = 0,
+    readonly issues: string[] = [],
+  ) {
+    super(code);
+  }
+}
+
+/**
+ * Normalises a server address typed by the user, e.g.
+ * "romme.example.de:7843" → "https://romme.example.de:7843".
+ * Only HTTPS is accepted (plain HTTP only for localhost during development).
+ */
+export function normalizeServerUrl(input: string): string {
+  let s = input.trim();
+  if (!s) throw new ApiError('invalid_server_url');
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = `https://${s}`;
+  let url: URL;
+  try {
+    url = new URL(s);
+  } catch {
+    throw new ApiError('invalid_server_url');
+  }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    throw new ApiError('insecure_server_url');
+  }
+  if (url.username || url.password || url.search || url.hash) throw new ApiError('invalid_server_url');
+  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`;
+}
+
+export interface ClientOptions {
+  baseUrl: string;
+  token?: string | null;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export class RommeClient {
+  readonly baseUrl: string;
+  token: string | null;
+  private readonly fetchFn: typeof fetch;
+  private readonly timeoutMs: number;
+
+  constructor(opts: ClientOptions) {
+    this.baseUrl = normalizeServerUrl(opts.baseUrl);
+    this.token = opts.token ?? null;
+    this.fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis);
+    this.timeoutMs = opts.timeoutMs ?? 15_000;
+  }
+
+  private async request<S extends z.ZodType>(
+    method: string,
+    path: string,
+    schema: S | null,
+    body?: unknown,
+    auth = false,
+  ): Promise<z.output<S>> {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (auth) {
+      if (!this.token) throw new ApiError('unauthorized', 401);
+      headers.authorization = `Bearer ${this.token}`;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.baseUrl}${API_PREFIX}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } catch {
+      throw new ApiError('network');
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 204) return undefined as z.output<S>;
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      // handled below
+    }
+    if (!res.ok) {
+      const err = (data ?? {}) as { error?: string; issues?: string[] };
+      throw new ApiError(err.error ?? `http_${res.status}`, res.status, err.issues ?? []);
+    }
+    if (!schema) return data as z.output<S>;
+    const parsed = schema.safeParse(data);
+    if (!parsed.success) throw new ApiError('unexpected_response', res.status);
+    return parsed.data;
+  }
+
+  info() {
+    return this.request('GET', '/info', InfoResponse);
+  }
+  register(body: RegisterRequest) {
+    return this.request('POST', '/auth/register', RegisterResponse, body);
+  }
+  login(body: LoginRequest) {
+    return this.request('POST', '/auth/login', LoginResponse, body);
+  }
+  recover(body: RecoverRequest) {
+    return this.request('POST', '/auth/recover', RecoverResponse, body);
+  }
+  logout() {
+    return this.request('POST', '/auth/logout', null, {}, true);
+  }
+  logoutAll() {
+    return this.request('POST', '/auth/logout-all', null, {}, true);
+  }
+  me() {
+    return this.request('GET', '/me', MeResponse, undefined, true);
+  }
+  updateMe(body: UpdateMeRequest) {
+    return this.request('PATCH', '/me', MeResponse, body, true);
+  }
+  changePassword(body: ChangePasswordRequest) {
+    return this.request('POST', '/me/password', null, body, true);
+  }
+}

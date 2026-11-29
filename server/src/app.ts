@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { API_PREFIX, API_VERSION, type HealthResponse, type InfoResponse } from '@romme/api';
+import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
@@ -49,6 +50,15 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
     return reply.code(500).send({ error: 'internal_error' });
   });
 
+  // The app (Android WebView at https://localhost, or a browser) calls the API
+  // from another origin. Sign-in uses a bearer token in the Authorization
+  // header, never cookies, so allowing any origin does not enable CSRF.
+  app.register(cors, {
+    origin: '*',
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowedHeaders: ['authorization', 'content-type', 'accept'],
+    maxAge: 86400,
+  });
   app.register(rateLimit, { global: false });
 
   app.register(async (scoped) => {

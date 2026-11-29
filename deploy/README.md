@@ -1,6 +1,7 @@
-# Self-hosting (preview, phase 1b.2)
+# Self-hosting (preview, phase 1b.3)
 
-> The server offers accounts (register, sign in, recovery) but the app cannot use them yet (1b.3).
+> The server offers accounts (register, sign in, recovery); the app (1.1.0) can use them.
+> In the app: Settings → server address, e.g. `romme.example.de:7843`.
 > A full guide (incl. Proxmox LXC and backups) follows in 1b.5.
 
 ## Requirements
