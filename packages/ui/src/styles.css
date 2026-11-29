@@ -1150,3 +1150,86 @@ input[type='password'] {
   margin: 0.2rem 0;
   font-size: 0.9rem;
 }
+
+/* ---- Statistics ---- */
+.stats .filters {
+  gap: 0.75rem;
+}
+.figures {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 1.4fr);
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+.figures dt {
+  color: var(--muted);
+}
+.figures dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.months {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.months li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.months .bar {
+  height: 0.8rem;
+  background: var(--primary);
+  border-radius: 4px;
+}
+.badges {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.6rem;
+}
+.badges li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  opacity: 0.65;
+}
+.badges li.earned {
+  opacity: 1;
+  border-color: var(--primary);
+}
+.badges .hint {
+  font-size: 0.8rem;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.stats .scores {
+  font-size: 0.9rem;
+  width: 100%;
+}
+.stats .scores td:first-child {
+  text-align: left;
+}
+.stats .scores th,
+.stats .scores td {
+  padding: 0.45rem 0.35rem;
+}
+.stats .scores thead th {
+  white-space: normal;
+  max-width: none;
+}

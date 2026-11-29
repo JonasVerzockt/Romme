@@ -274,6 +274,59 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
     expect((await runAdmin(db, ['set-owner', 'zzzz-zzzz-00'])).exitCode).toBe(1);
   });
 
+  it('stores game summaries once per account and computes statistics and badges', async () => {
+    const r = await register('Anna');
+    const other = await register('Ben');
+    const summary = (gameId: string, place: number, finishedAt = '2026-11-01T10:00:00Z') => ({
+      formatVersion: 1,
+      gameId,
+      startedAt: '2026-11-01T09:00:00Z',
+      finishedAt,
+      ruleSet: 'standard',
+      players: [
+        { accountId: r.accountId, guest: null, place, total: place === 1 ? 0 : 40, left: false },
+        { accountId: null, guest: 1, place: place === 1 ? 2 : 1, total: 20, left: false },
+      ],
+      rounds: [
+        {
+          contract: 'run3',
+          isHand: false,
+          winner: place === 1 ? 0 : 1,
+          instantHand: false,
+          players: [
+            { points: place === 1 ? 0 : 40, cardsLeft: [], turns: 4, drawPile: 3, drawDiscard: 1, jokersLaid: 1, jokersSwapped: 0, jokersDiscarded: 0, melds: [{ kind: 'run', length: 3 }] },
+            { points: 20, cardsLeft: [12], turns: 4, drawPile: 4, drawDiscard: 0, jokersLaid: 0, jokersSwapped: 0, jokersDiscarded: 0, melds: [] },
+          ],
+        },
+      ],
+      falseChallenges: [0, 0],
+    });
+    const up = (body: unknown, token = r.session.token) => post('/games', body, token);
+    const first = await up(summary('g1', 1));
+    expect(first.statusCode).toBe(201);
+    expect(first.json().newBadges.map((b: { id: string }) => b.id)).toEqual(['firstGame', 'firstWin', 'cleanGame']);
+    const again = await up(summary('g1', 1));
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual({ stored: false, newBadges: [] });
+    expect((await up(summary('g2', 2, '2026-11-02T10:00:00Z'))).statusCode).toBe(201);
+    expect((await up(summary('g3', 1), other.session.token)).statusCode).toBe(403); // not in that game
+    expect((await up({ ...summary('g4', 1), players: [] })).statusCode).toBe(400);
+    expect((await post('/games', summary('g5', 1))).statusCode).toBe(401); // not signed in
+
+    const stats = await get('/me/stats?period=all&ruleSet=all', r.session.token);
+    expect(stats.statusCode).toBe(200);
+    const s = stats.json();
+    expect(s.stats).toMatchObject({ games: 2, wins: 1, runsLaid: 2, jokersLaid: 2 });
+    expect(s.ruleSets).toEqual(['standard']);
+    expect(s.badges.find((b: { id: string }) => b.id === 'firstWin').reached).toBe(1);
+
+    const exp = ExportResponse.parse((await get('/me/export', r.session.token)).json());
+    expect(exp.games).toHaveLength(2);
+    // Deleting the account removes its games too.
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/me', payload: { password: PW }, headers: { authorization: `Bearer ${r.session.token}` } })).statusCode).toBe(204);
+    expect(await db.selectFrom('games').selectAll().execute()).toHaveLength(0);
+  });
+
   it('exports all stored data without secrets', async () => {
     const r = await register('Anna');
     await post('/auth/login', { accountId: r.accountId, password: PW });

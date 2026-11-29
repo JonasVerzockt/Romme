@@ -127,12 +127,12 @@ describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
   });
 
   it('applies migrations once and is idempotent', async () => {
-    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role']);
+    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries']);
     expect(await migrateToLatest(db)).toEqual([]);
     const tables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables where table_schema = 'public' order by table_name`.execute(db);
     expect(tables.rows.map((r) => r.table_name)).toEqual(
-      expect.arrayContaining(['leave_events', 'sessions', 'users']),
+      expect.arrayContaining(['games', 'leave_events', 'sessions', 'users']),
     );
   });
 

@@ -71,4 +71,24 @@ export const migrations: Record<string, Migration> = {
         check (char_length(display_name) between 3 and 12)`.execute(db);
     },
   },
+  '0003_game_summaries': {
+    async up(db: Kysely<unknown>) {
+      // One summary per finished game and account (statistics, phase 2.6).
+      await db.schema
+        .createTable('games')
+        .addColumn('id', 'bigserial', (c) => c.primaryKey())
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('client_game_id', 'text', (c) => c.notNull())
+        .addColumn('finished_at', 'timestamptz', (c) => c.notNull())
+        .addColumn('rule_set', 'text', (c) => c.notNull())
+        .addColumn('summary', 'jsonb', (c) => c.notNull())
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addUniqueConstraint('games_user_game', ['user_id', 'client_game_id'])
+        .execute();
+      await db.schema.createIndex('games_user_time').on('games').columns(['user_id', 'finished_at']).execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('games').execute();
+    },
+  },
 };

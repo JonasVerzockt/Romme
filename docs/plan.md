@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.19 · App: 2.2.0 (Beta) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.19 · App: 2.3.0 (Beta) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -202,7 +202,7 @@ Rommé nach dem Regelwerk auf **einem Gerät** spielen, gegen echte Personen. Mi
 | **2.3** ✅ | Melden: Knopf auf dem Weitergabe-Bildschirm bis zum Ziehen des Nächsten, Rücknahme falscher Züge, Fehlmeldungen im Protokoll; Option 9.9 | 2.0.0 |
 | **2.4** ✅ | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1. Server: `http://` auf dem HTTPS-Port wird per **308** auf `https://` (gleicher Host, Port, Pfad) umgeleitet; dazu **HSTS** (nur dieser Hostname, ohne Subdomains, per `.env` abschaltbar) | 2.1.0 |
 | **2.5** ✅ | Räuber-Rommé 9.1 (Knopf „Umbauen“, Tischkarten auf eine Werkbank, Abwerfen erst mit leerer Werkbank), Übungsmodus 9.14 (offene Karten, Hinweise a–e) – Details im Regelwerk v0.5 | 2.2.0 |
-| **2.6** | Statistik: Server-Tabellen, Hochladen/Synchronisieren, Statistik-Bildschirm, Abzeichen | 2.3.0 |
+| **2.6** ✅ | Statistik: Server-Tabellen, Hochladen/Synchronisieren, Statistik-Bildschirm, Abzeichen | 2.3.0 |
 | **2.7** | Mitspieler mit Konto per QR-Code vom eigenen Handy | 2.4.0 |
 
 Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versionen als stabil auf `main` frei. **2.0.0** ist stabil; **2.1.0 bis 2.3.0 sind Betas**, die **nächste stabile Version ist das Ende von Phase 2 (2.4.0)**.
@@ -254,7 +254,8 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 - In Phase 2 **nur für einen selbst sichtbar**.
 - Gast-Statistiken bleiben nur auf dem Gerät; Zähler-Partien zählen nie.
 - **Mehrere Konten an einem Gerät** (Phase 2): Mitspieler treten einer Partie mit ihrem Konto bei, indem sie mit der App auf **ihrem eigenen Handy einen QR-Code** vom spielenden Gerät scannen. Der Code ist kurzlebig und nur einmal gültig, der Server verknüpft das Konto mit der Partie; ein Passwort wird nie am fremden Gerät eingegeben. Ohne eigenes Handy (oder ohne Verbindung beim Start) spielen sie als Gäste.
-- Gespeichert je Partie: Modus (lokal/online), Regelsatz (Optionen), Beginn/Ende, Runden; je Spieler Platz (geteilt bei Gleichstand), Gesamt- und Rundenpunkte; Ereignisse wie Ausmachen (Runde), Handrommé, Fehlmeldungen, Verlassen.
+- Gespeichert je Partie (Zusammenfassung, **kein** kompletter Zugverlauf): Modus (lokal/online), Regelsatz (Optionen), Beginn/Ende und Dauer von Partie und Runden; je Spieler Platz (geteilt bei Gleichstand), Gesamt- und Rundenpunkte, **Restkarten am Rundenende**; Ereignisse wie Ausmachen (Runde), Handrommé, Fehlmeldungen, Verlassen; je Runde und Spieler **Anzahl Züge**, **Ziehquelle** (Stapel/Ablage), **Joker-Nutzung** (gelegt, getauscht, abgeworfen) und **gelegte Kombinationen** (Art, Länge). Gäste erscheinen nur als „Gast 1, Gast 2 …“ ohne Namen.
+- Hochgeladen wird nur, was **fertig gespielt** ist (keine Übungspartien); ohne Verbindung in eine Warteschlange, später automatisch. Bereits fertige Partien vom Gerät werden einmalig nachgereicht. Neue Abzeichen werden am Partie-Ende angezeigt.
 - **Kennzahlen** (alle filterbar nach Zeitraum – immer, Jahr, 3 Monate – und Regelsatz):
   - Überblick: Partien, Siege, Siegquote; durchschnittlicher Platz; durchschnittliche Punkte je Partie; beste und schlechteste Partie; aktuelle und längste Siegserie.
   - Je Runde (3 laufend, 3 gleiche, 3/3, 4 laufend, 4 gleiche, 4/4, 7 in Folge, Hand): wie oft ausgemacht; durchschnittliche Minuspunkte; stärkste und schwächste Runde.

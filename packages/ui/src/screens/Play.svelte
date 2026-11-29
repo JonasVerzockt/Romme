@@ -139,6 +139,8 @@
 
   async function save(next: play.PlayGame) {
     await app.savePlay({ ...next, updatedAt: new Date().toISOString() });
+    // A finished game goes to the statistics on the server (or waits for a connection).
+    if (next.finished) void app.uploadFinishedGames();
   }
 
   function resetTurnUi() {

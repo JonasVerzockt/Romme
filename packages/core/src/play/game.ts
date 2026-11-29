@@ -143,6 +143,26 @@ export interface RoundState {
   /** Penalty points for false challenges (option 9.10). */
   penalties: Record<string, number>;
   log: RoundEvent[];
+  /** For statistics (phase 2.6). Optional: games saved before 2.3.0 lack it. */
+  stats?: Record<string, RoundPlayerStats>;
+  startedAt?: string;
+  endedAt?: string;
+}
+
+/** What a player did in one round – for statistics, not a move history. */
+export interface RoundPlayerStats {
+  turns: number;
+  drawPile: number;
+  drawDiscard: number;
+  jokersLaid: number;
+  jokersSwapped: number;
+  jokersDiscarded: number;
+  /** Combinations the player laid (new ones, not lay-offs). */
+  melds: { kind: 'run' | 'set'; length: number }[];
+}
+
+function emptyStats(): RoundPlayerStats {
+  return { turns: 0, drawPile: 0, drawDiscard: 0, jokersLaid: 0, jokersSwapped: 0, jokersDiscarded: 0, melds: [] };
 }
 
 export interface PlayRoundResult {
@@ -154,6 +174,11 @@ export interface PlayRoundResult {
   /** Number of each player's cards left, for statistics. */
   cardsLeft: Record<string, number>;
   events: RoundEvent[];
+  /** The cards each player was left with (statistics). */
+  handsLeft?: Record<string, CardId[]>;
+  stats?: Record<string, RoundPlayerStats>;
+  startedAt?: string;
+  endedAt?: string;
 }
 
 export interface PlayGame {
@@ -169,6 +194,12 @@ export interface PlayGame {
   results: PlayRoundResult[];
   round: RoundState | null;
   finished: boolean;
+  /** When the last round ended (statistics). */
+  finishedAt?: string;
+  /** Server of the account that plays (statistics upload). */
+  serverUrl?: string;
+  /** Set once the summary was accepted by the server. */
+  uploadedAt?: string;
 }
 
 export interface NewPlayGameInput {
@@ -218,7 +249,7 @@ export function newPlayGame(input: NewPlayGameInput, rng: RandomSource): PlayGam
     round: null,
     finished: false,
   };
-  return startRound(game, 0, rng, null);
+  return startRound(game, 0, rng, null, input.now);
 }
 
 function isActive(game: PlayGame, seat: number): boolean {
@@ -240,7 +271,13 @@ export function activePlayers(game: PlayGame): PlayPlayer[] {
 }
 
 /** Deals a round: 12 cards each, 13 for the player left of the dealer, who starts by discarding. */
-function startRound(game: PlayGame, index: number, rng: RandomSource, prevDealer: number | null): PlayGame {
+function startRound(
+  game: PlayGame,
+  index: number,
+  rng: RandomSource,
+  prevDealer: number | null,
+  now?: string,
+): PlayGame {
   const n = game.players.length;
   const first = isActive(game, game.firstDealer) ? game.firstDealer : nextActive(game, game.firstDealer);
   const dealer = prevDealer === null ? first : nextActive(game, prevDealer);
@@ -280,6 +317,8 @@ function startRound(game: PlayGame, index: number, rng: RandomSource, prevDealer
     instantHand: false,
     penalties,
     log: [],
+    stats: Object.fromEntries(Object.keys(hands).map((id) => [id, emptyStats()])),
+    startedAt: now,
   };
   return { ...game, round };
 }
@@ -313,11 +352,13 @@ export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard
     if (opts.noJokerDiscard && isJoker(top)) throw new TurnError('joker_pickup_not_allowed');
     card = round.discardPile.pop()!;
     round.drawnFromDiscard = card;
+    if (round.stats?.[playerId]) round.stats[playerId].drawDiscard += 1;
   } else {
     const top = round.drawPile.pop();
     if (top === undefined) throw new TurnError('draw_pile_empty');
     card = top;
     round.drawnFromDiscard = null;
+    if (round.stats?.[playerId]) round.stats[playerId].drawPile += 1;
     if (round.drawPile.length === 0) refillDrawPile(round, rng);
   }
   round.hands[playerId]!.push(card);
@@ -582,6 +623,22 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
   round.turns[playerId]! += 1;
   round.drawnFromDiscard = null;
   round.log.push({ type: 'turn', player: playerId, cameOut: sim.cameOut, wentOut: sim.wentOut });
+  const st = round.stats?.[playerId];
+  if (st) {
+    st.turns += 1;
+    for (const a of turn.actions) {
+      if (a.type === 'meld') {
+        st.melds.push({ kind: a.meld.kind, length: a.meld.cards.length });
+        st.jokersLaid += a.meld.cards.filter(isJoker).length;
+      } else if (a.type === 'layoff') {
+        st.jokersLaid += a.layoff.cards.filter(isJoker).length;
+      } else if (a.type === 'swap') {
+        st.jokersSwapped += 1;
+      }
+    }
+    if (isJoker(turn.discard)) st.jokersDiscarded += 1;
+  }
+  if (sim.wentOut || round.endAfterTurn) round.endedAt = now;
   if (sim.wentOut) {
     round.phase = 'over';
     round.winner = playerId;
@@ -643,7 +700,19 @@ export function scoreRound(game: PlayGame, round: RoundState): PlayRoundResult {
     pts *= f;
     points[p.id] = pts + (round.penalties[p.id] ?? 0);
   }
-  return { winnerId: round.winner, instantHand: round.instantHand, points, cardsLeft, events: round.log };
+  const handsLeft: Record<string, CardId[]> = {};
+  for (const id of Object.keys(points)) handsLeft[id] = [...(round.hands[id] ?? [])];
+  return {
+    winnerId: round.winner,
+    instantHand: round.instantHand,
+    points,
+    cardsLeft,
+    events: round.log,
+    handsLeft,
+    stats: round.stats,
+    startedAt: round.startedAt,
+    endedAt: round.endedAt,
+  };
 }
 
 /** Ends a finished round (after the challenge window) and deals the next one. */
@@ -652,8 +721,8 @@ export function finishRound(game: PlayGame, rng: RandomSource, now?: string): Pl
   if (round.phase !== 'over') throw new TurnError('round_not_over');
   const results = [...game.results, scoreRound(game, round)];
   const next = { ...game, results, round: null, updatedAt: now ?? game.updatedAt };
-  if (results.length >= game.rounds.length) return { ...next, finished: true };
-  return startRound(next, results.length, rng, round.dealer);
+  if (results.length >= game.rounds.length) return { ...next, finished: true, finishedAt: now ?? round.endedAt };
+  return startRound(next, results.length, rng, round.dealer, now);
 }
 
 /**
@@ -670,7 +739,7 @@ export function leaveGame(game: PlayGame, playerId: string, now?: string): PlayG
   const index = game.round?.index ?? game.results.length;
   const players = game.players.map((p, i) => (i === seat ? { ...p, leftInRound: index } : p));
   const next: PlayGame = { ...game, players, updatedAt: now ?? game.updatedAt };
-  if (activePlayers(next).length <= 1) return { ...next, round: null, finished: true };
+  if (activePlayers(next).length <= 1) return { ...next, round: null, finished: true, finishedAt: now ?? game.updatedAt };
   if (!game.round) return next;
   const round = clone(game.round);
   delete round.hands[playerId];

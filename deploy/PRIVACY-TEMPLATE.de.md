@@ -24,6 +24,7 @@ Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur
 | Passwort – nur als Argon2id-Hash | Anmeldung | bis zur Löschung oder Änderung |
 | Wiederherstellungscode – nur als Argon2id-Hash | Passwort zurücksetzen | bis zur Löschung oder Erneuerung |
 | Sitzungen (Hash des Anmelde-Tokens, Erstellungs-, Nutzungs- und Ablaufzeitpunkt) | angemeldet bleiben | bis 90 Tage nach der letzten Nutzung oder bis zur Abmeldung |
+| Zusammenfassungen fertig gespielter Partien (ab App 2.3.0): Datum und Dauer, Regelsatz, Plätze und Punkte, je Runde Züge, Ziehquelle, Joker-Nutzung, gelegte Kombinationen und Restkarten; Mitspieler mit Konto über ihre Konto-ID, Gäste ohne Namen | persönliche Statistik und Abzeichen | bis zur Löschung des Kontos |
 | Zeitstempel „Spiel verlassen“ (ab einer späteren Version) | Fairness-Markierung (mehr als 6 Mal in 3 Monaten) | [Dauer festlegen] |
 
 **Nicht** gespeichert werden: E-Mail-Adressen, Klarnamen, Partien des Punktezählers

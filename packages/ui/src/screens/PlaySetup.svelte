@@ -118,7 +118,8 @@
       },
       play.secureRandom,
     );
-    await app.savePlay(game);
+    // The account's server receives the statistics of this game.
+    await app.savePlay({ ...game, serverUrl: account.serverUrl });
     app.replace({ name: 'play', id: game.id });
   }
 </script>

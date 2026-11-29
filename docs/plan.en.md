@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.19 · App: 2.2.0 (beta) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.19 · App: 2.3.0 (beta) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -202,7 +202,7 @@ Play rummy by the rulebook on **one device** against real people. At least **one
 | **2.3** ✅ | Challenges: button on the hand-over screen until the next player draws, taking back wrong moves, false challenges in the log; option 9.9 | 2.0.0 |
 | **2.4** ✅ | Options 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; turn timer 9.3 (default 60 s) with expiry 4.1; leaving 8.1. Server: `http://` on the HTTPS port is redirected with **308** to `https://` (same host, port, path); plus **HSTS** (this host name only, no subdomains, can be switched off in `.env`) | 2.1.0 |
 | **2.5** ✅ | Robber rummy 9.1 (button "Rearrange", table cards onto a workbench, discard only with an empty workbench), practice mode 9.14 (open cards, hints a–e) – details in rulebook v0.5 | 2.2.0 |
-| **2.6** | Statistics: server tables, upload/sync, statistics screen, badges | 2.3.0 |
+| **2.6** ✅ | Statistics: server tables, upload/sync, statistics screen, badges | 2.3.0 |
 | **2.7** | Other players with an account via QR code from their own phone | 2.4.0 |
 
 Intermediate versions are published as betas on `beta`; the project owner releases versions as stable on `main`. **2.0.0** is stable; **2.1.0 to 2.3.0 are betas**, the **next stable version is the end of phase 2 (2.4.0)**.
@@ -254,7 +254,8 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 - In phase 2 **visible only to yourself**.
 - Guest statistics stay on the device; score-keeper games never count.
 - **Several accounts on one device** (phase 2): other players join a game with their account by scanning a **QR code** from the playing device with the app on **their own phone**. The code is short-lived and valid once; the server links the account to the game; no password is ever typed on someone else's device. Without their own phone (or without a connection at the start) they play as guests.
-- Stored per game: mode (local/online), rule set (options), start/end, rounds; per player place (shared on ties), total and round points; events such as going out (round), instant hand, false melds, leaving.
+- Stored per game (a summary, **no** full move history): mode (local/online), rule set (options), start/end and duration of game and rounds; per player place (shared on ties), total and round points, **cards left at the end of each round**; events such as going out (round), instant hand, false melds, leaving; per round and player the **number of turns**, **where they drew from** (draw/discard pile), **joker use** (laid, swapped, discarded) and **combinations laid** (kind, length). Guests only appear as "guest 1, guest 2 …" without names.
+- Only **finished** games are uploaded (no practice games); without a connection they wait in a queue and are sent later. Games already finished on the device are uploaded once. New badges are shown at the end of a game.
 - **Figures** (all filterable by period – all time, year, 3 months – and rule set):
   - Overview: games, wins, win rate; average place; average points per game; best and worst game; current and longest winning streak.
   - Per round (3 in a run, 3 of a kind, 3/3, 4 in a run, 4 of a kind, 4/4, 7 in a row, Hand): how often you went out; average penalty points; strongest and weakest round.

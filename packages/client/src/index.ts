@@ -11,6 +11,8 @@ import {
   RecoverResponse,
   RegisterResponse,
   ExportResponse,
+  UploadGameResponse,
+  type GameSummaryInput,
   type ChangePasswordRequest,
   type DeleteAccountRequest,
   type LoginRequest,
@@ -164,4 +166,21 @@ export class RommeClient {
   deleteAccount(body: DeleteAccountRequest) {
     return this.request('DELETE', '/me', null, body, true);
   }
+  /** Statistics: upload the summary of a finished game (once; repeats are ignored). */
+  uploadGame(summary: GameSummaryInput) {
+    return this.request('POST', '/games', UploadGameResponse, summary, true);
+  }
+  /** Personal statistics and badges. `ruleSet`: 'all', 'standard', … */
+  stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all') {
+    const q = new URLSearchParams({ period, ruleSet });
+    return this.request('GET', `/me/stats?${q}`, null, undefined, true) as Promise<StatsResponse>;
+  }
+}
+
+/** Answer of GET /me/stats (computed with @romme/core). */
+export interface StatsResponse {
+  stats: Record<string, unknown> & { games: number };
+  badges: { id: string; tiers: number[]; value: number; reached: number; later?: boolean }[];
+  ruleSets: string[];
+  names: Record<string, string>;
 }

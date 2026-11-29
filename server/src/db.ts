@@ -34,10 +34,22 @@ export interface LeaveEventsTable {
   left_at: Timestamp;
 }
 
+export interface GamesTable {
+  id: Generated<number>;
+  user_id: string;
+  client_game_id: string;
+  finished_at: Timestamp;
+  rule_set: string;
+  /** A GameSummary (see @romme/core). */
+  summary: ColumnType<unknown, string, string>;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
   leave_events: LeaveEventsTable;
+  games: GamesTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

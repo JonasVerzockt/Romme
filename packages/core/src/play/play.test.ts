@@ -25,6 +25,11 @@ import {
   TurnError,
   buildMeld,
   arrangeRun,
+  computeBadges,
+  computeStats,
+  newBadges,
+  ruleSetKey,
+  summarizeGame,
   canLayAllButOne,
   cardsInCombinations,
   contractStatus,
@@ -650,5 +655,63 @@ describe('practice hints (9.14)', () => {
     expect(layoffTargets([run, set], [c('J', 'spades')], r)).toEqual(['m1']);
     expect(layoffTargets([run, set], [c('9', 'spades')], r)).toEqual(['m1']); // swap for the joker
     expect(layoffTargets([run, set], [c('Q', 'diamonds')], r)).toEqual(['m2']);
+  });
+});
+
+describe('statistics (2.6)', () => {
+  const finishedGame = (winnerIsA: boolean, finishedAt: string, extra: Partial<PlayGame['options']> = {}) => {
+    let g = setup({ a: [c('5', 'hearts'), c('6', 'hearts'), c('7', 'hearts'), c('2', 'clubs')], b: [J(), c('A', 'spades')], c: [c('K', 'diamonds')] }, { options: extra });
+    g = { ...g, id: finishedAt, rounds: g.rounds.slice(0, 1), players: g.players.map((p) => (p.id === 'a' ? { ...p, accountId: 'acc-a' } : p)) };
+    g = { ...g, round: { ...g.round!, turns: { a: 1, b: 1, c: 1 } } };
+    if (winnerIsA) {
+      g = playTurn(g, 'a', { actions: [{ type: 'meld', meld: { kind: 'run', cards: [c('5', 'hearts'), c('6', 'hearts'), c('7', 'hearts')] } }], discard: c('2', 'clubs') }, finishedAt);
+    } else {
+      g = { ...g, round: { ...g.round!, phase: 'over', winner: 'c', hands: { ...g.round!.hands, c: [] } } };
+    }
+    return finishRound(g, rng, finishedAt);
+  };
+
+  it('summarises a finished game without guest names; practice games do not count', () => {
+    const g = finishedGame(true, '2026-11-01T10:00:00Z');
+    const s = summarizeGame(g)!;
+    expect(s.ruleSet).toBe('rounds:run3'); // only one round in this test game
+    expect(ruleSetKey(g.options, standardRounds())).toBe('standard');
+    expect(s.players.map((p) => [p.accountId, p.guest, p.place])).toEqual([
+      ['acc-a', null, 1],
+      [null, 1, 3],
+      [null, 2, 2],
+    ]);
+    expect(JSON.stringify(s)).not.toContain('Ben');
+    expect(s.rounds[0]!.players[0]).toMatchObject({ points: 0, turns: 1, melds: [{ kind: 'run', length: 3 }] });
+    expect(s.rounds[0]!.players[1]!.cardsLeft).toEqual([J(), c('A', 'spades')]);
+    expect(summarizeGame({ ...g, options: { ...g.options, practiceMode: true } })).toBeNull();
+    expect(ruleSetKey({ ...g.options, robberRummy: true }, g.rounds)).toBe('robberRummy|rounds:run3');
+  });
+
+  it('computes figures and badges for an account', () => {
+    const games = [
+      finishedGame(true, '2026-09-01T10:00:00Z'),
+      finishedGame(true, '2026-10-01T10:00:00Z'),
+      finishedGame(false, '2026-11-01T10:00:00Z'),
+    ].map((g) => summarizeGame(g)!);
+    const st = computeStats(games, 'acc-a', { period: 'all', ruleSet: 'all', now: '2026-11-29T00:00:00Z' });
+    expect(st.games).toBe(3);
+    expect(st.wins).toBe(2);
+    expect(st.longestStreak).toBe(2);
+    expect(st.currentStreak).toBe(0);
+    expect(st.perRound[0]).toMatchObject({ contract: 'run3', played: 3, wentOut: 2 });
+    expect(st.runsLaid).toBe(2);
+    expect(st.gamesPerMonth).toEqual([
+      { month: '2026-09', games: 1 },
+      { month: '2026-10', games: 1 },
+      { month: '2026-11', games: 1 },
+    ]);
+    expect(computeStats(games, 'acc-a', { period: '3months', ruleSet: 'all', now: '2026-12-15T00:00:00Z' }).games).toBe(2);
+    const badges = computeBadges(games, 'acc-a');
+    expect(badges.find((b) => b.id === 'firstWin')!.reached).toBe(1);
+    expect(badges.find((b) => b.id === 'cleanGame')!.reached).toBe(1);
+    expect(badges.find((b) => b.id === 'regular')!.reached).toBe(0);
+    const before = computeBadges(games.slice(0, 0), 'acc-a');
+    expect(newBadges(before, badges).map((b) => b.id)).toEqual(['firstGame', 'firstWin', 'instantHand', 'cleanGame']);
   });
 });

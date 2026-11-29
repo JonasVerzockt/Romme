@@ -209,6 +209,7 @@ export type ErrorCode =
   | 'invalid_credentials'
   | 'name_reserved'
   | 'app_outdated'
+  | 'not_your_game'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
@@ -238,6 +239,71 @@ export const ExportResponse = z.object({
     z.object({ createdAt: z.string(), lastUsedAt: z.string(), expiresAt: z.string(), current: z.boolean() }),
   ),
   leaveEvents: z.array(z.object({ gameId: z.string(), leftAt: z.string() })),
+  /** Summaries of finished games (statistics, from 2.3.0). */
+  games: z.array(z.unknown()).optional(),
   notStored: z.array(z.string()),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;
+
+// ---------------------------------------------------------------------------
+// Statistics (phase 2.6): game summaries and personal statistics
+// ---------------------------------------------------------------------------
+
+const Iso = z.string().max(40);
+const MeldStat = z.object({ kind: z.enum(['run', 'set']), length: z.number().int().min(1).max(110) });
+const RoundPlayer = z.object({
+  points: z.number().int().min(0).max(100_000),
+  cardsLeft: z.array(z.number().int().min(0).max(109)).max(110),
+  turns: z.number().int().min(0).max(10_000),
+  drawPile: z.number().int().min(0).max(10_000),
+  drawDiscard: z.number().int().min(0).max(10_000),
+  jokersLaid: z.number().int().min(0).max(110),
+  jokersSwapped: z.number().int().min(0).max(110),
+  jokersDiscarded: z.number().int().min(0).max(110),
+  melds: z.array(MeldStat).max(110),
+});
+
+/** What the app uploads for a finished game (see @romme/core summarizeGame). */
+export const GameSummarySchema = z.object({
+  formatVersion: z.literal(1),
+  gameId: z.string().min(1).max(64),
+  startedAt: Iso,
+  finishedAt: Iso,
+  ruleSet: z.string().min(1).max(300),
+  players: z
+    .array(
+      z.object({
+        accountId: z.string().max(20).nullable(),
+        guest: z.number().int().min(1).max(8).nullable(),
+        place: z.number().int().min(1).max(8),
+        total: z.number().int().min(0).max(1_000_000),
+        left: z.boolean(),
+      }),
+    )
+    .min(2)
+    .max(8),
+  rounds: z
+    .array(
+      z.object({
+        contract: z.string().max(20),
+        isHand: z.boolean(),
+        winner: z.number().int().min(0).max(7).nullable(),
+        instantHand: z.boolean(),
+        startedAt: Iso.optional(),
+        endedAt: Iso.optional(),
+        players: z.array(RoundPlayer.nullable()).max(8),
+      }),
+    )
+    .max(40),
+  falseChallenges: z.array(z.number().int().min(0).max(10_000)).max(8),
+});
+export type GameSummaryInput = z.infer<typeof GameSummarySchema>;
+
+/** Answer to an upload: badges reached by this game. */
+export const UploadGameResponse = z.object({
+  stored: z.boolean(),
+  newBadges: z.array(z.object({ id: z.string(), reached: z.number(), tiers: z.array(z.number()) })),
+});
+export type UploadGameResponse = z.infer<typeof UploadGameResponse>;
+
+export const StatsPeriod = z.enum(['all', 'year', '3months']);

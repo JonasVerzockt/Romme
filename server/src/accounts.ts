@@ -31,6 +31,7 @@ import {
   needsRehash,
   verifySecret,
 } from './secrets';
+import { gameRoutes, loadSummaries } from './games';
 import { isNameReserved } from './owner';
 import { createSession, deleteAllSessions, deleteSession, resolveSession } from './sessions';
 
@@ -275,6 +276,7 @@ export async function accountRoutes(
         current: s.token_hash === current,
       })),
       leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at) })),
+      games: await loadSummaries(db, userId),
       notStored: [
         'email address',
         'IP addresses (only kept briefly in memory for rate limits)',
@@ -295,9 +297,12 @@ export async function accountRoutes(
     if (!(await verifySecret(user.password_hash, password))) {
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // Sessions and leave events are removed by ON DELETE CASCADE.
+    // Sessions, leave events and game summaries are removed by ON DELETE CASCADE.
     await db.deleteFrom('users').where('id', '=', req.userId!).execute();
     req.log.info('Account deleted');
     return reply.code(204).send();
   });
+
+  // ---- statistics (phase 2.6) ----
+  await gameRoutes(app, db, authed);
 }

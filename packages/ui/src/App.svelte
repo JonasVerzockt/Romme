@@ -14,6 +14,7 @@
   import Credentials from './screens/Credentials.svelte';
   import PlaySetup from './screens/PlaySetup.svelte';
   import Play from './screens/Play.svelte';
+  import Stats from './screens/Stats.svelte';
 
   let { app }: { app: AppState } = $props();
   const screen = $derived(app.screen);
@@ -71,6 +72,8 @@
       <PlaySetup {app} />
     {:else if screen.name === 'play'}
       <Play {app} id={screen.id} />
+    {:else if screen.name === 'stats'}
+      <Stats {app} />
     {/if}
   {/key}
 </div>

@@ -1,4 +1,4 @@
-import type { play, RoundDef, ScoreGame } from '@romme/core';
+import { play, type RoundDef, type ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
 import { ApiError, RommeClient } from '@romme/client';
 import { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
@@ -19,6 +19,7 @@ export type Screen =
   | { name: 'account' }
   | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean }
   | { name: 'playSetup' }
+  | { name: 'stats' }
   | { name: 'play'; id: string };
 
 /** How this installation gets new versions (null: the web version, which updates itself). */
@@ -137,8 +138,10 @@ export class AppState {
   }
 
   async setAccount(account: StoredAccount | null): Promise<void> {
+    const signedIn = !this.account && !!account;
     this.account = account;
     await this.updateSettings({ account: account ?? undefined });
+    if (signedIn) void this.uploadFinishedGames();
   }
 
   get screen(): Screen {
@@ -188,7 +191,7 @@ export class AppState {
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
     this.betaUpdates = s.betaUpdates ?? false;
-    void this.refreshAccount();
+    void this.refreshAccount().then(() => this.uploadFinishedGames());
     void this.checkServer();
   }
 
@@ -274,6 +277,50 @@ export class AppState {
       this.error = String(e);
       throw e;
     }
+  }
+
+  private uploading = false;
+
+  /** Label of a badge (with its tier, e.g. "Stammspieler 50"). */
+  badgeLabel(id: string, reached: number, tiers: number[]): string {
+    const name = this.t(`badge.${id}` as MessageKey);
+    return tiers.length > 1 && reached > 0 ? `${name} ${tiers[reached - 1]}` : name;
+  }
+
+  /**
+   * Statistics: uploads every finished game of the signed-in account that is
+   * not on the server yet (practice games never). Without a connection the
+   * games simply wait for the next try (app start, sign-in, end of a game).
+   */
+  async uploadFinishedGames(): Promise<void> {
+    const acc = this.account;
+    if (!acc || this.uploading) return;
+    this.uploading = true;
+    const earned: string[] = [];
+    try {
+      for (const g of [...this.plays]) {
+        if (!g.finished || g.uploadedAt || g.options.practiceMode) continue;
+        if (!g.players.some((p) => p.accountId === acc.accountId)) continue;
+        if ((g.serverUrl ?? acc.serverUrl) !== acc.serverUrl) continue;
+        const summary = play.summarizeGame(g);
+        if (!summary) continue;
+        try {
+          const res = await this.client(acc.serverUrl).uploadGame(summary);
+          await this.savePlay({ ...g, uploadedAt: new Date().toISOString() });
+          for (const b of res.newBadges) earned.push(this.badgeLabel(b.id, b.reached, b.tiers));
+        } catch (e) {
+          // Offline or server trouble: try again later. A game the server refuses for good is marked too.
+          if (e instanceof ApiError && (e.code === 'validation_failed' || e.code === 'not_your_game')) {
+            await this.savePlay({ ...g, uploadedAt: `refused:${new Date().toISOString()}` });
+            continue;
+          }
+          break;
+        }
+      }
+    } finally {
+      this.uploading = false;
+    }
+    if (earned.length) this.notice = this.t('stats.newBadges', { badges: earned.join(', ') });
   }
 
   playGame(id: string): play.PlayGame | undefined {
