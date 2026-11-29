@@ -20,7 +20,7 @@ Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur
 | Daten | Zweck | Speicherdauer |
 |---|---|---|
 | Konto-ID (zufällig erzeugt, z. B. `bako-tiru-57`) | Anmeldung | bis zur Löschung des Kontos |
-| Anzeigename (3–12 Zeichen, frei gewählt) | Anzeige gegenüber anderen Spielern | bis zur Löschung des Kontos |
+| Anzeigename (3–16 Zeichen, frei gewählt) | Anzeige gegenüber anderen Spielern | bis zur Löschung des Kontos |
 | Passwort – nur als Argon2id-Hash | Anmeldung | bis zur Löschung oder Änderung |
 | Wiederherstellungscode – nur als Argon2id-Hash | Passwort zurücksetzen | bis zur Löschung oder Erneuerung |
 | Sitzungen (Hash des Anmelde-Tokens, Erstellungs-, Nutzungs- und Ablaufzeitpunkt) | angemeldet bleiben | bis 90 Tage nach der letzten Nutzung oder bis zur Abmeldung |

@@ -161,6 +161,22 @@ export class AppState {
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
     this.betaUpdates = s.betaUpdates ?? false;
+    void this.refreshAccount();
+  }
+
+  /** Updates name and role (owner badge) of the signed-in account from its server, quietly. */
+  async refreshAccount(): Promise<void> {
+    const acc = this.account;
+    if (!acc) return;
+    try {
+      const me = await this.client(acc.serverUrl).me();
+      if (this.account !== acc) return; // signed out or switched meanwhile
+      if (me.displayName !== acc.displayName || me.role !== acc.role) {
+        await this.setAccount({ ...acc, displayName: me.displayName, role: me.role });
+      }
+    } catch {
+      // offline or session expired: keep what we have
+    }
   }
 
   /** Whether this platform installs updates via the update check (not the web version). */

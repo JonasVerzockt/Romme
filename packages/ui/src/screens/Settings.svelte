@@ -48,7 +48,9 @@
       const url = normalizeServerUrl(input);
       const info = await app.client(url).info();
       input = url;
-      message = { ok: true, text: app.t('settings.testOk', { version: info.version, registration: info.registration }) };
+      const ok = app.t('settings.testOk', { version: info.version, registration: info.registration });
+      const owner = info.owner ? ` ${app.t('settings.testOwner', { name: info.owner.displayName })}` : '';
+      message = { ok: true, text: ok + owner };
     } catch (e) {
       message = { ok: false, text: app.errorText(e) };
     } finally {

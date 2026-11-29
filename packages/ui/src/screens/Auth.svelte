@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PASSWORD_MIN_LENGTH } from '@romme/api';
+  import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, PASSWORD_MIN_LENGTH } from '@romme/api';
   import { onMount } from 'svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
@@ -53,6 +53,7 @@
           serverUrl: app.serverUrl,
           accountId: me.accountId,
           displayName: me.displayName,
+          role: me.role,
           token: r.session.token,
           expiresAt: r.session.expiresAt,
         });
@@ -75,6 +76,7 @@
           serverUrl: app.serverUrl,
           accountId: me.accountId,
           displayName: me.displayName,
+          role: me.role,
           token: r.session.token,
           expiresAt: r.session.expiresAt,
         });
@@ -112,7 +114,7 @@
     {#if mode === 'register'}
       <label class="field">
         <span>{app.t('auth.displayName')}</span>
-        <input type="text" autocomplete="nickname" minlength="3" maxlength="12" required bind:value={displayName} />
+        <input type="text" autocomplete="nickname" minlength={DISPLAY_NAME_MIN} maxlength={DISPLAY_NAME_MAX} required bind:value={displayName} />
       </label>
       <p class="hint">{app.t('auth.displayNameHint')}</p>
     {:else}

@@ -27,6 +27,8 @@ export const InfoResponse = z.object({
   registration: RegistrationMode,
   /** Link to the operator's privacy policy, if configured. */
   privacyUrl: z.string().url().nullable().optional(),
+  /** The operator's account, if one is marked as owner (`romme-admin set-owner`). */
+  owner: z.object({ displayName: z.string() }).nullable().optional(),
 });
 export type InfoResponse = z.infer<typeof InfoResponse>;
 
@@ -47,7 +49,7 @@ export type ErrorResponse = z.infer<typeof ErrorResponse>;
 export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;
 export const DISPLAY_NAME_MIN = 3;
-export const DISPLAY_NAME_MAX = 12;
+export const DISPLAY_NAME_MAX = 16;
 
 /** Account IDs look like "bako-tiru-57": two syllable groups and two digits. */
 export const ACCOUNT_ID_PATTERN = /^[a-z]{4}-[a-z]{4}-\d{2}$/;
@@ -67,6 +69,40 @@ export const DisplayName = z
   .transform((s) => s.trim().replace(/\s+/g, ' '))
   .refine((s) => !CONTROL_CHARS.test(s), 'invalid_characters')
   .refine((s) => charCount(s) >= DISPLAY_NAME_MIN && charCount(s) <= DISPLAY_NAME_MAX, 'invalid_length');
+
+/**
+ * Comparison form of a display name, used to keep the owner's name for the
+ * owner: Unicode-normalised (NFKC), lower case, common look-alike characters
+ * folded (Cyrillic/Greek letters, 0→o, 1→l, …), only letters and digits kept.
+ * "J0nas", "jonas!" and "ЈОNAS" all become "jonas".
+ */
+export function nameKey(name: string): string {
+  const folded = name.normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFKC').toLowerCase();
+  let out = '';
+  for (const ch of folded) {
+    const mapped = LOOKALIKES[ch] ?? ch;
+    if (/^[\p{L}\p{N}]$/u.test(mapped)) out += mapped;
+  }
+  return out;
+}
+
+const LOOKALIKES: Record<string, string> = {
+  // digits that read as letters
+  '0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b',
+  i: 'l', // "I"/"l"/"1" look the same in many fonts
+  // Cyrillic
+  а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x',
+  і: 'l', ј: 'j', ѕ: 's', ԁ: 'd', ԛ: 'q', ԝ: 'w',
+  // Greek
+  α: 'a', β: 'b', ε: 'e', η: 'n', ι: 'l', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x',
+};
+
+/** Text that would look like the owner badge; not allowed in display names. */
+export function looksLikeOwnerBadge(name: string): boolean {
+  if (/[\u2713\u2714\u2611\u2705\u{1F5F8}]/u.test(name)) return true; // check marks
+  const key = nameKey(name);
+  return ['betrelber', 'operator', 'owner'].some((w) => key.includes(w)); // "betreiber" after i→l folding
+}
 
 export const Password = z
   .string()
@@ -122,10 +158,15 @@ export const RecoverResponse = z.object({
 });
 export type RecoverResponse = z.infer<typeof RecoverResponse>;
 
+export const AccountRole = z.enum(['user', 'owner']);
+export type AccountRole = z.infer<typeof AccountRole>;
+
 export const MeResponse = z.object({
   accountId: z.string(),
   displayName: z.string(),
   createdAt: z.string(),
+  /** 'owner' = the server's operator (verified badge). Older servers do not send it. */
+  role: AccountRole.default('user'),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 
@@ -145,6 +186,7 @@ export type ErrorCode =
   | 'registration_closed'
   | 'registration_invite_only'
   | 'invalid_credentials'
+  | 'name_reserved'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
@@ -168,6 +210,7 @@ export const ExportResponse = z.object({
     displayName: z.string(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    role: AccountRole.optional(),
   }),
   sessions: z.array(
     z.object({ createdAt: z.string(), lastUsedAt: z.string(), expiresAt: z.string(), current: z.boolean() }),

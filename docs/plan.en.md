@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.15 · App: 1.4.0 · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.16 · App: 1.5.0 · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -163,7 +163,7 @@ The app version goes to **1.1.0** with 1b.
 |---|---|
 | Email | **No email sending.** No email address in the account. |
 | Account ID | **Randomly generated, memorable, not changeable**, e.g. `bako-tiru-57` (two syllable groups + two digits; no word list). Used to sign in. |
-| Display name | **3–12 characters**, free choice, may repeat, changeable at any time. |
+| Display name | **3–16 characters** (up to 1.4: 3–12), free choice, may repeat, changeable at any time. |
 | Sign-in | account ID + password. |
 | Password | **15–128 characters**, no composition rules (NIST SP 800-63B-4: at least 15 characters when the password is the only factor). |
 | Sessions | valid for 90 days from last use; "sign out everywhere" available; changing the password signs out other devices. |
@@ -180,6 +180,13 @@ The app version goes to **1.1.0** with 1b.
 | Port | **Not 443, 8443 or 4443.** Default `7843`, configurable via `.env`. The app address is then e.g. `https://romme.example.de:7843`. |
 
 ## Accounts and statistics (server)
+
+### Operator account (from 1.5.0)
+
+- One account per server can be marked as the **operator**; the app then shows "✓ Operator" (account page, home screen, server info).
+- It can only be set with `romme-admin set-owner <account-id>` in the container – never in the app or through the API. The database allows at most one operator.
+- The operator's display name is reserved: compared after Unicode normalisation (NFKC), ignoring case, accents and punctuation, with look-alike characters replaced (Cyrillic/Greek, `0`→`o`, `1`→`l`, …). Names with ✓ or "Betreiber"/"Operator"/"Owner" are blocked for everyone.
+- It applies per server: on someone else's self-hosted server, that server's operator is marked. A cross-server developer badge (signed) would be a later extension.
 
 - **Without an account** (from phase 1b): only the **score keeper** and the **rulebook** can be used; everything stays local.
 - **With an account:** playing (local and multiplayer) and statistics on the server.

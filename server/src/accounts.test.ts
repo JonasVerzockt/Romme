@@ -164,7 +164,7 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
     expect(await db.selectFrom('sessions').selectAll().execute()).toHaveLength(0);
   });
 
-  it('changes the display name (3–12 characters)', async () => {
+  it('changes the display name (3–16 characters)', async () => {
     const r = await register();
     const ok = await app.inject({
       method: 'PATCH', url: '/api/v1/me', payload: { displayName: 'Anna-Lena' },
@@ -217,6 +217,61 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
     expect((await runAdmin(db, ['reset-password', 'zzzz-zzzz-00'])).exitCode).toBe(1);
     expect((await runAdmin(db, ['reset-password', 'kaputt'])).exitCode).toBe(2);
     expect((await runAdmin(db, ['unbekannt'])).exitCode).toBe(2);
+  });
+
+  it('marks the owner only via romme-admin and reserves the owner name', async () => {
+    const owner = await register('Jonas');
+    const other = await register('Anna');
+    const patch = (displayName: string, token: string) =>
+      app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me',
+        payload: { displayName },
+        headers: { authorization: `Bearer ${token}` },
+      });
+    expect((await get('/me', owner.session.token)).json().role).toBe('user');
+    expect((await get('/info')).json().owner).toBeNull();
+    // The API cannot set the role.
+    const sneaky = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/me',
+      payload: { displayName: 'Anna', role: 'owner' },
+      headers: { authorization: `Bearer ${other.session.token}` },
+    });
+    expect(sneaky.statusCode).toBe(200);
+    expect(sneaky.json().role).toBe('user');
+
+    const set = await runAdmin(db, ['set-owner', owner.accountId]);
+    expect(set.exitCode).toBe(0);
+    expect((await get('/me', owner.session.token)).json().role).toBe('owner');
+    expect((await get('/info')).json().owner).toEqual({ displayName: 'Jonas' });
+
+    // Name and look-alikes are reserved for the owner.
+    for (const name of ['Jonas', 'jonas', 'J0nas', 'JONAS!', 'Јonas', 'Jönas']) {
+      const res = await post('/auth/register', { displayName: name, password: PW });
+      expect(res.statusCode, name).toBe(409);
+      expect(res.json().error).toBe('name_reserved');
+      expect((await patch(name, other.session.token)).statusCode, name).toBe(409);
+    }
+    // Names that imitate the badge are refused for everyone.
+    for (const name of ['Betreiber', 'Anna ✓', 'B3treiber', 'Owner']) {
+      expect((await post('/auth/register', { displayName: name, password: PW })).statusCode, name).toBe(409);
+    }
+    // The owner may keep and change its own name; the new name is then reserved.
+    expect((await patch('Jonas', owner.session.token)).statusCode).toBe(200);
+    expect((await patch('Jonny', owner.session.token)).statusCode).toBe(200);
+    expect((await patch('Jonas', other.session.token)).statusCode).toBe(200);
+    expect((await patch('Jonny', other.session.token)).statusCode).toBe(409);
+
+    // Only one owner; replacing needs --replace.
+    expect((await runAdmin(db, ['set-owner', other.accountId])).exitCode).toBe(1);
+    expect((await runAdmin(db, ['set-owner', other.accountId, '--replace'])).exitCode).toBe(0);
+    expect((await get('/me', owner.session.token)).json().role).toBe('user');
+    expect((await runAdmin(db, ['show-owner'])).output).toContain(other.accountId);
+    await expect(db.updateTable('users').set({ role: 'owner' }).where('id', '=', owner.accountId).execute()).rejects.toThrow();
+    expect((await runAdmin(db, ['remove-owner'])).exitCode).toBe(0);
+    expect((await get('/info')).json().owner).toBeNull();
+    expect((await runAdmin(db, ['set-owner', 'zzzz-zzzz-00'])).exitCode).toBe(1);
   });
 
   it('exports all stored data without secrets', async () => {

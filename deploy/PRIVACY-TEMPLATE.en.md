@@ -19,7 +19,7 @@ This server provides accounts for the Rommé app. **Only** the following is stor
 | Data | Purpose | Retention |
 |---|---|---|
 | Account ID (randomly generated, e.g. `bako-tiru-57`) | sign-in | until the account is deleted |
-| Display name (3–12 characters, freely chosen) | shown to other players | until the account is deleted |
+| Display name (3–16 characters, freely chosen) | shown to other players | until the account is deleted |
 | Password – only as an Argon2id hash | sign-in | until deleted or changed |
 | Recovery code – only as an Argon2id hash | password reset | until deleted or renewed |
 | Sessions (hash of the sign-in token, created/used/expiry times) | staying signed in | up to 90 days after last use, or until sign-out |

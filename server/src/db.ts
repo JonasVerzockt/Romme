@@ -12,6 +12,8 @@ export interface UsersTable {
   display_name: string;
   password_hash: string;
   recovery_hash: string;
+  /** 'owner' only via romme-admin set-owner, never through the API. */
+  role: ColumnType<'user' | 'owner', 'user' | 'owner' | undefined, 'user' | 'owner'>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

@@ -1,6 +1,6 @@
 {
   "name": "romme",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Rommé score keeper and (later) game – modular monorepo",
   "license": "MIT",

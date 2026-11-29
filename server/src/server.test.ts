@@ -77,7 +77,7 @@ describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
   });
 
   it('applies migrations once and is idempotent', async () => {
-    expect(await migrateToLatest(db)).toEqual(['0001_initial']);
+    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role']);
     expect(await migrateToLatest(db)).toEqual([]);
     const tables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables where table_schema = 'public' order by table_name`.execute(db);
@@ -86,12 +86,13 @@ describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
     );
   });
 
-  it('enforces display name length 3–12', async () => {
+  it('enforces display name length 3–16', async () => {
     const insert = (id: string, name: string) =>
       db.insertInto('users').values({ id, display_name: name, password_hash: 'x', recovery_hash: 'y' }).execute();
     await expect(insert('ab', 'Jo')).rejects.toThrow();
-    await expect(insert('cd', 'Dreizehnzeich')).rejects.toThrow();
+    await expect(insert('cd', 'Siebzehnzeichen!!')).rejects.toThrow();
     await insert('ef', 'Jonas');
+    await insert('gh', 'JonasVerzockt'); // 13 characters, allowed since 1.5.0
     await db.deleteFrom('users').execute();
   });
 

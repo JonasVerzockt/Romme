@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.15 · App: 1.4.0 · Regeln: [regeln.md](regeln.md)
+> Status: Entwurf v0.16 · App: 1.5.0 · Regeln: [regeln.md](regeln.md)
 
 ## Ziele
 
@@ -163,7 +163,7 @@ Die App-Version steigt mit 1b auf **1.1.0**.
 |---|---|
 | E-Mail | **Kein E-Mail-Versand.** Keine E-Mail-Adresse im Konto. |
 | Konto-ID | **Zufällig erzeugt, merkbar, nicht änderbar**, z. B. `bako-tiru-57` (zwei Silbengruppen + zwei Ziffern; ohne Wortliste). Dient zur Anmeldung. |
-| Anzeigename | **3–12 Zeichen**, frei wählbar, darf doppelt vorkommen, jederzeit änderbar. |
+| Anzeigename | **3–16 Zeichen** (bis 1.4: 3–12), frei wählbar, darf doppelt vorkommen, jederzeit änderbar. |
 | Anmeldung | Konto-ID + Passwort. |
 | Passwort | **15–128 Zeichen**, keine Zusammensetzungsregeln (NIST SP 800-63B-4: mindestens 15 Zeichen, wenn das Passwort der einzige Faktor ist). |
 | Sitzungen | 90 Tage gültig ab letzter Nutzung; „überall abmelden“ möglich; Passwortänderung meldet andere Geräte ab. |
@@ -180,6 +180,13 @@ Die App-Version steigt mit 1b auf **1.1.0**.
 | Port | **Nicht 443, 8443 oder 4443.** Standard `7843`, per `.env` änderbar. Die App-Adresse lautet dann z. B. `https://romme.example.de:7843`. |
 
 ## Konten und Statistik (Server)
+
+### Betreiber-Konto (ab 1.5.0)
+
+- Ein Konto pro Server kann als **Betreiber** gekennzeichnet werden; die App zeigt dann „✓ Betreiber“ (Kontoseite, Startseite, Server-Info).
+- Setzen nur mit `romme-admin set-owner <konto-id>` im Container – nie über App oder API. Die Datenbank erzwingt höchstens einen Betreiber.
+- Der Anzeigename des Betreibers ist reserviert: Vergleich nach Unicode-Normalisierung (NFKC), ohne Groß/Klein, Akzente, Satzzeichen, mit Ersetzung ähnlich aussehender Zeichen (kyrillisch/griechisch, `0`→`o`, `1`→`l`, …). Namen mit ✓ oder „Betreiber“/„Operator“/„Owner“ sind für alle gesperrt.
+- Gilt je Server: Auf einem fremden, selbst gehosteten Server ist dessen Betreiber gekennzeichnet. Ein serverübergreifendes Entwickler-Abzeichen (signiert) wäre eine spätere Erweiterung.
 
 - **Ohne Konto** (ab Phase 1b): nur **Zähler** und **Regelwerk** nutzbar, alles bleibt lokal.
 - **Mit Konto:** Spielen (lokal und Multiplayer) und Statistik auf dem Server.

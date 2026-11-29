@@ -2,6 +2,7 @@
   import { currentRoundIndex, isFinished, type ScoreGame } from '@romme/core';
   import { LANGUAGES, type Language } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import OwnerBadge from '../components/OwnerBadge.svelte';
   import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -72,7 +73,10 @@
     <h2>{app.t('home.account')}</h2>
     {#if app.account}
       <button class="card account-card" onclick={() => app.go({ name: 'account' })}>
-        {app.t('home.signedInAs', { name: app.account.displayName, id: app.account.accountId })}
+        <span>
+          {app.t('home.signedInAs', { name: app.account.displayName, id: app.account.accountId })}
+          {#if app.account.role === 'owner'}<OwnerBadge {app} />{/if}
+        </span>
       </button>
     {:else}
       <button class="secondary" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>

@@ -9,6 +9,8 @@ export interface StoredAccount {
   serverUrl: string;
   accountId: string;
   displayName: string;
+  /** 'owner' = verified operator of this server (from GET /me). */
+  role?: 'user' | 'owner';
   token: string;
   expiresAt: string;
 }

@@ -152,6 +152,25 @@ docker compose exec server romme-admin help
 docker compose exec server romme-admin reset-password bako-tiru-57
 ```
 
+### Mark your account as the operator
+
+Register in the app first and note your account ID. Then in the container:
+
+```bash
+docker compose exec server romme-admin set-owner bako-tiru-57
+```
+
+- Your account then shows the badge **"✓ Operator"** in the app. The server info
+  (Settings → Test connection) names you as the operator.
+- Your display name is then reserved for you: nobody can use it or a look-alike spelling
+  (e.g. `J0nas`, `JONAS`). Names like "Betreiber"/"Operator" or with ✓ are blocked for everyone.
+- The mark can **only** be set with this command, not in the app or through the API.
+  Setting it needs root access to the container.
+- There is at most one operator. Change: `set-owner <id> --replace`, show: `show-owner`,
+  remove: `remove-owner`.
+- If other accounts already used the name before, the command lists them; they keep it
+  until they change it. The badge still tells you apart.
+
 ## 10. Troubleshooting
 
 | Symptom | Cause / fix |

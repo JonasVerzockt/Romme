@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { PASSWORD_MIN_LENGTH } from '@romme/api';
+  import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, PASSWORD_MIN_LENGTH } from '@romme/api';
   import { ApiError } from '@romme/client';
   import { onMount } from 'svelte';
   import Confirm from '../components/Confirm.svelte';
+  import OwnerBadge from '../components/OwnerBadge.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -53,8 +54,8 @@
       const me = await app.client(app.account!.serverUrl).me();
       // Do not overwrite what the user is typing right now.
       if (!nameEdited) displayName = me.displayName;
-      if (me.displayName !== app.account!.displayName) {
-        await app.setAccount({ ...app.account!, displayName: me.displayName });
+      if (me.displayName !== app.account!.displayName || me.role !== app.account!.role) {
+        await app.setAccount({ ...app.account!, displayName: me.displayName, role: me.role });
       }
     });
   });
@@ -64,7 +65,7 @@
       const me = await app.client(app.account!.serverUrl).updateMe({ displayName });
       displayName = me.displayName;
       nameEdited = false;
-      await app.setAccount({ ...app.account!, displayName: me.displayName });
+      await app.setAccount({ ...app.account!, displayName: me.displayName, role: me.role });
       message = { ok: true, text: app.t('account.nameSaved') };
     });
 
@@ -135,10 +136,14 @@
       <dd>{app.account.serverUrl}</dd>
     </dl>
 
+    {#if app.account.role === 'owner'}
+      <p class="banner ok"><OwnerBadge {app} /> {app.t('owner.youAre')}</p>
+    {/if}
+
     <section>
       <label class="field">
         <span>{app.t('account.displayName')}</span>
-        <input type="text" minlength="3" maxlength="12" bind:value={displayName} oninput={() => (nameEdited = true)} />
+        <input type="text" minlength={DISPLAY_NAME_MIN} maxlength={DISPLAY_NAME_MAX} bind:value={displayName} oninput={() => (nameEdited = true)} />
       </label>
       <button class="secondary" disabled={busy || displayName.trim() === app.account.displayName} onclick={saveName}>
         {app.t('account.saveName')}
@@ -167,7 +172,7 @@
       <h2>{app.t('account.privacy')}</h2>
       <button class="secondary" disabled={busy} onclick={exportData}>{app.t('account.export')}</button>
       {#if privacyUrl}
-        <a href={privacyUrl} target="_blank" rel="noopener noreferrer">{app.t('account.privacyPolicy')}</a>
+        <button class="link" onclick={() => app.config.platform.openExternal(privacyUrl!)}>{app.t('account.privacyPolicy')}</button>
       {/if}
       <button class="danger" disabled={busy} onclick={() => ((deleting = true), (deletePassword = ''), (deleteError = null))}>
         {app.t('account.delete')}

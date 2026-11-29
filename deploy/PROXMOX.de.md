@@ -153,6 +153,26 @@ docker compose exec server romme-admin help
 docker compose exec server romme-admin reset-password bako-tiru-57
 ```
 
+### Dein Konto als Betreiber kennzeichnen
+
+Registriere dich zuerst in der App und notiere deine Konto-ID. Dann im Container:
+
+```bash
+docker compose exec server romme-admin set-owner bako-tiru-57
+```
+
+- Dein Konto zeigt danach in der App das Abzeichen **„✓ Betreiber“**. Die Server-Info
+  (Einstellungen → Verbindung testen) nennt dich als Betreiber.
+- Dein Anzeigename ist dann für dich reserviert: Niemand kann ihn oder eine ähnlich
+  aussehende Schreibweise (z. B. `J0nas`, `JONAS`) verwenden. Namen wie „Betreiber“ oder
+  mit ✓ sind für alle gesperrt.
+- Die Kennzeichnung geht **nur** über diesen Befehl, nicht über die App oder die API.
+  Wer sie setzen will, braucht Root-Zugriff auf den Container.
+- Es gibt höchstens einen Betreiber. Wechseln: `set-owner <id> --replace`, anzeigen:
+  `show-owner`, entfernen: `remove-owner`.
+- Haben andere Konten den Namen schon vorher benutzt, listet der Befehl sie auf; sie
+  behalten ihn, bis sie ihn ändern. Das Abzeichen unterscheidet dich trotzdem.
+
 ## 10. Fehlersuche
 
 | Symptom | Ursache / Lösung |

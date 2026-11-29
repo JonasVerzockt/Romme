@@ -6,6 +6,7 @@ import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
+import { findOwner } from './owner';
 import { accountRoutes, ValidationError } from './accounts';
 import type { ServerConfig } from './config';
 import { isDbHealthy, type Database } from './db';
@@ -82,6 +83,10 @@ export function buildApp({ config, db, tls, disableRateLimit = false }: AppOptio
         apiVersion: API_VERSION,
         registration: config.registration,
         privacyUrl: config.privacyUrl ?? null,
+        // Info must keep working while the database is down.
+        owner: await findOwner(db)
+          .then((o) => (o ? { displayName: o.displayName } : null))
+          .catch(() => null),
       };
       return body;
     });

@@ -31,6 +31,7 @@ import {
   needsRehash,
   verifySecret,
 } from './secrets';
+import { isNameReserved } from './owner';
 import { createSession, deleteAllSessions, deleteSession, resolveSession } from './sessions';
 
 declare module 'fastify' {
@@ -95,6 +96,7 @@ export async function accountRoutes(
     if (registration === 'closed') return reply.code(403).send({ error: 'registration_closed' });
     if (registration === 'invite') return reply.code(403).send({ error: 'registration_invite_only' });
     const { displayName, password } = parse(RegisterRequest, req.body);
+    if (await isNameReserved(db, displayName, null)) return reply.code(409).send({ error: 'name_reserved' });
 
     const recoveryCode = generateRecoveryCode();
     const [passwordHash, recoveryHash] = await Promise.all([hashSecret(password), hashSecret(recoveryCode)]);
@@ -181,16 +183,22 @@ export async function accountRoutes(
   const me = async (userId: string): Promise<MeResponse> => {
     const u = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at'])
+      .select(['id', 'display_name', 'created_at', 'role'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
-    return { accountId: u.id, displayName: u.display_name, createdAt: new Date(u.created_at).toISOString() };
+    return {
+      accountId: u.id,
+      displayName: u.display_name,
+      createdAt: new Date(u.created_at).toISOString(),
+      role: u.role,
+    };
   };
 
   app.get(`${API_PREFIX}/me`, authed, async (req) => me(req.userId!));
 
-  app.patch(`${API_PREFIX}/me`, authed, async (req) => {
+  app.patch(`${API_PREFIX}/me`, authed, async (req, reply) => {
     const { displayName } = parse(UpdateMeRequest, req.body);
+    if (await isNameReserved(db, displayName, req.userId!)) return reply.code(409).send({ error: 'name_reserved' });
     await db
       .updateTable('users')
       .set({ display_name: displayName, updated_at: new Date() })
@@ -231,7 +239,7 @@ export async function accountRoutes(
     const userId = req.userId!;
     const user = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at', 'updated_at'])
+      .select(['id', 'display_name', 'created_at', 'updated_at', 'role'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     const sessions = await db
@@ -258,6 +266,7 @@ export async function accountRoutes(
         displayName: user.display_name,
         createdAt: iso(user.created_at),
         updatedAt: iso(user.updated_at),
+        role: user.role,
       },
       sessions: sessions.map((s) => ({
         createdAt: iso(s.created_at),

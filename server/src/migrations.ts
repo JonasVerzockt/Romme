@@ -50,4 +50,25 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('users').execute();
     },
   },
+  '0002_owner_role': {
+    async up(db: Kysely<unknown>) {
+      // Display names: 3–16 characters (was 3–12).
+      await sql`alter table users drop constraint users_display_name_length`.execute(db);
+      await sql`alter table users add constraint users_display_name_length
+        check (char_length(display_name) between 3 and 16)`.execute(db);
+      await db.schema
+        .alterTable('users')
+        .addColumn('role', 'text', (c) => c.notNull().defaultTo('user').check(sql`role in ('user', 'owner')`))
+        .execute();
+      // At most one owner per server, enforced by the database.
+      await sql`create unique index users_single_owner on users (role) where role = 'owner'`.execute(db);
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropIndex('users_single_owner').execute();
+      await db.schema.alterTable('users').dropColumn('role').execute();
+      await sql`alter table users drop constraint users_display_name_length`.execute(db);
+      await sql`alter table users add constraint users_display_name_length
+        check (char_length(display_name) between 3 and 12)`.execute(db);
+    },
+  },
 };
