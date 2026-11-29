@@ -220,6 +220,35 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Classic cards | can also be switched on (from 2.1.0): the public-domain *Vector-Playing-Cards* (Byron Knoll; public domain or WTFPL), source: https://github.com/notpeter/Vector-Playing-Cards – rendered once to small PNGs (`scripts/classic-cards.cjs`, about 0.8 MB instead of 8 MB), loaded only when used |
 | Hand layout | overlapping in one swipeable row; a draft is agreed before building it out |
 
+## Phase 3 – decisions (online play)
+
+| Topic | Decision |
+|---|---|
+| Play style | mainly **live** with turn timer; later as an option **leisurely over hours/days** (needs notifications) |
+| Technology | WebSockets (`@fastify/websocket`, MIT); the **server is the single source of truth**: shuffles, deals, checks every move; everyone only sees their own cards |
+| Finding players | first **private tables** (link/code), then a **public lobby**, finally **automatic matching** by rating |
+| Challenges | not needed online – the server checks every move (9.9 always on) |
+| Lost connection | return possible for up to **5 minutes**, meanwhile the timer plays automatically (4.1); after **5 minutes or 3 missed turns** the player counts as "left" (8.1) |
+| Local + online mixed | no – online everyone has their own device |
+| Communication | **fixed quick messages/emojis**, no free chat. Only an identifier is sent, everyone reads it in their language; speech bubble at the player (~4 s). 18 quick messages: Hello!, Good luck!, Well played!, Congratulations!, Thanks!, Sorry!, One moment …, Be right back, Oh no!, That was close!, Another game?, Bye!, That joker is mine!, That was my card!, Almost out …, Nice move!, Lucky!, Not my day. 12 device emojis: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Can be sent any time, at most 1 per 3 s and 10 per minute; single players or everyone can be muted, setting "quick messages off"; not stored (only passed on live); online only |
+| Spectators | none |
+| Table size online | **2–6 players** |
+| Ranking | OpenSkill as planned; only finished online games with at least 2 accounts |
+| Crossplay | option A (server federation) with a public server list, see "Open questions" |
+
+### Steps of phase 3
+
+| Step | Content | Version |
+|---|---|---|
+| **3.1** | Online foundation: WebSocket connection, **private tables** (create, code/link, waiting room, start by the host), the server plays with the game logic and checks every move, everyone only sees their own cards, turn timer on the server, lost connection (5 minutes / 3 missed turns), quick messages; online games count in the statistics | 3.0.0 |
+| **3.2** | Ranking with OpenSkill: all-time and per quarter, standard rules and per rule set, ranking screen, opt-out, season badges | 3.1.0 |
+| **3.3** | Public lobby with open tables | 3.2.0 |
+| **3.4** | Leisurely play over hours/days, notifications | 3.3.0 |
+| **3.5** | Automatic matching by rating | 3.4.0 |
+| **3.6** | Crossplay (federation) and public server list | 3.5.0 |
+
+Note on 3.1: running tables live only in the server's memory. A server restart (e.g. an update) ends running online games without a result. Finished games are stored in the statistics right away. For 3.4 (leisurely play over days) tables must be stored permanently – to be settled there.
+
 ## Accounts and statistics (server)
 
 ### Operator account (from 1.5.0)

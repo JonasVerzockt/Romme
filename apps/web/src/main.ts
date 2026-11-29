@@ -62,11 +62,13 @@ async function main() {
   });
   await setupPlatform(state);
   // Opened from a scanned join QR code (…/?join=CODE): go straight to joining.
-  const join = new URLSearchParams(location.search).get('join');
-  if (join) {
-    history.replaceState(null, '', location.pathname);
-    state.go({ name: 'join', code: join });
-  }
+  const params = new URLSearchParams(location.search);
+  const join = params.get('join');
+  // Opened from an online table invite (…/?table=CODE): go to online play and take the seat.
+  const table = params.get('table');
+  if (join || table) history.replaceState(null, '', location.pathname);
+  if (join) state.go({ name: 'join', code: join });
+  else if (table) state.go({ name: 'online', code: table });
   if (platform.kind === 'web') registerServiceWorker(() => (state.webUpdateReady = true));
   // Android and Linux app: look for a newer version (at most once a day).
   void state.checkForUpdates();

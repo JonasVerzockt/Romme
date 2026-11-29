@@ -1,0 +1,405 @@
+<script lang="ts">
+  import { QUICK_EMOJIS, QUICK_MESSAGES } from '@romme/api';
+  import { defaultOptions, play, standardRounds, type Suit } from '@romme/core';
+  import type { MessageKey } from '@romme/i18n';
+  import Confirm from '../components/Confirm.svelte';
+  import PlayingCard from '../components/PlayingCard.svelte';
+  import QrCode from '../components/QrCode.svelte';
+  import TopBar from '../components/TopBar.svelte';
+  import type { AppState, OnlineTable } from '../state.svelte';
+
+  let { app, id }: { app: AppState; id: string } = $props();
+
+  const table = $derived<OnlineTable | undefined>(app.liveTables[id]);
+  const me = $derived(app.account?.accountId ?? '');
+  const g = $derived(table?.game ?? null);
+  const name = (uid: string | null | undefined) => table?.seats.find((s) => s.userId === uid)?.name ?? '';
+  const myTurn = $derived(!!g && g.current === me && table?.status === 'playing');
+
+  let staged = $state<play.TurnAction[]>([]);
+  let selected = $state<number[]>([]);
+  let mode = $state<'normal' | 'layoff' | 'take'>('normal');
+  let message = $state<{ ok: boolean; text: string } | null>(null);
+  let askJokerSuit = $state<{ cards: number[]; choices: Record<number, Suit>[] } | null>(null);
+  let quickOpen = $state(false);
+  let confirmLeave = $state(false);
+  let now = $state(Date.now());
+
+  $effect(() => {
+    app.startLive();
+    app.live?.send({ t: 'open', tableId: id });
+    const tick = setInterval(() => (now = Date.now()), 500);
+    return () => clearInterval(tick);
+  });
+
+  // A new turn or round on the server: start building afresh.
+  let lastKey = '';
+  $effect(() => {
+    const key = g ? `${g.roundIndex}:${g.current}:${g.phase}:${g.hand.length}` : '';
+    if (key !== lastKey) {
+      lastKey = key;
+      staged = [];
+      selected = [];
+      mode = 'normal';
+    }
+  });
+
+  // Server refused a move: show why.
+  $effect(() => {
+    const e = app.liveError;
+    if (!e) return;
+    if (e.code === 'rule_violation' && Array.isArray(e.detail)) {
+      const reasons = (e.detail as play.Violation[]).map((v) => app.t(`violation.${v.code}` as MessageKey)).join('; ');
+      message = { ok: false, text: app.t('play.wrongTurn', { reasons }) };
+    } else {
+      message = { ok: false, text: app.t(`live.error.${e.code}` as MessageKey) };
+    }
+    app.liveError = null;
+  });
+
+  /** A minimal local game around my own hand, to preview what I lay before sending it. */
+  const previewGame = $derived.by((): play.PlayGame | null => {
+    if (!table || !g || g.phase !== 'play' || g.current !== me) return null;
+    const players = table.seats.map((s) => ({ id: s.userId, name: s.name, accountId: s.userId }));
+    return {
+      version: 1,
+      id: table.id,
+      createdAt: '',
+      updatedAt: '',
+      players,
+      rounds: standardRounds(),
+      options: { ...defaultOptions(), ...table.options, autoValidation: true },
+      firstDealer: 0,
+      results: [],
+      finished: false,
+      round: {
+        index: g.roundIndex,
+        dealer: 0,
+        drawPile: [],
+        discardPile: [],
+        hands: { [me]: [...g.hand] },
+        melds: g.melds,
+        nextMeldNo: 1000,
+        current: players.findIndex((p) => p.id === me),
+        phase: 'play',
+        turns: { [me]: 1 },
+        cameOut: { ...g.cameOut },
+        drawnFromDiscard: null,
+        pileEmptied: 0,
+        endAfterTurn: false,
+        lastTurn: null,
+        winner: null,
+        instantHand: false,
+        penalties: {},
+        log: [],
+      },
+    };
+  });
+  const preview = $derived.by(() => {
+    if (!previewGame) return null;
+    try {
+      return play.previewActions(previewGame, me, staged);
+    } catch {
+      return null;
+    }
+  });
+  const hand = $derived(play.sortHand(preview?.hand ?? g?.hand ?? [], app.handSort));
+  const melds = $derived(preview?.melds ?? g?.melds ?? []);
+  const bench = $derived(preview?.bench ?? []);
+  // `now` ticks every 500 ms, so clamp to the timer length (never shows 61 s of 60).
+  const secondsLeft = $derived(
+    table?.deadline ? Math.min(table.timerSeconds, Math.max(0, Math.ceil((Date.parse(table.deadline) - now) / 1000))) : null,
+  );
+  const owners = $derived(table ? table.seats.filter((s) => melds.some((m) => m.owner === s.userId)) : []);
+
+  function toggle(card: number) {
+    message = null;
+    selected = selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card];
+  }
+  function stage(action: play.TurnAction) {
+    if (!previewGame) return;
+    try {
+      play.previewActions(previewGame, me, [...staged, action]);
+      staged = [...staged, action];
+      selected = [];
+      mode = action.type === 'take' ? 'take' : 'normal';
+      message = null;
+    } catch (e) {
+      message = { ok: false, text: app.t('play.notAllowed', { reason: e instanceof play.TurnError ? e.code : String(e) }) };
+    }
+  }
+  function layRun() {
+    if (!selected.length) return (message = { ok: false, text: app.t('play.selectCards') });
+    stage({ type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(selected) } });
+  }
+  function laySet(jokerSuits?: Record<number, Suit>) {
+    const cards = askJokerSuit?.cards ?? selected;
+    askJokerSuit = null;
+    if (!cards.length) return (message = { ok: false, text: app.t('play.selectCards') });
+    if (!jokerSuits) {
+      const choices = play.jokerSuitChoices(cards);
+      if (choices.length > 1) return (askJokerSuit = { cards, choices });
+      jokerSuits = choices[0];
+    }
+    stage({ type: 'meld', meld: { kind: 'set', cards, jokerSuits } });
+  }
+  function pickMeld(meld: play.Meld) {
+    if (mode !== 'layoff' || !table) return;
+    if (selected.length === 1 && !play.isJoker(selected[0]!)) {
+      const card = play.cardOf(selected[0]!);
+      const i = meld.cards.findIndex((c, k) => play.isJoker(c) && meld.faces[k]?.rank === card.rank && meld.faces[k]?.suit === card.suit);
+      if (i >= 0) return stage({ type: 'swap', swap: { meldId: meld.id, joker: meld.cards[i]!, card: selected[0]! } });
+    }
+    const rules = { limitedRunLength: !!table.options.limitedRunLength };
+    if (meld.kind === 'run') {
+      const end = play.arrangeRun(selected);
+      const start = play.arrangeRun(selected, true);
+      const atStart = !play.layOff(meld, { meldId: meld.id, cards: end }, rules).check.ok &&
+        play.layOff(meld, { meldId: meld.id, cards: start, atStart: true }, rules).check.ok;
+      return stage({ type: 'layoff', layoff: { meldId: meld.id, cards: atStart ? start : end, atStart } });
+    }
+    stage({ type: 'layoff', layoff: { meldId: meld.id, cards: [...selected] } });
+  }
+  function discard() {
+    if (bench.length) return (message = { ok: false, text: app.t('play.benchNotEmpty') });
+    if (selected.length !== 1) return (message = { ok: false, text: app.t('play.selectOne') });
+    app.live?.send({ t: 'turn', tableId: id, turn: { actions: staged, discard: selected[0]! } as never });
+  }
+  function quick(key: string) {
+    quickOpen = false;
+    app.live?.send({ t: 'quick', tableId: id, key });
+  }
+  const bubble = (uid: string) => {
+    const b = app.liveBubbles[`${id}:${uid}`];
+    if (!b || now - b.at > 4000) return null;
+    return (QUICK_EMOJIS as readonly string[]).includes(b.key) ? b.key : app.t(`quick.${b.key}` as MessageKey);
+  };
+  const link = $derived(table && app.account ? `${app.account.serverUrl}/?table=${table.code}` : '');
+  const format = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
+</script>
+
+<TopBar
+  {app}
+  title={!table
+    ? app.t('live.title')
+    : table.status === 'waiting'
+      ? app.t('live.waitingRoom')
+      : g && g.phase !== 'finished'
+        ? app.t('play.round', { n: g.roundIndex + 1, total: g.totalRounds, contract: g.contract ? app.t(`contract.${g.contract}` as MessageKey) : '' })
+        : app.t('play.gameOver')}
+/>
+
+<main class="content play">
+  {#if message}<p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>{/if}
+  {#if app.liveStatus !== 'online'}<p class="banner warn">{app.t(`live.status.${app.liveStatus}` as MessageKey)}</p>{/if}
+
+  {#if !table}
+    <p class="muted">…</p>
+  {:else if table.status === 'waiting'}
+    <section class="ask join-host">
+      <p>{app.t('live.invite')}</p>
+      <QrCode text={link} label={app.t('playSetup.joinQr')} />
+      <p class="join-code">{format(table.code)}</p>
+    </section>
+    <section>
+      <h2>{app.t('live.players', { n: table.seats.length })}</h2>
+      <ul class="seats">
+        {#each table.seats as s (s.userId)}
+          <li>{s.connected ? '●' : '○'} {s.name}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</li>
+        {/each}
+      </ul>
+      {#if table.hostId === me}
+        <button class="primary big" disabled={table.seats.length < 2} onclick={() => app.live?.send({ t: 'start', tableId: id })}>
+          {app.t('live.start')}
+        </button>
+        {#if table.seats.length < 2}<p class="hint">{app.t('live.needTwo')}</p>{/if}
+      {:else}
+        <p class="hint">{app.t('live.waitHost', { name: name(table.hostId) })}</p>
+      {/if}
+    </section>
+    <button class="link delete-play" onclick={() => (confirmLeave = true)}>{app.t('live.leaveTable')}</button>
+  {:else if g}
+    <div class="others">
+      {#each table.seats as s (s.userId)}
+        <span class:current={g.current === s.userId} class:left={s.left}>
+          <b>{s.name}</b>
+          {#if s.left}{app.t('play.hasLeft')}{:else}{app.t('play.cards', { n: g.handSizes[s.userId] ?? 0 })}{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{s.connected ? '' : ' · ⚡'}{/if}
+          {#if !s.left && bubble(s.userId)}<span class="bubble" role="status">{bubble(s.userId)}</span>{/if}
+        </span>
+      {/each}
+      {#if secondsLeft !== null && g.phase !== 'over'}
+        <span class="timer" class:urgent={secondsLeft <= 10} role="timer">⏱ {secondsLeft} s</span>
+      {/if}
+    </div>
+
+    {#if table.status === 'finished' || g.phase === 'finished'}
+      <table class="scores">
+        <thead><tr><th>{app.t('play.place')}</th><th></th><th class="num">{app.t('play.total')}</th></tr></thead>
+        <tbody>
+          {#each g.standings as s (s.playerId)}
+            <tr class:win={s.place === 1}><td>{s.place}.</td><td>{name(s.playerId)}</td><td class="num">{s.total}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+      <button class="primary big" onclick={() => app.home()}>{app.t('play.home')}</button>
+    {:else if g.phase === 'over' && g.lastRound}
+      <section class="round-over">
+        <h2>{app.t('play.roundOver', { n: g.roundIndex + 1 })}</h2>
+        <p>{g.lastRound.winnerId ? app.t('play.roundWinner', { name: name(g.lastRound.winnerId) }) : app.t('play.roundNoWinner')}</p>
+        <table class="scores">
+          <tbody>
+            {#each Object.entries(g.lastRound.points) as [uid, pts] (uid)}
+              <tr class:win={uid === g.lastRound.winnerId}><td>{name(uid)}</td><td class="num">{pts}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+        <p class="hint">{app.t('live.nextRoundSoon')}</p>
+      </section>
+    {:else}
+      <section class="table">
+        <div class="piles">
+          <button class="pile" disabled={!myTurn || g.phase !== 'draw'} onclick={() => app.live?.send({ t: 'draw', tableId: id, source: 'pile' })} aria-label={app.t('play.drawPile')}>
+            <div class="pc"><PlayingCard card={null} faceDown /></div>
+            <span class="pilecount">{g.drawPileSize}</span>
+          </button>
+          <button class="pile" disabled={!myTurn || g.phase !== 'draw' || g.discardTop === null} onclick={() => app.live?.send({ t: 'draw', tableId: id, source: 'discard' })} aria-label={app.t('play.discardPile')}>
+            {#if g.discardTop !== null}
+              <div class="pc"><PlayingCard card={g.discardTop} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+            {:else}
+              <div class="pc empty"></div>
+            {/if}
+            <span class="pilecount">{app.t('play.discardPile')}</span>
+          </button>
+        </div>
+        {#each owners as owner (owner.userId)}
+          <div class="who">{owner.name}</div>
+          <div class="melds">
+            {#each melds.filter((m) => m.owner === owner.userId) as meld (meld.id)}
+              {#if mode === 'take'}
+                <div class="meld takeable">
+                  {#each meld.cards as c (c)}
+                    <button class="pc small" onclick={() => stage({ type: 'take', take: { meldId: meld.id, cards: [c] } })}>
+                      <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+                    </button>
+                  {/each}
+                </div>
+              {:else}
+                <button class="meld" class:pickable={mode === 'layoff'} disabled={mode !== 'layoff'} onclick={() => pickMeld(meld)}>
+                  {#each meld.cards as c (c)}
+                    <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                  {/each}
+                </button>
+              {/if}
+            {/each}
+          </div>
+        {/each}
+      </section>
+
+      {#if bench.length}
+        <div class="handbar"><span>{app.t('play.bench', { n: bench.length })}</span></div>
+        <div class="hand bench">
+          {#each bench as c (c)}
+            <button class="pc" class:sel={selected.includes(c)} onclick={() => toggle(c)}>
+              <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="handbar">
+        <span>{app.t('play.yourHand', { n: hand.length })}</span>
+        <span>
+          {app.t('play.sort')}:
+          <button class="link" aria-pressed={app.handSort === 'suit'} onclick={() => app.setHandSort('suit')}>{app.t('play.sortSuit')}</button>
+          ·
+          <button class="link" aria-pressed={app.handSort === 'rank'} onclick={() => app.setHandSort('rank')}>{app.t('play.sortRank')}</button>
+        </span>
+      </div>
+      <div class="hand">
+        {#each hand as c (c)}
+          <button class="pc" class:sel={selected.includes(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
+            <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+          </button>
+        {/each}
+      </div>
+
+      {#if !myTurn}
+        <p class="hint">{app.t('live.waitTurn', { name: name(g.current) })}</p>
+      {:else if g.phase === 'draw'}
+        <p class="hint">{app.t('play.drawHint')}</p>
+      {/if}
+
+      {#if askJokerSuit}
+        <div class="ask">
+          <p>{app.t('play.jokerSuit')}</p>
+          <div class="row wrap">
+            {#each askJokerSuit.choices as choice, i (i)}
+              <button class="secondary" onclick={() => laySet(choice)}>
+                {Object.values(choice).map((s) => ({ clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' })[s]).join(' ')}
+              </button>
+            {/each}
+            <button class="link" onclick={() => (askJokerSuit = null)}>{app.t('play.cancel')}</button>
+          </div>
+        </div>
+      {:else if myTurn && g.phase === 'play'}
+        <div class="actions row wrap">
+          <button class="secondary" onclick={layRun}>{app.t('play.layRun')}</button>
+          <button class="secondary" onclick={() => laySet()}>{app.t('play.laySet')}</button>
+          <button class="secondary" class:active={mode === 'layoff'} onclick={() => (mode = mode === 'layoff' ? 'normal' : 'layoff')}>{app.t('play.layOff')}</button>
+          {#if table.options.robberRummy}
+            <button class="secondary" class:active={mode === 'take'} onclick={() => (mode = mode === 'take' ? 'normal' : 'take')}>{app.t('play.take')}</button>
+          {/if}
+          <button class="primary" onclick={discard}>{app.t('play.discard')}</button>
+          {#if staged.length}<button class="link" onclick={() => ((staged = []), (selected = []))}>{app.t('play.undo')}</button>{/if}
+        </div>
+      {/if}
+    {/if}
+
+    {#if table.status === 'playing'}
+      <div class="row wrap">
+        <button class="secondary" onclick={() => (quickOpen = !quickOpen)} aria-expanded={quickOpen}>💬 {app.t('live.quick')}</button>
+        <button class="link delete-play" onclick={() => (confirmLeave = true)}>{app.t('live.leaveGame')}</button>
+      </div>
+      {#if quickOpen}
+        <div class="ask quick-menu">
+          <div class="row wrap">
+            {#each QUICK_EMOJIS as e (e)}<button class="secondary emoji" onclick={() => quick(e)}>{e}</button>{/each}
+          </div>
+          <div class="row wrap">
+            {#each QUICK_MESSAGES as k (k)}<button class="secondary" onclick={() => quick(k)}>{app.t(`quick.${k}` as MessageKey)}</button>{/each}
+          </div>
+          <div class="row wrap">
+            {#each table.seats.filter((s) => s.userId !== me) as s (s.userId)}
+              <label class="inline small">
+                <input
+                  type="checkbox"
+                  checked={app.mutedPlayers.includes(s.userId)}
+                  onchange={(e) =>
+                    (app.mutedPlayers = (e.currentTarget as HTMLInputElement).checked
+                      ? [...app.mutedPlayers, s.userId]
+                      : app.mutedPlayers.filter((x) => x !== s.userId))}
+                />
+                {app.t('live.mute', { name: s.name })}
+              </label>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {/if}
+  {/if}
+</main>
+
+{#if confirmLeave}
+  <Confirm
+    {app}
+    message={table?.status === 'playing' ? app.t('live.leaveGameConfirm') : app.t('live.leaveTableConfirm')}
+    confirmLabel={table?.status === 'playing' ? app.t('live.leaveGame') : app.t('live.leaveTable')}
+    danger
+    onconfirm={() => {
+      confirmLeave = false;
+      app.live?.send({ t: 'leave', tableId: id });
+      app.home();
+    }}
+    oncancel={() => (confirmLeave = false)}
+  />
+{/if}

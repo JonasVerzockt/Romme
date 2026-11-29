@@ -39,6 +39,9 @@
   <button class="primary big" onclick={() => app.go({ name: 'playSetup' })}>
     {app.t('home.play')}
   </button>
+  <button class="primary big" onclick={() => app.go({ name: 'online' })}>
+    {app.t('home.playOnline')}
+  </button>
   <button class="secondary big" onclick={() => app.go({ name: 'setup' })}>
     {app.t('home.scoreKeeper')}
   </button>

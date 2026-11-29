@@ -1263,3 +1263,57 @@ input[type='password'] {
   background: #000;
   object-fit: cover;
 }
+
+/* Online play (3.0) */
+.seats {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.8rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.others > span {
+  position: relative;
+}
+.bubble {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 5;
+  white-space: nowrap;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.8rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  font-size: 0.9rem;
+  animation: bubble-in 0.2s ease-out;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: 0.8rem;
+  top: -0.35rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  background: inherit;
+  border-left: inherit;
+  border-top: inherit;
+  transform: rotate(45deg);
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.3rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}
+.quick-menu .emoji {
+  font-size: 1.3rem;
+  min-width: 2.8rem;
+}

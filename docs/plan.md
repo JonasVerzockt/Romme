@@ -220,6 +220,35 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Klassische Karten | zusätzlich umschaltbar (ab 2.1.0): gemeinfreie *Vector-Playing-Cards* (Byron Knoll; Public Domain bzw. WTFPL), Quelle: https://github.com/notpeter/Vector-Playing-Cards – beim Bau einmalig als kleine PNGs gerendert (`scripts/classic-cards.cjs`, zusammen ~0,8 MB statt 8 MB), erst bei Bedarf geladen |
 | Darstellung der Hand | überlappend in einer wischbaren Reihe; Entwurf wird vor dem Ausbau abgestimmt |
 
+## Phase 3 – Entscheidungen (online spielen)
+
+| Thema | Entscheidung |
+|---|---|
+| Spielweise | primär **live** mit Zug-Timer; als Option später **gemütlich über Stunden/Tage** (braucht Benachrichtigungen) |
+| Technik | WebSockets (`@fastify/websocket`, MIT); der **Server ist die einzige Wahrheit**: mischt, verteilt, prüft jeden Zug; jeder sieht nur seine Karten |
+| Mitspieler finden | zuerst **private Tische** (Link/Code), dann **öffentliche Lobby**, zuletzt **automatische Suche** nach Wertung |
+| Melden | entfällt online – der Server prüft jeden Zug (9.9 immer an) |
+| Verbindungsabbruch | bis **5 Minuten** Rückkehr möglich, solange spielt der Timer automatisch (4.1); nach **5 Minuten oder 3 verpassten Zügen** gilt der Spieler als „hat verlassen“ (8.1) |
+| Lokal + online gemischt | nein – online hat jeder sein eigenes Gerät |
+| Kommunikation | **feste Kurznachrichten/Emojis**, kein freier Chat. Übertragen wird nur eine Kennung, jeder liest sie in seiner Sprache; Sprechblase am Spieler (~4 s). 18 Kurznachrichten: Hallo!, Viel Glück!, Gut gespielt!, Glückwunsch!, Danke!, Sorry!, Moment bitte …, Bin gleich zurück, Oh nein!, Knapp!, Noch eine Partie?, Tschüss!, Der Joker gehört mir!, Das war meine Karte!, Gleich bin ich draußen …, Starker Zug!, Glück gehabt!, Heute ist nicht mein Tag. 12 Emojis des Geräts: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Jederzeit sendbar, höchstens 1 je 3 s und 10 je Minute; einzelne Spieler oder alle stummschaltbar, Einstellung „Kurznachrichten aus“; nicht gespeichert (nur live weitergeleitet); nur online |
+| Zuschauer | keine |
+| Tischgröße online | **2–6 Spieler** |
+| Ranking | OpenSkill wie geplant; nur fertig gespielte Online-Partien mit mindestens 2 Konten |
+| Crossplay | Weg A (Server-Föderation) mit öffentlicher Serverliste, siehe „Offene Fragen“ |
+
+### Schritte Phase 3
+
+| Schritt | Inhalt | Version |
+|---|---|---|
+| **3.1** | Online-Grundlage: WebSocket-Verbindung, **private Tische** (anlegen, Code/Link, Warteraum, Start durch den Gastgeber), Server spielt mit der Spiel-Logik und prüft jeden Zug, jeder sieht nur seine Karten, Zug-Timer auf dem Server, Verbindungsabbruch (5 Minuten / 3 verpasste Züge), Kurznachrichten; Online-Partien zählen in der Statistik | 3.0.0 |
+| **3.2** | Ranking mit OpenSkill: ewig und je Quartal, Standardregeln und je Regelsatz, Ranglisten-Bildschirm, Abmelden, Saison-Abzeichen | 3.1.0 |
+| **3.3** | Öffentliche Lobby mit offenen Tischen | 3.2.0 |
+| **3.4** | Gemütlich über Stunden/Tage, Benachrichtigungen | 3.3.0 |
+| **3.5** | Automatische Suche nach Wertung | 3.4.0 |
+| **3.6** | Crossplay (Föderation) und öffentliche Serverliste | 3.5.0 |
+
+Hinweis zu 3.1: Laufende Tische liegen nur im Arbeitsspeicher des Servers. Ein Neustart des Servers (z. B. ein Update) beendet laufende Online-Partien ohne Wertung. Fertige Partien sind sofort in der Statistik gespeichert. Für 3.4 (gemütlich über Tage) müssen Tische dauerhaft gespeichert werden – das wird dort geklärt.
+
 ## Konten und Statistik (Server)
 
 ### Betreiber-Konto (ab 1.5.0)

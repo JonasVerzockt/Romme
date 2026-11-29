@@ -130,6 +130,15 @@
   </section>
 
   <section>
+    <h2>{app.t('live.title')}</h2>
+    <label class="switch">
+      <input type="checkbox" checked={app.quickOff} onchange={(e) => app.setQuickOff((e.currentTarget as HTMLInputElement).checked)} />
+      <span>{app.t('settings.quickOff')}</span>
+    </label>
+    <p class="hint">{app.t('settings.quickOffHint')}</p>
+  </section>
+
+  <section>
     <h2>{app.t('settings.updates')}</h2>
     <p>{app.t('settings.currentVersion', { version: app.config.version })}</p>
     {#if app.updatesByCheck}

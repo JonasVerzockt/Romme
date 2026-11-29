@@ -1,6 +1,6 @@
 import { play, type RoundDef, type ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
-import { ApiError, RommeClient } from '@romme/client';
+import { ApiError, LiveConnection, RommeClient, type LiveServerMessage } from '@romme/client';
 import { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
 import { fetchReleases, findUpdate, isCheckDue, type AvailableUpdate } from '@romme/updates';
 import type { Settings, Store, StoredAccount } from '@romme/storage';
@@ -21,7 +21,38 @@ export type Screen =
   | { name: 'playSetup' }
   | { name: 'stats' }
   | { name: 'join'; code?: string }
+  | { name: 'online'; code?: string }
+  | { name: 'onlineTable'; id: string }
   | { name: 'play'; id: string };
+
+/** An online table as the server shows it to this player (see server/src/live/tables.ts). */
+export interface OnlineTable {
+  id: string;
+  code: string;
+  hostId: string;
+  status: 'waiting' | 'playing' | 'finished';
+  seats: { userId: string; name: string; connected: boolean; left: boolean }[];
+  timerSeconds: number;
+  options: Partial<import('@romme/core').RuleOptions>;
+  deadline: string | null;
+  game: null | {
+    roundIndex: number;
+    totalRounds: number;
+    contract: string | null;
+    dealer: string | null;
+    current: string | null;
+    phase: 'draw' | 'play' | 'over' | 'finished';
+    hand: number[];
+    handSizes: Record<string, number>;
+    cameOut: Record<string, boolean>;
+    melds: play.Meld[];
+    discardTop: number | null;
+    drawPileSize: number;
+    results: { winnerId: string | null; points: Record<string, number> }[];
+    standings: play.PlayStanding[];
+    lastRound: { winnerId: string | null; instantHand: boolean; points: Record<string, number> } | null;
+  };
+}
 
 /** How this installation gets new versions (null: the web version, which updates itself). */
 export interface PlatformUpdates {
@@ -140,6 +171,7 @@ export class AppState {
 
   async setAccount(account: StoredAccount | null): Promise<void> {
     const signedIn = !this.account && !!account;
+    if (!account || account.token !== this.account?.token) this.stopLive();
     this.account = account;
     await this.updateSettings({ account: account ?? undefined });
     if (signedIn) void this.uploadFinishedGames();
@@ -188,6 +220,7 @@ export class AppState {
     this.cardColors = s.cardColors ?? 'classic';
     applyColorMode(this.cardColors);
     this.cardFaces = s.cardFaces ?? 'own';
+    this.quickOff = s.quickOff ?? false;
     this.handSort = s.handSort ?? 'suit';
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
@@ -280,6 +313,72 @@ export class AppState {
     }
   }
 
+  // ---- Online play (phase 3.1) ----
+  live: LiveConnection | null = null;
+  liveStatus = $state<'connecting' | 'online' | 'offline'>('offline');
+  /** Views of the online tables, by id (each with only this player's cards). */
+  liveTables = $state.raw<Record<string, OnlineTable>>({});
+  /** Latest quick message per table and player (speech bubbles). */
+  liveBubbles = $state.raw<Record<string, { key: string; at: number }>>({});
+  liveError = $state<{ code: string; detail?: unknown } | null>(null);
+  /** Players muted in this session; with the setting all quick messages are hidden. */
+  mutedPlayers = $state.raw<string[]>([]);
+  quickOff = $state(false);
+  /** Table to open as soon as it is created or joined. */
+  private openNext = false;
+
+  startLive(): LiveConnection | null {
+    const acc = this.account;
+    if (!acc) return null;
+    if (this.live) return this.live;
+    this.live = new LiveConnection({
+      serverUrl: acc.serverUrl,
+      token: acc.token,
+      appVersion: this.config.version,
+      onStatus: (s) => (this.liveStatus = s),
+      onMessage: (m) => this.onLive(m),
+    });
+    return this.live;
+  }
+
+  stopLive() {
+    this.live?.close();
+    this.live = null;
+    this.liveTables = {};
+    this.liveStatus = 'offline';
+  }
+
+  /** Create a table or join one by code; the table screen opens when the server answers. */
+  liveSend(m: Parameters<LiveConnection['send']>[0], openTable = false) {
+    const live = this.startLive();
+    if (!live) return;
+    this.liveError = null;
+    this.openNext = openTable;
+    if (!live.send(m)) {
+      // Not connected yet: try again shortly.
+      setTimeout(() => this.live?.send(m), 800);
+    }
+  }
+
+  private onLive(m: LiveServerMessage) {
+    if (m.t === 'table') {
+      const table = m.table as unknown as OnlineTable;
+      this.liveTables = { ...this.liveTables, [table.id]: table };
+      this.live?.openTables.add(table.id);
+      if (this.openNext) {
+        this.openNext = false;
+        this.go({ name: 'onlineTable', id: table.id });
+      }
+    } else if (m.t === 'quick') {
+      if (this.quickOff || this.mutedPlayers.includes(m.from)) return;
+      this.liveBubbles = { ...this.liveBubbles, [`${m.tableId}:${m.from}`]: { key: m.key, at: Date.now() } };
+    } else if (m.t === 'error') {
+      this.openNext = false;
+      this.liveError = { code: m.code, detail: m.detail };
+      if (m.code === 'app_outdated') void this.checkServer();
+    }
+  }
+
   private uploading = false;
 
   /** Label of a badge (with its tier, e.g. "Stammspieler 50"). */
@@ -352,6 +451,11 @@ export class AppState {
   async setCardFaces(faces: 'own' | 'classic'): Promise<void> {
     this.cardFaces = faces;
     await this.updateSettings({ cardFaces: faces });
+  }
+
+  async setQuickOff(off: boolean): Promise<void> {
+    this.quickOff = off;
+    await this.updateSettings({ quickOff: off });
   }
 
   async setHandSort(sort: 'suit' | 'rank'): Promise<void> {

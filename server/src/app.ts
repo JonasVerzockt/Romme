@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { API_PREFIX, API_VERSION, APP_VERSION_HEADER, type HealthResponse, type InfoResponse } from '@romme/api';
+import { API_PREFIX, API_VERSION, APP_VERSION_HEADER, LIVE_PATH, type HealthResponse, type InfoResponse } from '@romme/api';
 import { existsSync } from 'node:fs';
 import type { Server as HttpsServer } from 'node:https';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { isAppTooOld, MIN_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
 import { findOwner } from './owner';
 import { redirectPlainHttp } from './redirect';
+import { liveRoutes } from './live/socket';
 import { accountRoutes, ValidationError } from './accounts';
 import type { ServerConfig } from './config';
 import { isDbHealthy, type Database } from './db';
@@ -93,6 +95,7 @@ export function buildApp({
     maxAge: 86400,
   });
   app.register(rateLimit, { global: false });
+  app.register(websocket, { options: { maxPayload: 64 * 1024 } });
 
   app.register(async (scoped) => {
     scoped.get('/health', async (_req, reply) => {
@@ -121,7 +124,8 @@ export function buildApp({
     // Too old apps may still read /info (to tell the user), nothing else.
     scoped.addHook('onRequest', async (req, reply) => {
       const path = req.url.split('?')[0] ?? '';
-      if (!path.startsWith(`${API_PREFIX}/`) || path === `${API_PREFIX}/info`) return;
+      // The online socket checks the app version in its first message (browsers cannot set headers there).
+      if (!path.startsWith(`${API_PREFIX}/`) || path === `${API_PREFIX}/info` || path === LIVE_PATH) return;
       if (isAppTooOld(requestAppVersion(req.headers), minAppVersion)) {
         return reply.code(426).send({ error: 'app_outdated', minAppVersion });
       }
@@ -132,6 +136,7 @@ export function buildApp({
       registration: config.registration,
       disableRateLimit,
     });
+    await liveRoutes(scoped, { db, minAppVersion });
   });
 
   // The web app (PWA) at /, if the build is present (Docker image: /app/public).

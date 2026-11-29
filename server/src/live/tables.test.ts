@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { play } from '@romme/core';
+import { describe, expect, it } from 'vitest';
+import { LiveFailure, ROUND_PAUSE_MS, TableManager, type Table } from './tables';
+
+function setup() {
+  const changed: string[] = [];
+  const finished: Table[] = [];
+  const quick: [string, string][] = [];
+  const m = new TableManager(
+    {
+      changed: (t) => changed.push(t.id),
+      finished: (t) => finished.push(t),
+      quick: (_t, from, key) => quick.push([from, key]),
+    },
+    play.seededRandom(7),
+  );
+  return { m, changed, finished, quick };
+}
+
+const T0 = 1_000_000;
+
+function started(players = ['anna', 'ben', 'cem']) {
+  const s = setup();
+  const t = s.m.create(players[0]!, 'Anna', T0, {}, 60);
+  for (const p of players.slice(1)) s.m.join(t.code, p, p.toUpperCase());
+  for (const p of players) s.m.connection(t.id, p, true, T0);
+  s.m.start(t.id, players[0]!, T0);
+  return { ...s, t };
+}
+
+const current = (t: Table) => t.game!.players[t.game!.round!.current]!.id;
+
+describe('online tables (3.1)', () => {
+  it('creates a private table with a code, seats up to 6, only the host starts', () => {
+    const { m } = setup();
+    const t = m.create('anna', 'Anna', T0, { robberRummy: true, autoValidation: false, practiceMode: true });
+    expect(t.code).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
+    expect(t.options).toMatchObject({ robberRummy: true, autoValidation: true, practiceMode: false, turnTimerSeconds: 60 });
+    expect(() => m.start(t.id, 'anna', T0)).toThrow('too_few_players');
+    m.join(t.code.toLowerCase(), 'ben', 'Ben');
+    expect(() => m.start(t.id, 'ben', T0)).toThrow('not_host');
+    for (const p of ['c', 'd', 'e', 'f']) m.join(t.code, p, p);
+    expect(() => m.join(t.code, 'g', 'g')).toThrow('table_full');
+    expect(() => m.join('ZZZZZZ', 'g', 'g')).toThrow('not_found');
+    m.start(t.id, 'anna', T0);
+    expect(t.status).toBe('playing');
+    expect(() => m.join(t.code, 'g', 'g')).toThrow('already_started');
+  });
+
+  it('shows every player only their own cards', () => {
+    const { m, t } = started();
+    const anna = m.view(t, 'anna');
+    const ben = m.view(t, 'ben');
+    expect(anna.game!.hand).toEqual(t.game!.round!.hands.anna);
+    expect(ben.game!.hand).toEqual(t.game!.round!.hands.ben);
+    expect(JSON.stringify(anna)).not.toContain(JSON.stringify(t.game!.round!.hands.ben));
+    expect(anna.game!.handSizes).toEqual({ anna: anna.game!.hand.length, ben: 12, cem: 12, ...{ [current(t)]: 13 } });
+    expect(JSON.stringify(anna)).not.toContain('drawPile"');
+  });
+
+  it('checks every move on the server (wrong moves are refused)', () => {
+    const { m, t } = started();
+    const p = current(t);
+    const hand = t.game!.round!.hands[p]!;
+    // Coming out in the first lap is not allowed.
+    const err = (() => {
+      try {
+        m.turn(t.id, p, { actions: [{ type: 'meld', meld: { kind: 'run', cards: hand.slice(0, 3) } }], discard: hand[5]! }, T0);
+      } catch (e) {
+        return e as LiveFailure;
+      }
+    })();
+    expect(err).toBeInstanceOf(LiveFailure);
+    expect(['rule_violation', 'invalid_move']).toContain(err!.code);
+    const other = t.seats.map((s) => s.userId).find((id) => id !== p)!;
+    expect(() => m.turn(t.id, other, { actions: [], discard: 0 }, T0)).toThrow('not_your_turn');
+    m.turn(t.id, p, { actions: [], discard: hand[0]! }, T0 + 1000);
+    const next = current(t);
+    expect(next).not.toBe(p);
+    m.draw(t.id, next, 'pile', T0 + 2000);
+    expect(() => m.draw(t.id, next, 'pile', T0 + 2000)).toThrow('wrong_phase');
+  });
+
+  it('the timer plays a turn; 3 missed turns in a row mean the player has left', () => {
+    const { m, t } = started();
+    const p = current(t);
+    let now = T0;
+    // p misses its first turn.
+    now += 61_000;
+    m.tick(now);
+    expect(current(t)).not.toBe(p);
+    expect(t.seats.find((s) => s.userId === p)!.missed).toBe(1);
+    // Everyone else plays; p keeps missing.
+    for (let i = 0; i < 10 && t.game!.players.find((x) => x.id === p)!.leftInRound === undefined; i++) {
+      const c = current(t);
+      if (c === p) {
+        now += 61_000;
+        m.tick(now);
+      } else {
+        m.draw(t.id, c, 'pile', now);
+        const h = t.game!.round!.hands[c]!;
+        m.turn(t.id, c, { actions: [], discard: h.at(-1)! }, now);
+      }
+    }
+    expect(t.game!.players.find((x) => x.id === p)!.leftInRound).toBe(0);
+    expect(t.seats.find((s) => s.userId === p)!.missed).toBe(3);
+  });
+
+  it('away for 5 minutes means the player has left; the game ends when one is left', () => {
+    const { m, t, finished } = started(['anna', 'ben']);
+    m.connection(t.id, 'ben', false, T0 + 1000);
+    m.tick(T0 + 4 * 60_000);
+    expect(t.status).toBe('playing');
+    m.tick(T0 + 1000 + 5 * 60_000);
+    expect(t.status).toBe('finished');
+    expect(finished).toHaveLength(1);
+    expect(play.playStandings(t.game!).find((s) => s.playerId === 'ben')!.total).toBeGreaterThanOrEqual(500);
+  });
+
+  it('after a round the next one is dealt by itself (no challenges online)', () => {
+    const { m, t } = started(['anna', 'ben']);
+    // Make the current player go out: put a ready hand in place.
+    const p = current(t);
+    const run = [29, 30, 31];
+    const r = t.game!.round!;
+    const others = Object.keys(r.hands).filter((id) => id !== p);
+    for (const id of others) r.hands[id] = r.hands[id]!.filter((c) => !run.includes(c) && c !== 0);
+    r.hands[p] = [...run, 0];
+    r.turns = Object.fromEntries(Object.keys(r.hands).map((id) => [id, 1]));
+    r.phase = 'play';
+    m.turn(t.id, p, { actions: [{ type: 'meld', meld: { kind: 'run', cards: run } }], discard: 0 }, T0);
+    expect(t.game!.round!.phase).toBe('over');
+    expect(m.view(t, 'anna').game!.lastRound!.winnerId).toBe(p);
+    m.tick(T0 + ROUND_PAUSE_MS - 1);
+    expect(t.game!.round!.index).toBe(0);
+    m.tick(T0 + ROUND_PAUSE_MS);
+    expect(t.game!.round!.index).toBe(1);
+  });
+
+  it('quick messages: only known keys, at most 1 every 3 s and 10 per minute', () => {
+    const { m, t, quick } = started(['anna', 'ben']);
+    m.quick(t.id, 'anna', 'goodLuck', T0);
+    expect(() => m.quick(t.id, 'anna', 'hello', T0 + 1000)).toThrow('rate_limited');
+    m.quick(t.id, 'anna', '👍', T0 + 3000);
+    expect(() => m.quick(t.id, 'anna', '<script>', T0 + 9000)).toThrow('unknown_message');
+    for (let i = 2; i < 10; i++) m.quick(t.id, 'anna', 'hello', T0 + 3000 * (i + 1));
+    expect(() => m.quick(t.id, 'anna', 'hello', T0 + 3000 * 11)).toThrow('rate_limited');
+    expect(() => m.quick(t.id, 'zoe', 'hello', T0 + 50_000)).toThrow('not_seated');
+    expect(quick[0]).toEqual(['anna', 'goodLuck']);
+  });
+});

@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../app';
+import { createDb, migrateToLatest } from '../db';
+
+const TEST_DB = process.env.ROMME_TEST_DATABASE_URL;
+const PW = 'ein langer sicherer satz';
+
+type Msg = { t: string; [k: string]: unknown };
+
+/** A test client on the real socket, collecting messages. */
+function connect(port: number) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/live`);
+  const inbox: Msg[] = [];
+  const waiters: [(m: Msg) => boolean, (m: Msg) => void][] = [];
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(String(e.data)) as Msg;
+    inbox.push(m);
+    for (const w of [...waiters]) if (w[0](m)) {
+      waiters.splice(waiters.indexOf(w), 1);
+      w[1](m);
+    }
+  });
+  const opened = new Promise<void>((r) => ws.addEventListener('open', () => r()));
+  return {
+    ws,
+    inbox,
+    opened,
+    send: (m: unknown) => ws.send(JSON.stringify(m)),
+    next: (pred: (m: Msg) => boolean, ms = 3000) =>
+      new Promise<Msg>((resolve, reject) => {
+        const hit = inbox.find(pred);
+        if (hit) return resolve(hit);
+        const timer = setTimeout(() => reject(new Error('timeout')), ms);
+        waiters.push([pred, (m) => (clearTimeout(timer), resolve(m))]);
+      }),
+  };
+}
+
+describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
+  const db = createDb(TEST_DB ?? '');
+  let app: FastifyInstance;
+  let port = 0;
+
+  beforeAll(async () => {
+    await sql`drop schema public cascade; create schema public`.execute(db);
+    await migrateToLatest(db);
+    app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null, disableRateLimit: true });
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    port = (app.server.address() as { port: number }).port;
+  });
+  afterAll(async () => {
+    await app.close();
+    await db.destroy();
+  });
+
+  const register = async (displayName: string) => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { displayName, password: PW } });
+    return res.json() as { accountId: string; session: { token: string } };
+  };
+
+  it('needs sign-in by message; plays a private table with own views only; stores the finished game', async () => {
+    const anna = await register('Anna');
+    const ben = await register('Ben');
+    const a = connect(port);
+    const b = connect(port);
+    await Promise.all([a.opened, b.opened]);
+
+    a.send({ t: 'create' });
+    expect((await a.next((m) => m.t === 'error')).code).toBe('unauthorized');
+    b.send({ t: 'auth', token: 'falsch' });
+    expect((await b.next((m) => m.t === 'error')).code).toBe('unauthorized');
+
+    const a2 = connect(port);
+    const b2 = connect(port);
+    await Promise.all([a2.opened, b2.opened]);
+    a2.send({ t: 'auth', token: anna.session.token, appVersion: '3.0.0' });
+    b2.send({ t: 'auth', token: ben.session.token, appVersion: '3.0.0' });
+    expect((await a2.next((m) => m.t === 'hello')).displayName).toBe('Anna');
+    await b2.next((m) => m.t === 'hello');
+
+    a2.send({ t: 'create', timerSeconds: 60, options: { robberRummy: true } });
+    const created = (await a2.next((m) => m.t === 'table')).table as { id: string; code: string; status: string };
+    expect(created.status).toBe('waiting');
+    b2.send({ t: 'join', code: created.code.toLowerCase() });
+    await b2.next((m) => m.t === 'table');
+    a2.send({ t: 'start', tableId: created.id });
+    const view = (await a2.next((m) => m.t === 'table' && (m.table as { status: string }).status === 'playing')).table as {
+      game: { hand: number[]; handSizes: Record<string, number>; current: string };
+    };
+    const benView = (await b2.next((m) => m.t === 'table' && (m.table as { status: string }).status === 'playing')).table as {
+      game: { hand: number[] };
+    };
+    expect(view.game.hand.length + benView.game.hand.length).toBe(25);
+    expect(view.game.handSizes[ben.accountId]).toBe(benView.game.hand.length);
+    // Anna's view never contains Ben's cards as a hand.
+    expect(JSON.stringify(view)).not.toContain(JSON.stringify(benView.game.hand));
+
+    // Quick message reaches both.
+    a2.send({ t: 'quick', tableId: created.id, key: 'goodLuck' });
+    expect((await b2.next((m) => m.t === 'quick')).key).toBe('goodLuck');
+
+    // A wrong move is refused by the server.
+    const first = view.game.current === anna.accountId ? a2 : b2;
+    const firstHand = view.game.current === anna.accountId ? view.game.hand : benView.game.hand;
+    first.send({ t: 'turn', tableId: created.id, turn: { actions: [], discard: 109 - (firstHand.includes(109) ? 1 : 0) - 200 } });
+    expect((await first.next((m) => m.t === 'error')).code).toBe('invalid_message');
+
+    // Ben leaves: with one player left the game ends and counts for both.
+    b2.send({ t: 'leave', tableId: created.id });
+    await a2.next((m) => m.t === 'table' && (m.table as { status: string }).status === 'finished');
+    for (let i = 0; i < 20 && (await db.selectFrom('games').selectAll().execute()).length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    const rows = await db.selectFrom('games').select(['user_id', 'uploaded_by']).execute();
+    expect(rows.map((r) => r.user_id).sort()).toEqual([anna.accountId, ben.accountId].sort());
+    expect(rows.every((r) => r.uploaded_by === null)).toBe(true);
+    const leaves = await db.selectFrom('leave_events').select(['user_id']).execute();
+    expect(leaves.map((l) => l.user_id)).toEqual([ben.accountId]);
+
+    for (const c of [a, b, a2, b2]) c.ws.close();
+  });
+
+  it('refuses too old apps', async () => {
+    const u = await register('Cem');
+    const c = connect(port);
+    await c.opened;
+    c.send({ t: 'auth', token: u.session.token, appVersion: '0.9.0' });
+    expect((await c.next((m) => m.t === 'error')).code).toBe('app_outdated');
+    c.ws.close();
+  });
+});

@@ -16,6 +16,8 @@
   import Play from './screens/Play.svelte';
   import Stats from './screens/Stats.svelte';
   import Join from './screens/Join.svelte';
+  import Online from './screens/Online.svelte';
+  import OnlineTable from './screens/OnlineTable.svelte';
 
   let { app }: { app: AppState } = $props();
   const screen = $derived(app.screen);
@@ -77,6 +79,10 @@
       <Stats {app} />
     {:else if screen.name === 'join'}
       <Join {app} code={screen.code} />
+    {:else if screen.name === 'online'}
+      <Online {app} code={screen.code} />
+    {:else if screen.name === 'onlineTable'}
+      <OnlineTable {app} id={screen.id} />
     {/if}
   {/key}
 </div>

@@ -17,6 +17,35 @@ export async function loadSummaries(db: Kysely<Database>, userId: string): Promi
   return rows.map((r) => (typeof r.summary === 'string' ? JSON.parse(r.summary) : r.summary) as GameSummary);
 }
 
+/** Stores a finished game for each of `accounts` (once each) and records leaving (8.1). */
+export async function storeGame(
+  db: Kysely<Database>,
+  summary: GameSummary,
+  accounts: readonly string[],
+  uploadedBy: string | null,
+): Promise<void> {
+  const finished = new Date(summary.finishedAt);
+  for (const userId of accounts) {
+    await db
+      .insertInto('games')
+      .values({
+        user_id: userId,
+        client_game_id: summary.gameId,
+        finished_at: finished,
+        rule_set: summary.ruleSet,
+        summary: JSON.stringify(summary),
+        uploaded_by: uploadedBy,
+      })
+      .onConflict((oc) => oc.columns(['user_id', 'client_game_id']).doNothing())
+      .execute();
+  }
+  for (const p of summary.players) {
+    if (p.left && p.accountId && accounts.includes(p.accountId)) {
+      await db.insertInto('leave_events').values({ user_id: p.accountId, game_id: summary.gameId, left_at: finished }).execute();
+    }
+  }
+}
+
 export async function gameRoutes(app: FastifyInstance, db: Kysely<Database>, authed: RouteShorthandOptions) {
   app.post(`${API_PREFIX}/games`, authed, async (req, reply) => {
     const parsed = GameSummarySchema.safeParse(req.body ?? {});

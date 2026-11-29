@@ -309,3 +309,72 @@ export const UploadGameResponse = z.object({
 export type UploadGameResponse = z.infer<typeof UploadGameResponse>;
 
 export const StatsPeriod = z.enum(['all', 'year', '3months']);
+
+// ---------------------------------------------------------------------------
+// Online play (phase 3.1): WebSocket protocol at /api/v1/live
+// ---------------------------------------------------------------------------
+
+export const LIVE_PATH = `${API_PREFIX}/live`;
+/** Online tables: 2–6 players (plan, phase 3). */
+export const ONLINE_MAX_PLAYERS = 6;
+export const ONLINE_TIMER_DEFAULT = 60;
+/** A player who is away this long, or misses this many turns in a row, has left (rulebook 8.1). */
+export const ONLINE_AWAY_MINUTES = 5;
+export const ONLINE_MISSED_TURNS = 3;
+
+/** Quick messages (only the key is sent; each app shows it in its language). */
+export const QUICK_MESSAGES = [
+  'hello', 'goodLuck', 'goodGame', 'congrats', 'thanks', 'sorry', 'wait', 'back', 'ohNo', 'close', 'again', 'bye',
+  'jokerMine', 'thatWasMine', 'almostOut', 'niceMove', 'lucky', 'notMyDay',
+] as const;
+export const QUICK_EMOJIS = ['👍', '👏', '😄', '😅', '😮', '🤔', '😢', '😎', '🎉', '🃏', '⏳', '🙈'] as const;
+
+const TableId = z.string().min(1).max(40);
+const CardIdSchema = z.number().int().min(0).max(109);
+const TurnSchema = z.object({
+  actions: z
+    .array(
+      z.discriminatedUnion('type', [
+        z.object({
+          type: z.literal('meld'),
+          meld: z.object({
+            kind: z.enum(['run', 'set']),
+            cards: z.array(CardIdSchema).min(1).max(20),
+            jokerSuits: z.record(z.string(), z.enum(['clubs', 'spades', 'hearts', 'diamonds'])).optional(),
+          }),
+        }),
+        z.object({
+          type: z.literal('layoff'),
+          layoff: z.object({
+            meldId: z.string().max(20),
+            cards: z.array(CardIdSchema).min(1).max(20),
+            atStart: z.boolean().optional(),
+            jokerSuits: z.record(z.string(), z.enum(['clubs', 'spades', 'hearts', 'diamonds'])).optional(),
+          }),
+        }),
+        z.object({ type: z.literal('swap'), swap: z.object({ meldId: z.string().max(20), joker: CardIdSchema, card: CardIdSchema }) }),
+        z.object({ type: z.literal('take'), take: z.object({ meldId: z.string().max(20), cards: z.array(CardIdSchema).min(1).max(20) }) }),
+      ]),
+    )
+    .max(40),
+  discard: CardIdSchema,
+});
+
+/** Messages from the app to the server. */
+export const LiveClientMessage = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('auth'), token: z.string().min(1).max(200), appVersion: z.string().max(20).optional() }),
+  z.object({
+    t: z.literal('create'),
+    options: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
+    timerSeconds: z.number().int().min(15).max(300).optional(),
+  }),
+  z.object({ t: z.literal('join'), code: z.string().min(1).max(20) }),
+  z.object({ t: z.literal('open'), tableId: TableId }),
+  z.object({ t: z.literal('start'), tableId: TableId }),
+  z.object({ t: z.literal('leave'), tableId: TableId }),
+  z.object({ t: z.literal('draw'), tableId: TableId, source: z.enum(['pile', 'discard']) }),
+  z.object({ t: z.literal('turn'), tableId: TableId, turn: TurnSchema }),
+  z.object({ t: z.literal('quick'), tableId: TableId, key: z.string().max(20) }),
+  z.object({ t: z.literal('ping') }),
+]);
+export type LiveClientMessage = z.infer<typeof LiveClientMessage>;

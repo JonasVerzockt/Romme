@@ -30,6 +30,8 @@ export interface Settings {
   cardColors?: 'classic' | 'four';
   /** Card design: the app's own, or the classic picture cards (Vector-Playing-Cards). */
   cardFaces?: 'own' | 'classic';
+  /** Hide all quick messages in online games. */
+  quickOff?: boolean;
   /** Hand order when playing. */
   handSort?: 'suit' | 'rank';
 }

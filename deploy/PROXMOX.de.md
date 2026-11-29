@@ -108,6 +108,32 @@ Erwartet: `{"status":"ok","database":"ok"}`. Wer `http://` statt `https://` eint
 - **DNS:** `romme.jonasverzocktserver.de` zeigt auf deine öffentliche IP.
 - **Router/Firewall:** Port **7843/TCP** an die IP des Containers weiterleiten.
 
+### IPv6
+
+1. **Proxmox:** Container → **Network → net0 → Edit** → IPv6 „Static“, Adresse mit Präfix
+   (z. B. `2a01:db8::248/64`) und IPv6-Gateway eintragen, Container neu starten
+   (`ip6=`/`gw6=` in der [pct-Doku](https://pve.proxmox.com/pve-docs/pct.1.html)).
+   Die Netzwerkeinstellungen des Containers verwaltet Proxmox – nicht von Hand in
+   `/etc/network/interfaces` eintragen.
+   **Wichtig:** IPv4 dann ebenfalls **statisch** setzen (nicht „DHCP“). Mit IPv4 per
+   DHCP und IPv6 statisch fasst ifupdown2 (Debian 13) beide Einträge zusammen,
+   behandelt die Schnittstelle als DHCP und setzt die IPv6-Adresse nicht –
+   im Log steht dann `dhclient -6 … failed`
+   ([Quellcode ifupdown2, address.py/dhcp.py](https://sources.debian.org/src/ifupdown2/3.0.0-1.3/ifupdown2/addons/)).
+2. Prüfen: `ip -6 addr show eth0`, `ping -6 -c 3 one.one.one.one`.
+3. **Docker:** nichts zu tun. Ohne Host-IP im Port-Eintrag nimmt Docker auch
+   Verbindungen auf `[::]:7843` an und leitet sie an den (IPv4-)Container weiter
+   ([Docker-Doku](https://docs.docker.com/engine/network/port-publishing/)).
+   Prüfen: `ss -ltnp | grep 7843` zeigt auch `[::]:7843`.
+4. **DNS:** AAAA-Eintrag für die Domain auf die IPv6-Adresse.
+5. **Firewall:** Bei IPv6 gibt es keine Portweiterleitung – eingehendes TCP 7843 zur
+   IPv6-Adresse in Router/Provider- und ggf. Proxmox-Firewall freigeben.
+6. Test von außen: `curl -6 https://romme.jonasverzocktserver.de:7843/health`
+
+In den Apps und im Browser ist nichts einzustellen: Sobald es den AAAA-Eintrag gibt,
+nehmen sie von selbst IPv6, wenn es funktioniert, sonst IPv4 („Happy Eyeballs“,
+[RFC 8305](https://www.rfc-editor.org/rfc/rfc8305)).
+
 ## 7. Updates (bewusst, nicht automatisch)
 
 ```bash
