@@ -43,6 +43,17 @@ export interface GamesTable {
   /** A GameSummary (see @romme/core). */
   summary: ColumnType<unknown, string, string>;
   created_at: Generated<Date>;
+  /** Account whose device uploaded the game; null before 2.4.0. */
+  uploaded_by: string | null;
+}
+
+export interface JoinCodesTable {
+  code: string;
+  host_id: string;
+  created_at: Generated<Date>;
+  expires_at: Timestamp;
+  joined_id: string | null;
+  joined_at: Timestamp | null;
 }
 
 export interface Database {
@@ -50,6 +61,7 @@ export interface Database {
   sessions: SessionsTable;
   leave_events: LeaveEventsTable;
   games: GamesTable;
+  join_codes: JoinCodesTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

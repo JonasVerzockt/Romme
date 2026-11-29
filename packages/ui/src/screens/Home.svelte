@@ -105,7 +105,10 @@
           {#if app.account.role === 'owner'}<OwnerBadge {app} />{/if}
         </span>
       </button>
-      <button class="secondary" onclick={() => app.go({ name: 'stats' })}>{app.t('stats.title')}</button>
+      <div class="row wrap">
+        <button class="secondary" onclick={() => app.go({ name: 'stats' })}>{app.t('stats.title')}</button>
+        <button class="secondary" onclick={() => app.go({ name: 'join' })}>{app.t('home.join')}</button>
+      </div>
     {:else}
       <button class="secondary" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>
     {/if}

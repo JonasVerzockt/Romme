@@ -91,4 +91,25 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('games').execute();
     },
   },
+  '0004_join_codes': {
+    async up(db: Kysely<unknown>) {
+      // A player with an account joins a game on someone else's device (phase 2.7).
+      await db.schema
+        .createTable('join_codes')
+        .addColumn('code', 'text', (c) => c.primaryKey())
+        .addColumn('host_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addColumn('expires_at', 'timestamptz', (c) => c.notNull())
+        .addColumn('joined_id', 'text', (c) => c.references('users.id').onDelete('cascade'))
+        .addColumn('joined_at', 'timestamptz')
+        .execute();
+      await db.schema.createIndex('join_codes_host').on('join_codes').columns(['host_id', 'joined_id']).execute();
+      // Who uploaded a game (it may count for players who joined, too).
+      await db.schema.alterTable('games').addColumn('uploaded_by', 'text').execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.alterTable('games').dropColumn('uploaded_by').execute();
+      await db.schema.dropTable('join_codes').execute();
+    },
+  },
 };

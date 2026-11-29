@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.19 · App: 2.3.0 (beta) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.19 · App: 2.4.0 (phase 2 complete) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -203,7 +203,7 @@ Play rummy by the rulebook on **one device** against real people. At least **one
 | **2.4** ✅ | Options 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; turn timer 9.3 (default 60 s) with expiry 4.1; leaving 8.1. Server: `http://` on the HTTPS port is redirected with **308** to `https://` (same host, port, path); plus **HSTS** (this host name only, no subdomains, can be switched off in `.env`) | 2.1.0 |
 | **2.5** ✅ | Robber rummy 9.1 (button "Rearrange", table cards onto a workbench, discard only with an empty workbench), practice mode 9.14 (open cards, hints a–e) – details in rulebook v0.5 | 2.2.0 |
 | **2.6** ✅ | Statistics: server tables, upload/sync, statistics screen, badges | 2.3.0 |
-| **2.7** | Other players with an account via QR code from their own phone | 2.4.0 |
+| **2.7** ✅ | Other players with an account via QR code from their own phone (or a code to type); only accounts on the **same server**; the code is valid for 5 minutes and once, only before the start; the game automatically counts in the other player's statistics too (button "Not my game"); leaving counts for their account; deleted accounts appear as "deleted account" | 2.4.0 |
 
 Intermediate versions are published as betas on `beta`; the project owner releases versions as stable on `main`. **2.0.0** is stable; **2.1.0 to 2.3.0 are betas**, the **next stable version is the end of phase 2 (2.4.0)**.
 
@@ -356,6 +356,8 @@ server/      accounts, statistics, sync (phase 1b), game server (phase 3)
 Principle: **rules are data**, not hard-wired into the UI. The core module is used unchanged locally and on the server; in multiplayer the server is authoritative (prevents cheating).
 
 ## Open questions
+
+Idea for phase 3 – **playing across servers (crossplay):** every server gets its own ID and key pair (Ed25519, RFC 8032), published at `/.well-known/romme` (RFC 8615); accounts are then called `account-id@server`. Servers talk to each other directly, requests signed with RFC 9421 (HTTP Message Signatures); each operator keeps a list of trusted partner servers (opt-in). No central server. **Public server list at no cost:** a file `servers.json` in the GitHub repository (name, address, key fingerprint, language/region, contact), entries by pull request reviewed by the project owner; the app shows it in the settings to choose from and checks the key via `/.well-known/romme`; operators may trust all listed servers (opt-in). If GitHub is unreachable, everything else keeps working.
 
 None at the moment (decisions for phase 1b and on statistics and ranking see above).
 

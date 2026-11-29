@@ -9,13 +9,66 @@
     standardRounds,
     type RoundDef,
   } from '@romme/core';
+  import { onDestroy } from 'svelte';
+  import QrCode from '../components/QrCode.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
   let { app }: { app: AppState } = $props();
 
   /** Seats in clockwise order; the account holder is one of them. */
-  type Seat = { kind: 'account' } | { kind: 'guest'; name: string };
+  type Seat =
+    | { kind: 'account' }
+    | { kind: 'guest'; name: string }
+    | { kind: 'joined'; accountId: string; name: string };
+
+  // ---- A player with an account joins from their own phone (2.7) ----
+  let join = $state<{ code: string; expiresAt: number } | null>(null);
+  let joinError = $state<string | null>(null);
+  let now = $state(Date.now());
+  let poll: ReturnType<typeof setInterval> | null = null;
+  const joinLink = $derived(join && app.account ? `${app.account.serverUrl}/?join=${join.code}` : '');
+  const joinLeft = $derived(join ? Math.max(0, Math.ceil((join.expiresAt - now) / 1000)) : 0);
+
+  function stopJoin() {
+    if (poll) clearInterval(poll);
+    poll = null;
+    join = null;
+  }
+  onDestroy(stopJoin);
+
+  async function startJoin() {
+    joinError = null;
+    if (!app.account) return;
+    try {
+      const client = app.client(app.account.serverUrl);
+      const res = await client.createJoin();
+      join = { code: res.code, expiresAt: Date.parse(res.expiresAt) };
+      poll = setInterval(async () => {
+        now = Date.now();
+        if (!join) return;
+        try {
+          const st = await client.joinStatus(join.code);
+          if (st.status === 'joined') {
+            if (st.accountId === app.account?.accountId || seats.some((s) => s.kind === 'joined' && s.accountId === st.accountId)) {
+              joinError = app.t('playSetup.alreadySeated', { name: st.displayName });
+            } else if (seats.length < MAX_PLAYERS) {
+              seats.push({ kind: 'joined', accountId: st.accountId, name: st.displayName });
+            }
+            stopJoin();
+          } else if (st.status === 'expired') {
+            stopJoin();
+            joinError = app.t('playSetup.joinExpired');
+          }
+        } catch {
+          // keep trying while the code is valid
+        }
+      }, 2000);
+    } catch (e) {
+      joinError = app.errorText(e);
+    }
+  }
+  const formatCode = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
   let seats = $state<Seat[]>([{ kind: 'account' }, { kind: 'guest', name: '' }]);
   let firstDealer = $state(0);
   let autoCheck = $state(false);
@@ -91,6 +144,7 @@
     const account = app.account;
     if (!account) return;
     const names = seats.map((s) => (s.kind === 'account' ? account.displayName : s.name.trim()));
+    stopJoin();
     if (names.some((n) => n === '')) return (error = app.t('setup.errorNames'));
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return (error = app.t('setup.errorDuplicate'));
     const roundDefs = toRoundDefs();
@@ -103,7 +157,9 @@
         players: seats.map((s, i) =>
           s.kind === 'account'
             ? { id: app.newId(), name: names[i]!, accountId: account.accountId }
-            : { id: app.newId(), name: names[i]! },
+            : s.kind === 'joined'
+              ? { id: app.newId(), name: names[i]!, accountId: s.accountId }
+              : { id: app.newId(), name: names[i]! },
         ),
         firstDealer,
         rounds: roundDefs,
@@ -138,6 +194,8 @@
           <li>
             {#if seat.kind === 'account'}
               <span class="seat-account">{app.t('playSetup.you', { name: app.account.displayName })}</span>
+            {:else if seat.kind === 'joined'}
+              <span class="seat-account">{app.t('playSetup.joinedSeat', { name: seat.name })}</span>
             {:else}
               <input
                 type="text"
@@ -164,9 +222,24 @@
         {/each}
       </ol>
       <p class="hint">◉ = {app.t('setup.firstDealer')}</p>
-      <button class="secondary" disabled={seats.length >= MAX_PLAYERS} onclick={() => seats.push({ kind: 'guest', name: '' })}>
-        + {app.t('playSetup.addGuest')}
-      </button>
+      <div class="row wrap">
+        <button class="secondary" disabled={seats.length >= MAX_PLAYERS} onclick={() => seats.push({ kind: 'guest', name: '' })}>
+          + {app.t('playSetup.addGuest')}
+        </button>
+        <button class="secondary" disabled={seats.length >= MAX_PLAYERS || !!join} onclick={startJoin}>
+          + {app.t('playSetup.addAccount')}
+        </button>
+      </div>
+      {#if join}
+        <div class="ask join-host">
+          <p>{app.t('playSetup.joinScan')}</p>
+          <QrCode text={joinLink} label={app.t('playSetup.joinQr')} />
+          <p class="join-code">{formatCode(join.code)}</p>
+          <p class="hint">{app.t('playSetup.joinHint', { s: joinLeft })}</p>
+          <button class="link" onclick={stopJoin}>{app.t('play.cancel')}</button>
+        </div>
+      {/if}
+      {#if joinError}<p class="banner warn">{joinError}</p>{/if}
       {#if !info.recommended}
         <p class="banner warn">{app.t('setup.warnNotRecommended', { n: seats.length, left: info.drawPileLeft })}</p>
       {/if}

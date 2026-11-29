@@ -20,6 +20,7 @@ export type Screen =
   | { name: 'credentials'; accountId: string; recoveryCode: string; isNew: boolean }
   | { name: 'playSetup' }
   | { name: 'stats' }
+  | { name: 'join'; code?: string }
   | { name: 'play'; id: string };
 
 /** How this installation gets new versions (null: the web version, which updates itself). */

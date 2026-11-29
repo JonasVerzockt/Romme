@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.19 · App: 2.3.0 (Beta) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.19 · App: 2.4.0 (Phase 2 abgeschlossen) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -203,7 +203,7 @@ Rommé nach dem Regelwerk auf **einem Gerät** spielen, gegen echte Personen. Mi
 | **2.4** ✅ | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1. Server: `http://` auf dem HTTPS-Port wird per **308** auf `https://` (gleicher Host, Port, Pfad) umgeleitet; dazu **HSTS** (nur dieser Hostname, ohne Subdomains, per `.env` abschaltbar) | 2.1.0 |
 | **2.5** ✅ | Räuber-Rommé 9.1 (Knopf „Umbauen“, Tischkarten auf eine Werkbank, Abwerfen erst mit leerer Werkbank), Übungsmodus 9.14 (offene Karten, Hinweise a–e) – Details im Regelwerk v0.5 | 2.2.0 |
 | **2.6** ✅ | Statistik: Server-Tabellen, Hochladen/Synchronisieren, Statistik-Bildschirm, Abzeichen | 2.3.0 |
-| **2.7** | Mitspieler mit Konto per QR-Code vom eigenen Handy | 2.4.0 |
+| **2.7** ✅ | Mitspieler mit Konto per QR-Code vom eigenen Handy (oder Code zum Abtippen); nur Konten auf **demselben Server**; Code 5 Minuten und einmal gültig, nur vor dem Start; die Partie zählt automatisch auch in der Statistik des Mitspielers (Knopf „Nicht meine Partie“); Verlassen zählt für sein Konto; gelöschte Konten erscheinen als „gelöschtes Konto“ | 2.4.0 |
 
 Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versionen als stabil auf `main` frei. **2.0.0** ist stabil; **2.1.0 bis 2.3.0 sind Betas**, die **nächste stabile Version ist das Ende von Phase 2 (2.4.0)**.
 
@@ -356,6 +356,8 @@ server/      Konten, Statistik, Sync (Phase 1b), Spielserver (Phase 3)
 Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wird lokal und auf dem Server unverändert genutzt; im Multiplayer ist der Server maßgeblich (verhindert Schummeln).
 
 ## Offene Fragen
+
+Idee für Phase 3 – **serverübergreifendes Spielen (Crossplay):** Jeder Server bekommt eine eigene ID und ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht unter `/.well-known/romme` (RFC 8615); Konten heißen dann `konto-id@server`. Server reden direkt miteinander, Anfragen signiert nach RFC 9421 (HTTP Message Signatures); jeder Betreiber führt eine Liste vertrauter Partner-Server (Opt-in). Kein zentraler Server. **Öffentliche Serverliste ohne Kosten:** eine Datei `servers.json` im GitHub-Repo (Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt), Einträge per Pull Request und Prüfung durch den Projektinhaber; die App zeigt sie in den Einstellungen zur Auswahl und prüft den Schlüssel über `/.well-known/romme`; Betreiber können allen gelisteten Servern vertrauen (Opt-in). Ist GitHub nicht erreichbar, funktioniert alles andere weiter.
 
 Derzeit keine (Entscheidungen zu Phase 1b sowie zu Statistik und Ranking siehe oben).
 

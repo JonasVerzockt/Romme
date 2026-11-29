@@ -327,6 +327,80 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
     expect(await db.selectFrom('games').selectAll().execute()).toHaveLength(0);
   });
 
+  it('lets a player with an account join a game; it then counts for them too', async () => {
+    const host = await register('Anna');
+    const guest = await register('Ben');
+    const stranger = await register('Cem');
+    const create = await post('/joins', {}, host.session.token);
+    expect(create.statusCode).toBe(201);
+    const { code } = create.json();
+    expect(code).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
+    expect((await get(`/joins/${code}`, host.session.token)).json()).toEqual({ status: 'waiting' });
+    expect((await get(`/joins/${code}`, guest.session.token)).statusCode).toBe(404); // only the host may ask
+    expect((await post(`/joins/${code}/accept`, {}, host.session.token)).json().error).toBe('join_own_game');
+    const typed = `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`;
+    const accept = await post(`/joins/${typed}/accept`, {}, guest.session.token);
+    expect(accept.statusCode).toBe(200);
+    expect(accept.json()).toEqual({ hostName: 'Anna' });
+    expect((await post(`/joins/${code}/accept`, {}, stranger.session.token)).json().error).toBe('join_invalid'); // once only
+    expect((await get(`/joins/${code}`, host.session.token)).json()).toEqual({ status: 'joined', accountId: guest.accountId, displayName: 'Ben' });
+
+    const now = new Date();
+    const summary = {
+      formatVersion: 1,
+      gameId: 'joined-1',
+      startedAt: new Date(now.getTime() - 60_000).toISOString(),
+      finishedAt: new Date(now.getTime() + 60_000).toISOString(),
+      ruleSet: 'standard',
+      players: [
+        { accountId: host.accountId, guest: null, place: 1, total: 0, left: false },
+        { accountId: guest.accountId, guest: null, place: 2, total: 30, left: false },
+        { accountId: stranger.accountId, guest: null, place: 3, total: 530, left: true }, // never joined
+      ],
+      rounds: [],
+      falseChallenges: [0, 0, 0],
+    };
+    expect((await post('/games', summary, host.session.token)).statusCode).toBe(201);
+    const benStats = (await get('/me/stats', guest.session.token)).json();
+    expect(benStats.stats.games).toBe(1);
+    expect(benStats.stats.opponents).toEqual([{ accountId: host.accountId, games: 1, ahead: 0, behind: 1 }]);
+    expect(benStats.names).toEqual({ [host.accountId]: 'Anna' });
+    // The stranger did not join: no game, no leave event for them; stored as a guest.
+    expect((await get('/me/stats', stranger.session.token)).json().stats.games).toBe(0);
+    expect(await db.selectFrom('leave_events').selectAll().execute()).toHaveLength(0);
+    const annaStats = (await get('/me/stats', host.session.token)).json();
+    expect(annaStats.stats.opponents.map((o: { accountId: string }) => o.accountId)).toEqual([guest.accountId]);
+
+    // "Not my game"
+    const games = (await get('/me/games', guest.session.token)).json();
+    expect(games).toEqual([{ gameId: 'joined-1', finishedAt: summary.finishedAt, uploadedBy: 'Anna' }]);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/me/games/joined-1', headers: { authorization: `Bearer ${guest.session.token}` } })).statusCode).toBe(204);
+    expect((await get('/me/stats', guest.session.token)).json().stats.games).toBe(0);
+    expect((await get('/me/stats', host.session.token)).json().stats.games).toBe(1);
+  });
+
+  it('expired codes cannot be used; leaving counts for the account that left', async () => {
+    const host = await register('Anna');
+    const guest = await register('Ben');
+    const { code } = (await post('/joins', {}, host.session.token)).json();
+    await db.updateTable('join_codes').set({ expires_at: new Date(Date.now() - 1000) }).where('code', '=', code).execute();
+    expect((await get(`/joins/${code}`, host.session.token)).json()).toEqual({ status: 'expired' });
+    expect((await post(`/joins/${code}/accept`, {}, guest.session.token)).json().error).toBe('join_invalid');
+    const second = (await post('/joins', {}, host.session.token)).json().code;
+    await post(`/joins/${second}/accept`, {}, guest.session.token);
+    const now = Date.now();
+    await post('/games', {
+      formatVersion: 1, gameId: 'left-1', startedAt: new Date(now - 60_000).toISOString(), finishedAt: new Date(now + 60_000).toISOString(), ruleSet: 'standard',
+      players: [
+        { accountId: host.accountId, guest: null, place: 1, total: 0, left: false },
+        { accountId: guest.accountId, guest: null, place: 2, total: 500, left: true },
+      ],
+      rounds: [], falseChallenges: [0, 0],
+    }, host.session.token);
+    const leaves = await db.selectFrom('leave_events').selectAll().execute();
+    expect(leaves.map((l) => [l.user_id, l.game_id])).toEqual([[guest.accountId, 'left-1']]);
+  });
+
   it('exports all stored data without secrets', async () => {
     const r = await register('Anna');
     await post('/auth/login', { accountId: r.accountId, password: PW });

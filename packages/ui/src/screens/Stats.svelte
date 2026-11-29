@@ -13,6 +13,7 @@
   let data = $state<{ stats: Stats; badges: play.Badge[]; ruleSets: string[]; names: Record<string, string> } | null>(null);
   let error = $state<string | null>(null);
   let loading = $state(false);
+  let games = $state<{ gameId: string; finishedAt: string; uploadedBy: string | null }[]>([]);
   const pending = $derived(
     app.plays.filter((g) => g.finished && !g.uploadedAt && !g.options.practiceMode && g.players.some((p) => p.accountId === app.account?.accountId)).length,
   );
@@ -23,8 +24,10 @@
     error = null;
     try {
       await app.uploadFinishedGames();
-      const res = await app.client(app.account.serverUrl).stats(period, ruleSet);
+      const client = app.client(app.account.serverUrl);
+      const res = await client.stats(period, ruleSet);
       data = res as unknown as typeof data;
+      games = await client.myGames();
     } catch (e) {
       error = app.errorText(e);
     } finally {
@@ -38,6 +41,15 @@
   const date = (iso: string) => new Date(iso).toLocaleDateString(app.lang, { dateStyle: 'medium' });
   const contract = (c: string | null) =>
     c === null ? '–' : c === 'custom' ? app.t('stats.customRound') : app.t(`contract.${c}` as MessageKey);
+  async function notMine(gameId: string) {
+    if (!app.account) return;
+    try {
+      await app.client(app.account.serverUrl).removeMyGame(gameId);
+      await load();
+    } catch (e) {
+      error = app.errorText(e);
+    }
+  }
   const ruleSetLabel = (k: string) => (k === 'all' ? app.t('stats.allRules') : k === 'standard' ? app.t('stats.standardRules') : k);
 </script>
 
@@ -138,7 +150,7 @@
               <thead><tr><th></th><th class="num">{app.t('stats.games')}</th><th class="num">{app.t('stats.ahead')}</th><th class="num">{app.t('stats.behind')}</th></tr></thead>
               <tbody>
                 {#each s.opponents as o (o.accountId)}
-                  <tr><td>{data.names[o.accountId] ?? o.accountId}</td><td class="num">{o.games}</td><td class="num">{o.ahead}</td><td class="num">{o.behind}</td></tr>
+                  <tr><td>{data.names[o.accountId] ?? app.t('stats.deletedAccount')}</td><td class="num">{o.games}</td><td class="num">{o.ahead}</td><td class="num">{o.behind}</td></tr>
                 {/each}
               </tbody>
             </table>
@@ -157,6 +169,23 @@
             {/each}
           </ul>
           <p class="hint">{app.t('stats.ratingLater')}</p>
+        </section>
+      {/if}
+
+      {#if games.some((g) => g.uploadedBy !== null)}
+        <section>
+          <h2>{app.t('stats.gamesList')}</h2>
+          <ul class="cards">
+            {#each games.filter((g) => g.uploadedBy !== null) as g (g.gameId)}
+              <li class="card">
+                <span class="card-main">
+                  <strong>{date(g.finishedAt)}</strong>
+                  <span class="muted">{app.t('stats.uploadedBy', { name: g.uploadedBy ?? app.t('stats.deletedAccount') })}</span>
+                </span>
+                <button class="link" onclick={() => notMine(g.gameId)}>{app.t('stats.notMine')}</button>
+              </li>
+            {/each}
+          </ul>
         </section>
       {/if}
 

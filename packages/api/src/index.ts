@@ -210,6 +210,8 @@ export type ErrorCode =
   | 'name_reserved'
   | 'app_outdated'
   | 'not_your_game'
+  | 'join_invalid'
+  | 'join_own_game'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';

@@ -170,6 +170,30 @@ export class RommeClient {
   uploadGame(summary: GameSummaryInput) {
     return this.request('POST', '/games', UploadGameResponse, summary, true);
   }
+  /** Joining (2.7), playing device: a new code for a player with an account. */
+  createJoin() {
+    return this.request('POST', '/joins', null, {}, true) as Promise<{ code: string; expiresAt: string }>;
+  }
+  /** Playing device: has someone redeemed the code? */
+  joinStatus(code: string) {
+    return this.request('GET', `/joins/${encodeURIComponent(code)}`, null, undefined, true) as Promise<
+      { status: 'waiting' | 'expired' } | { status: 'joined'; accountId: string; displayName: string }
+    >;
+  }
+  /** The other player's app: join with the code. */
+  acceptJoin(code: string) {
+    return this.request('POST', `/joins/${encodeURIComponent(code)}/accept`, null, {}, true) as Promise<{ hostName: string }>;
+  }
+  /** Counted games of the account (newest first). */
+  myGames() {
+    return this.request('GET', '/me/games', null, undefined, true) as Promise<
+      { gameId: string; finishedAt: string; uploadedBy: string | null }[]
+    >;
+  }
+  /** "Not my game": remove a game from one's own statistics. */
+  removeMyGame(gameId: string) {
+    return this.request('DELETE', `/me/games/${encodeURIComponent(gameId)}`, null, undefined, true);
+  }
   /** Personal statistics and badges. `ruleSet`: 'all', 'standard', … */
   stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all') {
     const q = new URLSearchParams({ period, ruleSet });

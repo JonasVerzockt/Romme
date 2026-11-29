@@ -32,6 +32,7 @@ import {
   verifySecret,
 } from './secrets';
 import { gameRoutes, loadSummaries } from './games';
+import { joinRoutes } from './joins';
 import { isNameReserved } from './owner';
 import { createSession, deleteAllSessions, deleteSession, resolveSession } from './sessions';
 
@@ -73,6 +74,8 @@ const LIMITS = {
   login: { max: 10, timeWindow: '1 minute' },
   recover: { max: 5, timeWindow: '1 hour' },
   account: { max: 60, timeWindow: '1 minute' },
+  /** Redeeming join codes: no guessing (32^6 codes, 5 minutes each). */
+  join: { max: 10, timeWindow: '10 minutes' },
 } as const;
 
 export async function accountRoutes(
@@ -303,6 +306,7 @@ export async function accountRoutes(
     return reply.code(204).send();
   });
 
-  // ---- statistics (phase 2.6) ----
+  // ---- statistics (phase 2.6) and joining games (2.7) ----
   await gameRoutes(app, db, authed);
+  await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });
 }

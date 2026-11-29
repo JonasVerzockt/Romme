@@ -1233,3 +1233,33 @@ input[type='password'] {
   white-space: normal;
   max-width: none;
 }
+
+/* ---- Joining with an account (2.7) ---- */
+.join-host {
+  align-items: center;
+  text-align: center;
+}
+.qr {
+  width: min(220px, 70vw);
+  background: #ffffff;
+  padding: 8px;
+  border-radius: var(--radius);
+}
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.join-code {
+  font-family: ui-monospace, monospace;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.scanner {
+  width: 100%;
+  max-height: 60vh;
+  border-radius: var(--radius);
+  background: #000;
+  object-fit: cover;
+}
