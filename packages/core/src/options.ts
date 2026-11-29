@@ -26,6 +26,12 @@ export interface RuleOptions {
   autoValidation: boolean;
   /** 9.10 Penalty points for a false challenge, 0 = off. */
   falseChallengePenalty: number;
+  /** 9.11a Hand round: points count double. */
+  round8DoublePoints: boolean;
+  /** 9.11b Hand round: no drawing from the discard pile. */
+  round8NoDiscardDraw: boolean;
+  /** 9.11c Hand round: coming out allowed in the first lap. */
+  round8FirstLapComeOut: boolean;
   /** 9.12 Allow coming out in the first lap. */
   allowFirstLapComeOut: boolean;
   /** 9.13 Freely editable round list. */
@@ -35,6 +41,8 @@ export interface RuleOptions {
 }
 
 export const DEFAULT_FALSE_CHALLENGE_PENALTY = 5;
+/** 9.3 Default turn timer when switched on. */
+export const DEFAULT_TURN_TIMER_SECONDS = 60;
 
 export function defaultOptions(): RuleOptions {
   return {
@@ -48,6 +56,9 @@ export function defaultOptions(): RuleOptions {
     noJokerDiscard: false,
     autoValidation: false,
     falseChallengePenalty: 0,
+    round8DoublePoints: false,
+    round8NoDiscardDraw: false,
+    round8FirstLapComeOut: false,
     allowFirstLapComeOut: false,
     customRounds: false,
     practiceMode: false,

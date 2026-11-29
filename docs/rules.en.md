@@ -99,7 +99,7 @@ If the timer (option 9.3) runs out, the app finishes the turn automatically:
 
 - **Default:** the app allows invalid melds. A move is only checked when a player presses **"Challenge"**.
 - A challenge is possible **until the next player draws a card**. After that the move stands, even if it was invalid.
-- **Invalid move challenged:** the move is **taken back without penalty**.
+- **Invalid move challenged:** the move is **taken back without penalty**. The player **keeps the card they drew** and plays their turn again.
 - **Valid move challenged (false challenge):** recorded in the game log, no consequence by default (option 9.10).
 - **Option 9.9:** automatic validation – invalid melds are then impossible.
 

@@ -99,7 +99,7 @@ Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 
 - **Standard:** Die App erlaubt auch falsches Legen. Geprüft wird erst, wenn ein Spieler **„Melden“** drückt.
 - Gemeldet werden kann, **bis der nächste Spieler eine Karte zieht**. Danach bleibt der Zug liegen, auch wenn er falsch war.
-- **Falscher Zug gemeldet:** Der Zug wird **ohne Strafe zurückgenommen**.
+- **Falscher Zug gemeldet:** Der Zug wird **ohne Strafe zurückgenommen**. Der Spieler **behält die gezogene Karte** und spielt seinen Zug neu.
 - **Korrekter Zug gemeldet (Fehlmeldung):** Das wird im Spielprotokoll vermerkt, standardmäßig ohne Folgen (Option 9.10).
 - **Option 9.9:** automatische Prüfung – falsches Legen ist dann gar nicht möglich.
 

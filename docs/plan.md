@@ -197,7 +197,7 @@ Rommé nach dem Regelwerk auf **einem Gerät** spielen, gegen echte Personen. Mi
 
 | Schritt | Inhalt | Version |
 |---|---|---|
-| **2.1** | Spiel-Logik in `packages/core` (ohne Oberfläche, mit Tests): 110 Karten mit ID, Mischen mit sicherem Zufall, Geben, Zugablauf, Prüfung von Folgen/Sätzen/Jokern, Rundenaufgaben, Rauskommen, Anlegen, Joker tauschen, Sofort-Hand, Neumischen, Runde ohne Gewinner, Wertung | – |
+| **2.1** ✅ | Spiel-Logik in `packages/core` (ohne Oberfläche, mit Tests): 110 Karten mit ID, Mischen mit sicherem Zufall, Geben, Zugablauf, Prüfung von Folgen/Sätzen/Jokern, Rundenaufgaben, Rauskommen, Anlegen, Joker tauschen, Sofort-Hand, Neumischen, Runde ohne Gewinner, Wertung | – |
 | **2.2** | Spielen an einem Gerät: Partie anlegen (Konto + Gäste, Geber wählen), Weitergabe-Bildschirm mit Sichtschutz, Hand (überlappend, wischbar, sortierbar), Ziehen/Abwerfen, Kombinationen bauen, Rundenende, automatisches Speichern | 2.0.0 |
 | **2.3** | Melden: Knopf auf dem Weitergabe-Bildschirm bis zum Ziehen des Nächsten, Rücknahme falscher Züge, Fehlmeldungen im Protokoll; Option 9.9 | 2.0.0 |
 | **2.4** | Optionen 9.2, 9.4–9.8, 9.10, 9.11 (a–c), 9.12, 9.13; Zug-Timer 9.3 (Standard 60 s) mit Ablauf 4.1; Verlassen 8.1 | 2.1.0 |
