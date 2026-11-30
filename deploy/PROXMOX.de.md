@@ -156,6 +156,9 @@ nehmen sie von selbst IPv6, wenn es funktioniert, sonst IPv4 („Happy Eyeballs�
      [ntfy-Doku](https://docs.ntfy.sh/subscribe/phone/) kann man für UnifiedPush den eigenen
      Server wählen.
   Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
+  Ein erneuertes Zertifikat übernimmt ntfy von selbst: Der Dienst prüft die Zertifikatsdatei
+  alle 5 Sekunden und startet ntfy bei einer Änderung im Container kurz neu (ntfy selbst liest
+  das Zertifikat nur beim Start).
 
 ## 7. Updates (bewusst, nicht automatisch)
 

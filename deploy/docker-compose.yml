@@ -51,7 +51,36 @@ services:
     profiles: ["ntfy"]
     image: binwiederhier/ntfy:v2.38.0
     restart: unless-stopped
-    command: serve
+    # ntfy reads its certificate only at start. This small loop (BusyBox shell of the image)
+    # checks the certificate file every 5 seconds and restarts ntfy inside the container when
+    # it changed – a renewed certificate is picked up by itself, with a moment of pause.
+    # If ntfy stops on its own, the container ends too and Docker restarts it.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mtime() { stat -c %Y "$$NTFY_CERT_FILE" 2>/dev/null || echo 0; }
+        trap 'kill $$pid 2>/dev/null; wait $$pid; exit 0' TERM INT
+        while true; do
+          last=$$(mtime)
+          ntfy serve &
+          pid=$$!
+          changed=no
+          while kill -0 $$pid 2>/dev/null; do
+            sleep $${NTFY_CERT_CHECK_SECONDS:-5} &
+            wait $$!
+            if [ "$$(mtime)" != "$$last" ]; then
+              echo "certificate changed - restarting ntfy"
+              changed=yes
+              kill $$pid
+              wait $$pid
+              break
+            fi
+          done
+          if [ "$$changed" = no ]; then
+            wait $$pid
+            exit $$?
+          fi
+        done
     environment:
       # Required for ntfy: NTFY_BASE_URL in .env, e.g. https://romme.example.de:7844
       NTFY_BASE_URL: ${NTFY_BASE_URL:-}

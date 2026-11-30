@@ -128,6 +128,9 @@ Expected: `{"status":"ok","database":"ok"}`. Typing `http://` instead of `https:
      [ntfy docs](https://docs.ntfy.sh/subscribe/phone/) you can choose your own server for
      UnifiedPush.
   Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
+  ntfy picks up a renewed certificate by itself: the service checks the certificate file every
+  5 seconds and briefly restarts ntfy inside the container when it changed (ntfy itself reads
+  the certificate only at start).
 
 ### IPv6
 
