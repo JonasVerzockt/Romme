@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.23 · App: 3.4.0 (beta, phase 3.5) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.23 · App: 3.4.1 (beta, phase 3.5) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 

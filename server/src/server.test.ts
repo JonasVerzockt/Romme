@@ -119,6 +119,30 @@ describe('app version compatibility', () => {
     expect(String(res.headers['access-control-allow-headers'])).toContain('x-romme-app-version');
     await app.close();
   });
+
+  it('allows every method the apps use in CORS preflights (PUT since 3.1.0)', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    for (const [method, url] of [
+      ['PUT', '/api/v1/me/push'],
+      ['PUT', '/api/v1/me/follows/x'],
+      ['PATCH', '/api/v1/me'],
+      ['DELETE', '/api/v1/me/blocks/x'],
+      ['POST', '/api/v1/games'],
+    ] as const) {
+      const res = await app.inject({
+        method: 'OPTIONS',
+        url,
+        headers: {
+          origin: 'https://localhost',
+          'access-control-request-method': method,
+          'access-control-request-headers': 'authorization,content-type',
+        },
+      });
+      expect(res.statusCode).toBeLessThan(300);
+      expect(String(res.headers['access-control-allow-methods'])).toContain(method);
+    }
+    await app.close();
+  });
 });
 
 describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
@@ -220,6 +244,9 @@ describe.skipIf(!hasOpenssl())('TLS', () => {
         (app.server as HttpsServer).setSecureContext(next);
         reloaded++;
       }, () => {});
+      // fs.watchFile takes its first snapshot asynchronously: let it settle, otherwise a slow
+      // machine may record the renewed files as the starting point and never see a change.
+      await new Promise((r) => setTimeout(r, 300));
       // Renewal: write the new pair (key first, like many ACME tools do).
       writeFileSync(live.keyFile, readFileSync(b.key));
       writeFileSync(live.certFile, readFileSync(b.cert));

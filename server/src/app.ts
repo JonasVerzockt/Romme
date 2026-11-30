@@ -96,7 +96,8 @@ export function buildApp({
   // header, never cookies, so allowing any origin does not enable CSRF.
   app.register(cors, {
     origin: '*',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    // PUT since 3.1.0 (rankings, blocks, follows, notifications) – the apps (other origin) need it here.
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type', 'accept', APP_VERSION_HEADER],
     maxAge: 86400,
   });
