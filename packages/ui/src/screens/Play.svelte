@@ -76,7 +76,12 @@
   // ---- Practice mode hints (9.14) ----
   const combos = $derived(practice && preview ? play.cardsInCombinations(preview.hand, rules) : new Set<number>());
   const targets = $derived(practice && selected.length ? new Set(play.layoffTargets(melds, selected, rules)) : new Set<string>());
-  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null, rules) : null);
+  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null, rules, melds) : null);
+  /** Cards of the hand that fit the table now (lay off or joker swap); only after coming out. */
+  const fitsTable = $derived.by(() => {
+    if (!practice || !preview || !round || !current || !(round.cameOut[current.id] || staged.some((a) => a.type === 'meld'))) return new Set<number>();
+    return new Set(preview.hand.filter((c) => play.layoffTargets(melds, [c], rules).length > 0));
+  });
   const contractHint = $derived.by(() => {
     if (!practice || !game || !round || !current || !preview || round.cameOut[current.id]) return null;
     const def = game.rounds[round.index]!;
@@ -502,6 +507,7 @@
             class:sel={selected.includes(c)}
             class:combo={combos.has(c)}
             class:tip={tip === c}
+            class:fits={fitsTable.has(c)}
             aria-pressed={selected.includes(c)}
             disabled={round.phase !== 'play'}
             onclick={() => toggle(c)}
@@ -517,6 +523,7 @@
           <ul class="legend" aria-label={app.t('hint.legend')}>
             {#if combos.size}<li><span class="swatch combo" aria-hidden="true"></span>{app.t('hint.combos')}</li>{/if}
             {#if tip !== null}<li><span class="swatch tip" aria-hidden="true"></span>{app.t('hint.discard')}</li>{/if}
+            {#if fitsTable.size}<li><span class="swatch fits" aria-hidden="true"></span>{app.t('hint.fitsTable')}</li>{/if}
             {#if selected.length}<li><span class="swatch sel" aria-hidden="true"></span>{app.t('hint.selected')}</li>{/if}
             {#if selected.length && targets.size}<li><span class="swatch target" aria-hidden="true"></span>{app.t('hint.targets')}</li>{/if}
             {#if mode === 'layoff' || mode === 'take'}<li><span class="swatch pick" aria-hidden="true"></span>{app.t(mode === 'take' ? 'hint.takeable' : 'hint.pickable')}</li>{/if}

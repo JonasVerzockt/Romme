@@ -350,6 +350,7 @@ export const de: Messages = {
   'hint.selected': 'Gelber Rand, angehoben: deine Auswahl.',
   'hint.pickable': 'Gelb gestrichelt: Kombination antippen, um dort anzulegen.',
   'hint.takeable': 'Gelb gestrichelt: Karte antippen, um sie vom Tisch zu nehmen.',
+  'hint.fitsTable': 'Blauer Punkt: diese Karte passt auf den Tisch (anlegen oder Joker tauschen).',
   'hint.legend': 'Bedeutung der Rahmen',
   'hint.canComeOutLater': 'Du hättest die Rundenaufgabe – rauskommen darfst du aber erst ab deinem nächsten Zug (erster Umlauf).',
   'hint.firstLap': 'Erster Umlauf: Rauskommen ist erst ab deinem nächsten Zug erlaubt.',

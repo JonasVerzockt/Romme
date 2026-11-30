@@ -148,18 +148,21 @@ export function canLayAllButOne(hand: readonly CardId[], rules: MeldRules): bool
 }
 
 /**
- * The card that helps least (hint d): never a card of a complete combination when another
- * card is left, then cards that cannot become a combination, then the highest value; jokers last.
+ * The card that helps least (hint d): never a card of a complete combination or one that fits
+ * a combination on the table (lay off or joker swap) when another card is left; then cards that
+ * cannot become a combination, then the highest value; jokers last.
  */
 export function discardTip(
   hand: readonly CardId[],
   exclude: CardId | null = null,
   rules: MeldRules = { limitedRunLength: false },
+  table: readonly Meld[] = [],
 ): CardId | null {
   const pool = hand.filter((c) => c !== exclude);
   if (pool.length === 0) return null;
   const keep = cardsInCombinations(hand, rules);
-  const weight = (c: CardId) => (keep.has(c) && !isJoker(c) ? 0 : discardWeight(c, hand));
+  const fitsTable = (c: CardId) => table.length > 0 && layoffTargets(table, [c], rules).length > 0;
+  const weight = (c: CardId) => (!isJoker(c) && (keep.has(c) || fitsTable(c)) ? 0 : discardWeight(c, hand));
   return [...pool].sort((a, b) => weight(b) - weight(a) || playingCardValue(b) - playingCardValue(a))[0]!;
 }
 

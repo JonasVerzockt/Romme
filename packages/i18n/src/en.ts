@@ -348,6 +348,7 @@ export const en = {
   'hint.selected': 'Yellow edge, raised: your selection.',
   'hint.pickable': 'Yellow dashed: tap a combination to lay off there.',
   'hint.takeable': 'Yellow dashed: tap a card to take it from the table.',
+  'hint.fitsTable': 'Blue dot: this card fits the table (lay off or swap a joker).',
   'hint.legend': 'Meaning of the frames',
   'hint.canComeOutLater': 'You have the round contract – but you may only come out from your next turn (first lap).',
   'hint.firstLap': 'First lap: coming out is only allowed from your next turn.',
