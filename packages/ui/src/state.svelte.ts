@@ -21,6 +21,7 @@ export type Screen =
   | { name: 'playSetup' }
   | { name: 'stats' }
   | { name: 'rankings' }
+  | { name: 'friends' }
   | { name: 'join'; code?: string }
   | { name: 'online'; code?: string }
   | { name: 'onlineTable'; id: string }
@@ -35,6 +36,8 @@ export interface OnlineTable {
   seats: { userId: string; name: string; connected: boolean; left: boolean; ready?: boolean }[];
   public?: boolean;
   autoStart?: number | null;
+  mode?: 'live' | 'slow';
+  turnHours?: number | null;
   timerSeconds: number;
   options: Partial<import('@romme/core').RuleOptions>;
   deadline: string | null;
@@ -69,6 +72,25 @@ export interface PlatformUpdates {
   obtainium?: boolean;
 }
 
+/** A push subscription for the server (Web Push or UnifiedPush). */
+export interface PushRegistration {
+  kind: 'webpush' | 'unifiedpush';
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/**
+ * Notifications (3.4): Web Push in the browser, UnifiedPush in the Android app.
+ * `subscribe` throws Error('denied' | 'no_distributor' | 'unsupported').
+ */
+export interface PlatformPush {
+  kind: 'webpush' | 'unifiedpush';
+  subscribe(vapidPublicKey: string): Promise<PushRegistration>;
+  unsubscribe(): Promise<string | null>;
+  /** The table of a tapped notification, once. */
+  takeOpenTable?(): Promise<string | null>;
+}
+
 /** Native or browser functions the UI needs; provided by the host app. */
 export interface Platform {
   /** Where the app runs. */
@@ -82,6 +104,8 @@ export interface Platform {
   shareText: ((title: string, text: string) => Promise<boolean>) | null;
   /** Saves (browser: downloads) or shares a JSON file; returns false on failure/cancel. */
   saveJsonFile(fileName: string, json: string): Promise<boolean>;
+  /** Notifications; missing where not possible (Linux app). */
+  push?: PlatformPush;
 }
 
 export interface AppConfig {
@@ -224,6 +248,7 @@ export class AppState {
     applyColorMode(this.cardColors);
     this.cardFaces = s.cardFaces ?? 'own';
     this.quickOff = s.quickOff ?? false;
+    this.pushEndpoint = s.pushEndpoint ?? null;
     this.handSort = s.handSort ?? 'suit';
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
@@ -331,6 +356,59 @@ export class AppState {
   liveLobby = $state.raw<import('@romme/api').LobbyTable[] | null>(null);
   /** Why a table disappeared (shown once on the online screen). */
   liveClosed = $state<'expired' | 'kicked' | null>(null);
+  /** Mutual friends' status (3.4), null until the server answered. */
+  liveFriends = $state.raw<import('@romme/api').FriendStatus[] | null>(null);
+  /** Invitations to tables (3.4). */
+  liveInvites = $state.raw<{ tableId: string; from: string }[]>([]);
+  /** Push endpoint registered on the server (notifications on). */
+  pushEndpoint = $state<string | null>(null);
+
+  /** Notifications on (3.4): Web Push or UnifiedPush, then tell the server. */
+  async enablePush(): Promise<void> {
+    const push = this.config.platform.push;
+    if (!push || !this.account) throw new Error('unsupported');
+    const client = this.client(this.account.serverUrl);
+    const { publicKey } = await client.pushKey();
+    const reg = await push.subscribe(publicKey);
+    await client.savePush(reg);
+    this.pushEndpoint = reg.endpoint;
+    await this.updateSettings({ pushEndpoint: reg.endpoint });
+  }
+
+  async disablePush(): Promise<void> {
+    const push = this.config.platform.push;
+    const endpoint = (await push?.unsubscribe().catch(() => null)) ?? this.pushEndpoint;
+    if (endpoint && this.account) await this.client(this.account.serverUrl).deletePush(endpoint).catch(() => {});
+    this.pushEndpoint = null;
+    await this.updateSettings({ pushEndpoint: null });
+  }
+
+  /** Accounts this user follows (3.4), loaded on demand. */
+  following = $state.raw<import('@romme/api').FollowsResponse | null>(null);
+
+  async loadFollows(): Promise<void> {
+    if (!this.account) return;
+    this.following = await this.client(this.account.serverUrl).follows();
+  }
+
+  isFollowing(accountId: string): boolean {
+    return !!this.following?.following.some((f) => f.accountId === accountId);
+  }
+
+  async setFollow(accountId: string, follow: boolean): Promise<void> {
+    if (!this.account) return;
+    const client = this.client(this.account.serverUrl);
+    await (follow ? client.follow(accountId) : client.unfollow(accountId));
+    await this.loadFollows();
+  }
+
+  /** Opens a table from a tapped notification (or a link …/?open=ID). */
+  openTableFromNotification(tableId: string | null | undefined) {
+    if (!tableId || !this.account) return;
+    this.startLive();
+    this.live?.send({ t: 'open', tableId });
+    this.go({ name: 'onlineTable', id: tableId });
+  }
   liveError = $state<{ code: string; detail?: unknown } | null>(null);
   /** Players muted in this session; with the setting all quick messages are hidden. */
   mutedPlayers = $state.raw<string[]>([]);
@@ -393,6 +471,10 @@ export class AppState {
       this.liveTables = rest;
       this.liveClosed = m.reason;
       if (this.screen.name === 'onlineTable' && this.screen.id === m.tableId) this.replace({ name: 'online' });
+    } else if (m.t === 'friends') {
+      this.liveFriends = m.list;
+    } else if (m.t === 'invited') {
+      this.liveInvites = [...this.liveInvites.filter((i) => i.tableId !== m.tableId), { tableId: m.tableId, from: m.from }];
     } else if (m.t === 'latency') {
       this.livePing = m.ms;
     } else if (m.t === 'pings') {

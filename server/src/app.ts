@@ -8,7 +8,7 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
-import { isAppTooOld, MIN_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
+import { isAppTooOld, MIN_APP_VERSION, MIN_LIVE_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
 import { findOwner } from './owner';
 import { redirectPlainHttp } from './redirect';
 import { liveRoutes } from './live/socket';
@@ -20,7 +20,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts' | 'pushContact'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -30,6 +30,8 @@ export interface AppOptions {
   minAppVersion?: string;
   /** Tests only: a shorter ping interval for the online socket. */
   livePingIntervalMs?: number;
+  /** Tests only: a notifier that collects instead of sending. */
+  liveNotifier?: import('./push').Notifier;
 }
 
 /** 180 days, in seconds. */
@@ -43,6 +45,7 @@ export function buildApp({
   disableRateLimit = false,
   minAppVersion = MIN_APP_VERSION,
   livePingIntervalMs,
+  liveNotifier,
 }: AppOptions): FastifyInstance {
   const app = Fastify({
     ...(tls ? { https: { cert: tls.cert, key: tls.key } } : {}),
@@ -139,7 +142,14 @@ export function buildApp({
       registration: config.registration,
       disableRateLimit,
     });
-    await liveRoutes(scoped, { db, minAppVersion, ...(livePingIntervalMs ? { pingIntervalMs: livePingIntervalMs } : {}) });
+    await liveRoutes(scoped, {
+      db,
+      minAppVersion,
+      ...(livePingIntervalMs ? { pingIntervalMs: livePingIntervalMs } : {}),
+      ...(liveNotifier ? { notifier: liveNotifier } : {}),
+      minLiveAppVersion: MIN_LIVE_APP_VERSION,
+      pushContact: config.pushContact ?? config.privacyUrl ?? undefined,
+    });
   });
 
   // The web app (PWA) at /, if the build is present (Docker image: /app/public).

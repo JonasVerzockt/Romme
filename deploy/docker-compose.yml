@@ -36,11 +36,37 @@ services:
       ROMME_TRUST_PROXY: ${ROMME_TRUST_PROXY:-false}
       ROMME_PRIVACY_URL: ${ROMME_PRIVACY_URL:-}
       ROMME_HSTS: ${ROMME_HSTS:-true}
+      # Contact for push services (notifications, from 3.3.0): mailto:… or https://…
+      ROMME_PUSH_CONTACT: ${ROMME_PUSH_CONTACT:-}
     volumes:
       # Certificate and key from the operator's own ACME tool (read-only).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro
     ports:
       - "${ROMME_PORT:-7843}:7843"
 
+  # Optional (from 3.3.0): your own ntfy server for UnifiedPush notifications on Android.
+  # Start with: docker compose --profile ntfy up -d   (see PROXMOX guide, section "ntfy")
+  # ntfy: https://ntfy.sh (Apache-2.0); exact version, at least two weeks old.
+  ntfy:
+    profiles: ["ntfy"]
+    image: binwiederhier/ntfy:v2.38.0
+    restart: unless-stopped
+    command: serve
+    environment:
+      # Required for ntfy: NTFY_BASE_URL in .env, e.g. https://romme.example.de:7844
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
+      NTFY_LISTEN_HTTPS: ":443"
+      NTFY_CERT_FILE: /certs/${ROMME_CERT_NAME:-fullchain.pem}
+      NTFY_KEY_FILE: /certs/${ROMME_KEY_NAME:-privkey.pem}
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+    volumes:
+      # The same certificate as the Rommé server (same host name, other port).
+      - ${ROMME_CERT_DIR:-./certs}:/certs:ro
+      - ntfy-data:/var/lib/ntfy
+    ports:
+      - "${NTFY_PORT:-7844}:443"
+
 volumes:
   db-data:
+  ntfy-data:

@@ -214,4 +214,61 @@ describe('online tables (3.1)', () => {
     expect(m.get(t.id)).toBeUndefined();
     expect(closed).toEqual([[['anna', 'ben'], 'expired']]);
   });
+
+  it('leisurely tables (3.4): hours per turn, night rest, 1-hour warning, no away rule', () => {
+    const warned: string[] = [];
+    const turns: string[] = [];
+    const m = new TableManager({
+      changed: () => {},
+      finished: () => {},
+      quick: () => {},
+      warn: (_t, u) => warned.push(u),
+      turnStarted: (_t, u) => turns.push(u),
+      timeZoneOf: () => 'Europe/Berlin',
+    });
+    // Monday 30 Nov 2026, 20:30 in Berlin (19:30 UTC); 8 hours per turn.
+    const start = Date.parse('2026-11-30T19:30:00Z');
+    const t = m.create('anna', 'Anna', start, {}, 60, { mode: 'slow', turnHours: 8 });
+    m.join(t.code, 'ben', 'Ben');
+    m.ready(t.id, 'ben', true, start);
+    m.start(t.id, 'anna', start);
+    const p = current(t);
+    expect(turns).toEqual([p]);
+    // 1.5 h tonight (20:30–22:00), night rest, 6.5 h from 08:00 → 14:30 Berlin = 13:30 UTC.
+    expect(t.deadline).toBe(Date.parse('2026-12-01T13:30:00Z'));
+    // Nobody connected for hours: still seated (no 5-minute rule).
+    m.tick(start + 3 * 3_600_000);
+    expect(t.game!.players.every((x) => x.leftInRound === undefined)).toBe(true);
+    m.tick(Date.parse('2026-12-01T12:30:00Z'));
+    expect(warned).toEqual([p]);
+    m.tick(Date.parse('2026-12-01T13:30:00Z'));
+    expect(current(t)).not.toBe(p);
+    expect(turns).toHaveLength(2);
+    // Limits per mode: 10 slow tables besides 3 live ones.
+    for (let i = 0; i < 9; i++) m.create('anna', 'Anna', start, {}, 60, { mode: 'slow' });
+    expect(() => m.create('anna', 'Anna', start, {}, 60, { mode: 'slow' })).toThrow('limit_tables');
+    m.create('anna', 'Anna', start);
+  });
+
+  it('tables survive a restart (snapshot and restore); invited friends may sit at a private table', () => {
+    const a = new TableManager({ changed: () => {}, finished: () => {}, quick: () => {} }, play.seededRandom(5));
+    const t = a.create('anna', 'Anna', T0, { robberRummy: true }, 45);
+    a.invite(t.id, 'anna', 'cem');
+    expect(() => a.sit(t.id, 'dora', 'Dora', T0)).toThrow('not_found');
+    a.sit(t.id, 'cem', 'Cem', T0);
+    a.ready(t.id, 'cem', true, T0);
+    a.start(t.id, 'anna', T0);
+    const snap = JSON.parse(JSON.stringify(a.snapshot(t)));
+    const b = new TableManager({ changed: () => {}, finished: () => {}, quick: () => {} }, play.seededRandom(5));
+    const r = b.restore(snap, T0 + 1000);
+    expect(b.join(t.code, 'cem', 'Cem')).toBe(r);
+    expect(r.game!.round!.hands).toEqual(t.game!.round!.hands);
+    expect(r.options.robberRummy).toBe(true);
+    expect(r.seats.every((s) => s.connections === 0 && s.awaySince === T0 + 1000)).toBe(true);
+    // Play on after the restart.
+    const p = current(r);
+    b.turn(r.id, p, { actions: [], discard: r.game!.round!.hands[p]![0]! }, T0 + 2000);
+    expect(current(r)).not.toBe(p);
+    expect(b.create('x', 'X', T0).id).not.toBe(r.id);
+  });
 });

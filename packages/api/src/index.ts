@@ -190,6 +190,8 @@ export const MeResponse = z.object({
   role: AccountRole.default('user'),
   /** Not shown in the rankings (phase 3.2); the rating still runs. */
   rankingOptOut: z.boolean().default(false),
+  /** Online status shown to nobody (3.4). */
+  hideOnline: z.boolean().default(false),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 
@@ -262,6 +264,8 @@ export type ErrorCode =
   | 'not_your_game'
   | 'join_invalid'
   | 'join_own_game'
+  | 'blocked'
+  | 'follow_limit'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
@@ -306,6 +310,10 @@ export const ExportResponse = z.object({
     .optional(),
   /** Blocked accounts (from 3.2.0). */
   blocks: z.array(z.object({ accountId: z.string(), displayName: z.string(), since: z.string() })).optional(),
+  /** Following (from 3.3.0). */
+  follows: z.unknown().optional(),
+  /** Notification settings and push subscriptions (from 3.3.0). */
+  notifications: z.unknown().optional(),
   notStored: z.array(z.string()),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;
@@ -390,8 +398,10 @@ export const ONLINE_MISSED_TURNS = 3;
 export const LOBBY_LIMITS = {
   /** Own public tables at once. */
   ownPublic: 1,
-  /** Seats at tables at once (waiting or playing). */
+  /** Seats at live tables at once (waiting or playing). */
   seats: 3,
+  /** Seats at leisurely tables at once (3.4). */
+  slowSeats: 10,
   /** A waiting room without a start is closed after this many minutes. */
   waitingMinutes: 30,
   /** The host has no connection this long: the next player becomes host. */
@@ -410,9 +420,55 @@ export interface LobbyTable {
   timerSeconds: number;
   options: Record<string, boolean | number>;
   autoStart: number | null;
+  mode: 'live' | 'slow';
+  /** Hours per turn for leisurely tables. */
+  turnHours: number | null;
   /** Average shown ranking value of the seated players in that list (all-time), null without ratings. */
   avgValue: number | null;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (phase 3.4)
+// ---------------------------------------------------------------------------
+
+/** Kinds of notifications; each can be switched off. */
+export const NOTIFY_KINDS = ['turn', 'started', 'finished', 'warn', 'invite'] as const;
+export type NotifyKind = (typeof NOTIFY_KINDS)[number];
+export type NotifySettings = Record<NotifyKind, boolean>;
+
+/** Web Push (browser) or UnifiedPush (Android) subscription. */
+export const PushSubscriptionRequest = z.object({
+  kind: z.enum(['webpush', 'unifiedpush']),
+  endpoint: z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'https only'),
+  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+});
+export type PushSubscriptionRequest = z.input<typeof PushSubscriptionRequest>;
+
+// ---------------------------------------------------------------------------
+// Following (phase 3.4)
+// ---------------------------------------------------------------------------
+
+export const MAX_FOLLOWS = 200;
+
+export interface FollowEntry {
+  accountId: string;
+  displayName: string;
+  /** Both follow each other. */
+  mutual: boolean;
+}
+export interface FollowsResponse {
+  following: FollowEntry[];
+  followers: FollowEntry[];
+}
+
+/** A mutual friend's status (live over the socket). */
+export interface FriendStatus {
+  accountId: string;
+  displayName: string;
+  status: 'offline' | 'online' | 'waiting' | 'playing';
+  /** A table the viewer may sit down at (public or invited, not full). */
+  tableId: string | null;
 }
 
 /** How often the server measures each connection's round-trip time (ping). */
@@ -457,7 +513,13 @@ const TurnSchema = z.object({
 
 /** Messages from the app to the server. */
 export const LiveClientMessage = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('auth'), token: z.string().min(1).max(200), appVersion: z.string().max(20).optional() }),
+  z.object({
+    t: z.literal('auth'),
+    token: z.string().min(1).max(200),
+    appVersion: z.string().max(20).optional(),
+    /** IANA time zone of the device (night rest for leisurely games, 3.4). */
+    timeZone: z.string().max(64).optional(),
+  }),
   z.object({
     t: z.literal('create'),
     options: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
@@ -466,6 +528,9 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     public: z.boolean().optional(),
     /** Start by itself at this many players once everyone is ready (3.3). */
     autoStart: z.number().int().min(2).max(6).nullable().optional(),
+    /** 'slow': hours or days per turn (3.4). */
+    mode: z.enum(['live', 'slow']).optional(),
+    turnHours: z.number().int().min(1).max(72).optional(),
   }),
   z.object({ t: z.literal('join'), code: z.string().min(1).max(20) }),
   /** Public lobby (3.3): receive the list of open tables live (on) or stop (off). */
@@ -473,6 +538,10 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
   /** Take a seat at a public table from the lobby. */
   z.object({ t: z.literal('sit'), tableId: TableId }),
   z.object({ t: z.literal('ready'), tableId: TableId, ready: z.boolean() }),
+  /** Friends (3.4): receive the mutual friends' status live (on) or stop (off). */
+  z.object({ t: z.literal('friends'), on: z.boolean() }),
+  /** Invite a mutual friend to one's table (before the start). */
+  z.object({ t: z.literal('invite'), tableId: TableId, userId: z.string().min(1).max(40) }),
   /** Host only, before the start. */
   z.object({ t: z.literal('kick'), tableId: TableId, userId: z.string().min(1).max(40) }),
   z.object({

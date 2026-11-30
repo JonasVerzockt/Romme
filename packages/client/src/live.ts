@@ -3,7 +3,7 @@
  * Signs in with the first message (never a token in the address), reconnects
  * by itself after a dropout and reopens the tables the user sits at.
  */
-import { LIVE_PATH, type LiveClientMessage, type LobbyTable } from '@romme/api';
+import { LIVE_PATH, type FriendStatus, type LiveClientMessage, type LobbyTable } from '@romme/api';
 import { normalizeServerUrl } from './index';
 
 export type LiveServerMessage =
@@ -21,7 +21,11 @@ export type LiveServerMessage =
   /** Public lobby (3.3): the open tables this user may join. */
   | { t: 'lobby'; tables: LobbyTable[] }
   /** The table is gone for this user (expired, or kicked from the waiting room). */
-  | { t: 'closed'; tableId: string; reason: 'expired' | 'kicked' };
+  | { t: 'closed'; tableId: string; reason: 'expired' | 'kicked' }
+  /** Mutual friends' status (3.4). */
+  | { t: 'friends'; list: FriendStatus[] }
+  /** A friend invites this user to a table. */
+  | { t: 'invited'; tableId: string; from: string };
 
 export interface LiveOptions {
   serverUrl: string;
@@ -58,7 +62,15 @@ export class LiveConnection {
     this.ws = ws;
     ws.addEventListener('open', () => {
       this.retry = 0;
-      ws.send(JSON.stringify({ t: 'auth', token: this.opts.token, appVersion: this.opts.appVersion }));
+      ws.send(
+        JSON.stringify({
+          t: 'auth',
+          token: this.opts.token,
+          appVersion: this.opts.appVersion,
+          // Night rest of leisurely games (3.4) in the player's own time zone.
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
+      );
       this.ping = setInterval(() => this.send({ t: 'ping' }), 25_000);
     });
     ws.addEventListener('message', (e) => {
@@ -76,6 +88,7 @@ export class LiveConnection {
         this.opts.onStatus?.('online');
         for (const id of new Set([...this.openTables, ...m.tables])) this.send({ t: 'open', tableId: id });
         if (this.lobby) this.send({ t: 'lobby', on: true });
+        if (this.friends) this.send({ t: 'friends', on: true });
       }
       if (m.t === 'closed') this.openTables.delete(m.tableId);
       if (m.t === 'error' && (m.code === 'unauthorized' || m.code === 'app_outdated')) this.closed = true;
@@ -93,11 +106,14 @@ export class LiveConnection {
 
   /** Lobby wanted (resent after a reconnect). */
   private lobby = false;
+  /** Friends' status wanted (resent after a reconnect). */
+  private friends = false;
 
   send(m: LiveClientMessage): boolean {
     if (m.t === 'open') this.openTables.add(m.tableId);
     if (m.t === 'leave') this.openTables.delete(m.tableId);
     if (m.t === 'lobby') this.lobby = m.on;
+    if (m.t === 'friends') this.friends = m.on;
     if (this.ws?.readyState !== 1) return false;
     this.ws.send(JSON.stringify(m));
     return true;

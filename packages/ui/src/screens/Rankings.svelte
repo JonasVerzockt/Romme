@@ -3,6 +3,7 @@
   import { RANKING_LISTS, type RankingList } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import { onMount } from 'svelte';
+  import FollowButton from '../components/FollowButton.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
@@ -28,7 +29,10 @@
       loading = false;
     }
   }
-  onMount(load);
+  onMount(() => {
+    void load();
+    void app.loadFollows().catch(() => {});
+  });
 
   /** "2026-Q4" → "Q4 2026" (current season marked). */
   const seasonLabel = (s: string) => {
@@ -107,6 +111,7 @@
                     {#if e.role === 'owner'}<OwnerBadge {app} />{/if}
                     {#if e.seasonWins}<span title={app.t('ranking.seasonWins', { n: e.seasonWins })}> 🏆{e.seasonWins > 1 ? e.seasonWins : ''}</span>{/if}
                     {#if e.podiums - e.seasonWins > 0}<span title={app.t('ranking.podiums', { n: e.podiums })}> 🥉</span>{/if}
+                    <br /><FollowButton {app} accountId={e.accountId} name={e.displayName} />
                   </td>
                   <td class="num">{e.value}</td>
                   <td class="num">{e.games}</td>

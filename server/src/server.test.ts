@@ -38,6 +38,11 @@ describe('config', () => {
       'https://example.de/datenschutz',
     );
     expect(() => loadConfig({ ...ok, ROMME_PRIVACY_URL: 'http://example.de' })).toThrow(ConfigError);
+    // Contact for push services (3.3.0): mailto: or https:.
+    expect(loadConfig({ ...ok, ROMME_PUSH_CONTACT: 'mailto:betrieb@example.de' }).pushContact).toBe('mailto:betrieb@example.de');
+    expect(loadConfig({ ...ok, ROMME_PUSH_CONTACT: 'https://example.de' }).pushContact).toBe('https://example.de');
+    expect(loadConfig(ok).pushContact).toBeNull();
+    expect(() => loadConfig({ ...ok, ROMME_PUSH_CONTACT: 'betrieb@example.de' })).toThrow(ConfigError);
   });
 
   it('reports all problems at once', () => {
@@ -127,7 +132,7 @@ describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
   });
 
   it('applies migrations once and is idempotent', async () => {
-    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries', '0004_join_codes', '0005_ranking', '0006_blocks']);
+    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries', '0004_join_codes', '0005_ranking', '0006_blocks', '0007_slow_and_push']);
     expect(await migrateToLatest(db)).toEqual([]);
     const tables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables where table_schema = 'public' order by table_name`.execute(db);

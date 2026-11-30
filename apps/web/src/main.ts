@@ -66,9 +66,23 @@ async function main() {
   const join = params.get('join');
   // Opened from an online table invite (…/?table=CODE): go to online play and take the seat.
   const table = params.get('table');
-  if (join || table) history.replaceState(null, '', location.pathname);
+  // Opened from a tapped notification (…/?open=TABLE_ID, 3.4).
+  const open = params.get('open');
+  if (join || table || open) history.replaceState(null, '', location.pathname);
   if (join) state.go({ name: 'join', code: join });
   else if (table) state.go({ name: 'online', code: table });
+  else if (open) state.openTableFromNotification(open);
+  // Notification tapped while the web app is open (service worker message).
+  navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
+    const d = e.data as { romme?: string; tableId?: string } | null;
+    if (d?.romme === 'open') state.openTableFromNotification(d.tableId);
+  });
+  // Android app: a tapped notification (now, and whenever the app comes back).
+  if (platform.push?.takeOpenTable) {
+    const take = () => void platform.push!.takeOpenTable!().then((id) => state.openTableFromNotification(id));
+    take();
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && take());
+  }
   if (platform.kind === 'web') registerServiceWorker(() => (state.webUpdateReady = true));
   // Android and Linux app: look for a newer version (at most once a day).
   void state.checkForUpdates();

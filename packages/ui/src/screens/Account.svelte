@@ -24,6 +24,7 @@
   let deleteError = $state<string | null>(null);
   /** null until loaded (older servers do not know it). */
   let rankingOptOut = $state<boolean | null>(null);
+  let hideOnline = $state<boolean | null>(null);
   /** Blocked accounts (3.3); null on older servers. */
   let blocks = $state<{ accountId: string; displayName: string }[] | null>(null);
 
@@ -59,6 +60,7 @@
       // Do not overwrite what the user is typing right now.
       if (!nameEdited) displayName = me.displayName;
       rankingOptOut = me.rankingOptOut;
+      hideOnline = me.hideOnline;
       blocks = await app
         .client(app.account!.serverUrl)
         .blocks()
@@ -176,6 +178,28 @@
       <p class="hint">{app.t('auth.passwordHint', { min: PASSWORD_MIN_LENGTH })}</p>
       <button class="secondary" type="submit" disabled={busy}>{app.t('account.changePassword')}</button>
     </form>
+
+    {#if hideOnline !== null}
+      <section>
+        <h2>{app.t('follow.title')}</h2>
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={hideOnline}
+            disabled={busy}
+            onchange={(e) => {
+              const hide = (e.currentTarget as HTMLInputElement).checked;
+              void run(async () => {
+                await app.client(app.account!.serverUrl).setHideOnline(hide);
+                hideOnline = hide;
+              });
+            }}
+          />
+          <span>{app.t('follow.hideOnline')}</span>
+        </label>
+        <p class="hint">{app.t('follow.hideOnlineHint')}</p>
+      </section>
+    {/if}
 
     {#if rankingOptOut !== null}
       <section>

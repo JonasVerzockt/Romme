@@ -1,4 +1,70 @@
-import type { AppState, AvailableUpdate, Platform } from '@romme/ui';
+import type { AppState, AvailableUpdate, Platform, PlatformPush, PushRegistration } from '@romme/ui';
+
+const b64url = (buf: ArrayBuffer | null) =>
+  buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '';
+const fromB64url = (s: string) => {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+};
+
+/** Web Push through the service worker (RFC 8030). */
+function webPush(): PlatformPush | undefined {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    return undefined;
+  }
+  return {
+    kind: 'webpush',
+    async subscribe(vapid): Promise<PushRegistration> {
+      if ((await Notification.requestPermission()) !== 'granted') throw new Error('denied');
+      const reg = await navigator.serviceWorker.ready;
+      const old = await reg.pushManager.getSubscription();
+      // Another server's key: start over.
+      const sub =
+        old && b64url(old.options.applicationServerKey) === vapid
+          ? old
+          : await (async () => {
+              await old?.unsubscribe();
+              return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64url(vapid) });
+            })();
+      return { kind: 'webpush', endpoint: sub.endpoint, keys: { p256dh: b64url(sub.getKey('p256dh')), auth: b64url(sub.getKey('auth')) } };
+    },
+    async unsubscribe() {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) return null;
+      await sub.unsubscribe();
+      return sub.endpoint;
+    },
+  };
+}
+
+/** UnifiedPush in the Android app (own plugin, android/app/src/main/java/…/RommePushPlugin.java). */
+async function unifiedPush(): Promise<PlatformPush> {
+  const { registerPlugin } = await import('@capacitor/core');
+  const native = registerPlugin<{
+    register(o: { vapid: string }): Promise<{ endpoint: string; p256dh: string; auth: string }>;
+    unregister(): Promise<{ endpoint: string | null }>;
+    takeOpenTable(): Promise<{ tableId: string | null }>;
+  }>('RommePush');
+  return {
+    kind: 'unifiedpush',
+    async subscribe(vapid) {
+      try {
+        const r = await native.register({ vapid });
+        return { kind: 'unifiedpush', endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } };
+      } catch (e) {
+        const code = (e as { code?: string; message?: string }).code ?? (e as Error).message;
+        throw new Error(code === 'no_distributor' || code === 'denied' ? code : 'unsupported');
+      }
+    },
+    async unsubscribe() {
+      return (await native.unregister()).endpoint;
+    },
+    async takeOpenTable() {
+      return (await native.takeOpenTable()).tableId;
+    },
+  };
+}
 
 /** True inside the Linux app (Tauri). */
 export function isTauri(): boolean {
@@ -68,6 +134,7 @@ export async function createPlatform(): Promise<Platform> {
     return {
       kind: 'android',
       updates: { assetPattern: /\.apk$/i, obtainium: true },
+      push: await unifiedPush(),
       async openExternal(url) {
         await AppLauncher.openUrl({ url });
       },
@@ -107,6 +174,7 @@ export async function createPlatform(): Promise<Platform> {
   return {
     kind: 'web',
     updates: null, // the service worker loads new versions by itself
+    push: webPush(),
     async openExternal(url) {
       window.open(url, '_blank', 'noopener');
     },

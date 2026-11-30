@@ -23,6 +23,8 @@ export interface ServerConfig {
   webDir: string | null;
   /** Send Strict-Transport-Security (only with TLS). */
   hsts: boolean;
+  /** Contact for push services (VAPID, RFC 8292): mailto: or https:, null = project page. */
+  pushContact: string | null;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -63,6 +65,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const privacy = env.ROMME_PRIVACY_URL?.trim();
   if (privacy && !/^https:\/\/\S+$/.test(privacy)) problems.push('ROMME_PRIVACY_URL must be an https:// link');
 
+  const pushContact = env.ROMME_PUSH_CONTACT?.trim() || null;
+  if (pushContact && !/^(mailto:\S+@\S+|https:\/\/\S+)$/.test(pushContact)) {
+    problems.push('ROMME_PUSH_CONTACT must be mailto:address or an https:// link');
+  }
+
   const logLevel = (env.ROMME_LOG_LEVEL ?? 'info') as ServerConfig['logLevel'];
   if (!LOG_LEVELS.includes(logLevel)) problems.push(`ROMME_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
 
@@ -77,6 +84,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     privacyUrl: env.ROMME_PRIVACY_URL?.trim() || null,
     webDir: env.ROMME_WEB_DIR?.trim() || null,
     hsts: env.ROMME_HSTS !== 'false',
+    pushContact,
     logLevel,
   };
 }

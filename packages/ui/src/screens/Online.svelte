@@ -1,10 +1,11 @@
 <script lang="ts">
   import { ONLINE_MAX_PLAYERS, ONLINE_TIMER_DEFAULT } from '@romme/api';
-  import { rankingListOf } from '@romme/core';
+  import { rankingListOf, SLOW_TURN_DEFAULT, SLOW_TURN_HOURS } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import { onDestroy, onMount } from 'svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
   import Ping from '../components/Ping.svelte';
+  import { MIN_LIVE_SERVER_VERSION } from '../compat';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -16,9 +17,13 @@
   let timer = $state(ONLINE_TIMER_DEFAULT);
   let opt = $state({ robberRummy: false, instantHandBonus: false, round8DoublePoints: false });
   let isPublic = $state(false);
+  let mode = $state<'live' | 'slow'>('live');
+  let turnHours = $state<number>(SLOW_TURN_DEFAULT);
   let autoStart = $state<number | null>(null);
 
   onMount(() => {
+    // Knows the server version (online play needs server 3.3.0).
+    void app.checkServer();
     app.startLive();
     // The public lobby comes live while this screen is open.
     app.liveSend({ t: 'lobby', on: true });
@@ -54,6 +59,26 @@
       {#if app.liveStatus === 'online' && app.livePing !== null}· <Ping {app} ms={app.livePing} />{/if}
     </p>
     {#if err}<p class="banner error" role="alert">{err}</p>{/if}
+    {#if app.compat?.liveServerTooOld}
+      <p class="banner warn" role="alert">
+        {app.t('live.serverTooOld', { version: app.compat.serverVersion, needed: MIN_LIVE_SERVER_VERSION })}
+      </p>
+    {/if}
+    {#each app.liveInvites as inv (inv.tableId)}
+      <div class="banner ok row wrap" role="status">
+        <span>{app.t('follow.invited', { name: inv.from })}</span>
+        <button
+          class="primary"
+          onclick={() => {
+            app.liveInvites = app.liveInvites.filter((i) => i.tableId !== inv.tableId);
+            app.liveSend({ t: 'sit', tableId: inv.tableId }, true);
+          }}>{app.t('live.sit')}</button
+        >
+        <button class="link" onclick={() => (app.liveInvites = app.liveInvites.filter((i) => i.tableId !== inv.tableId))}>
+          {app.t('follow.decline')}
+        </button>
+      </div>
+    {/each}
     {#if app.liveClosed}<p class="banner warn" role="status">{app.t(`live.closed.${app.liveClosed}` as MessageKey)}</p>{/if}
 
     {#if myTables.length}
@@ -88,7 +113,8 @@
                   · {app.t('live.seatsTaken', { n: t.players, max: t.maxPlayers })}
                 </strong>
                 <span class="muted">
-                  {app.t(`ranking.list.${t.list}` as MessageKey)} · ⏱ {t.timerSeconds} s
+                  {app.t(`ranking.list.${t.list}` as MessageKey)} ·
+                  {#if t.mode === 'slow'}<strong>{app.t('live.slowMark', { h: t.turnHours ?? 24 })}</strong>{:else}⏱ {t.timerSeconds} s{/if}
                   {#if t.autoStart}· {app.t('live.autoStartAt', { n: t.autoStart })}{/if}
                   {#if t.avgValue !== null}· {app.t('live.avgValue', { value: t.avgValue })}{/if}
                   {#each optionNames(t.options) as o (o)}<br />{o}{/each}
@@ -120,10 +146,28 @@
 
     <section>
       <h2>{app.t('live.create')}</h2>
-      <label class="inline">
-        {app.t('playSetup.optTimerSeconds')}
-        <input type="number" inputmode="numeric" min="15" max="300" step="5" bind:value={timer} />
-      </label>
+      <div class="segmented" role="radiogroup" aria-label={app.t('live.mode')}>
+        <button role="radio" aria-checked={mode === 'live'} class:active={mode === 'live'} onclick={() => (mode = 'live')}>
+          {app.t('live.modeLive')}
+        </button>
+        <button role="radio" aria-checked={mode === 'slow'} class:active={mode === 'slow'} onclick={() => (mode = 'slow')}>
+          {app.t('live.modeSlow')}
+        </button>
+      </div>
+      {#if mode === 'live'}
+        <label class="inline">
+          {app.t('playSetup.optTimerSeconds')}
+          <input type="number" inputmode="numeric" min="15" max="300" step="5" bind:value={timer} />
+        </label>
+      {:else}
+        <label class="inline">
+          {app.t('live.turnHours')}
+          <select bind:value={turnHours}>
+            {#each SLOW_TURN_HOURS as h (h)}<option value={h}>{app.t('live.hours', { h })}</option>{/each}
+          </select>
+        </label>
+        <p class="hint">{app.t('live.slowHint')}</p>
+      {/if}
       <label class="switch"><input type="checkbox" bind:checked={opt.robberRummy} /><span>{app.t('playSetup.opt91')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={opt.instantHandBonus} /><span>{app.t('setup.optInstantHand')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={opt.round8DoublePoints} /><span>{app.t('playSetup.opt911a')}</span></label>
@@ -149,6 +193,8 @@
               options: { ...opt },
               public: isPublic,
               autoStart,
+              mode,
+              ...(mode === 'slow' ? { turnHours } : {}),
             },
             true,
           )}

@@ -16,6 +16,12 @@ export interface UsersTable {
   role: ColumnType<'user' | 'owner', 'user' | 'owner' | undefined, 'user' | 'owner'>;
   /** Not listed in the rankings (phase 3.2). */
   ranking_opt_out: ColumnType<boolean, boolean | undefined, boolean>;
+  /** IANA time zone of the last device (night rest, 3.4). */
+  time_zone: ColumnType<string | null, string | null | undefined, string | null>;
+  /** Show the online status to nobody (3.4). */
+  hide_online: ColumnType<boolean, boolean | undefined, boolean>;
+  /** Notification choices, e.g. {"turn":false}; missing = on. */
+  notify: ColumnType<Record<string, boolean>, string | undefined, string>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }
@@ -101,6 +107,39 @@ export interface BlocksTable {
   created_at: Generated<Date>;
 }
 
+export interface OnlineTablesTable {
+  id: string;
+  state: ColumnType<unknown, string, string>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
+}
+
+export interface PushSubscriptionsTable {
+  endpoint: string;
+  user_id: string;
+  /** 'webpush' | 'unifiedpush' */
+  kind: string;
+  keys: ColumnType<{ p256dh: string; auth: string } | null, string | null, string | null>;
+  created_at: Generated<Date>;
+}
+
+export interface PushQueueTable {
+  id: Generated<number>;
+  user_id: string;
+  payload: ColumnType<unknown, string, string>;
+  due_at: Timestamp;
+}
+
+export interface ServerKeysTable {
+  name: string;
+  value: ColumnType<unknown, string, string>;
+}
+
+export interface FollowsTable {
+  follower_id: string;
+  followed_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -112,6 +151,11 @@ export interface Database {
   season_places: SeasonPlacesTable;
   closed_seasons: ClosedSeasonsTable;
   blocks: BlocksTable;
+  online_tables: OnlineTablesTable;
+  push_subscriptions: PushSubscriptionsTable;
+  push_queue: PushQueueTable;
+  server_keys: ServerKeysTable;
+  follows: FollowsTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

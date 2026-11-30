@@ -3,6 +3,7 @@
   import { defaultOptions, play, standardRounds, type Suit } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import FollowButton from '../components/FollowButton.svelte';
   import Ping from '../components/Ping.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
   import QrCode from '../components/QrCode.svelte';
@@ -42,8 +43,14 @@
   $effect(() => {
     app.startLive();
     app.live?.send({ t: 'open', tableId: id });
+    // Friends to invite and the follow buttons (3.4).
+    app.live?.send({ t: 'friends', on: true });
+    void app.loadFollows().catch(() => {});
     const tick = setInterval(() => (now = Date.now()), 500);
-    return () => clearInterval(tick);
+    return () => {
+      clearInterval(tick);
+      app.live?.send({ t: 'friends', on: false });
+    };
   });
 
   // A new turn or round on the server: start building afresh.
@@ -122,8 +129,19 @@
   const bench = $derived(preview?.bench ?? []);
   // `now` ticks every 500 ms, so clamp to the timer length (never shows 61 s of 60).
   const secondsLeft = $derived(
-    table?.deadline ? Math.min(table.timerSeconds, Math.max(0, Math.ceil((Date.parse(table.deadline) - now) / 1000))) : null,
+    table?.deadline && table.mode !== 'slow'
+      ? Math.min(table.timerSeconds, Math.max(0, Math.ceil((Date.parse(table.deadline) - now) / 1000)))
+      : null,
   );
+  /** Leisurely tables (3.4): time left in hours and minutes (the night rest is already counted in). */
+  const slowLeft = $derived.by(() => {
+    if (!table?.deadline || table.mode !== 'slow') return null;
+    const min = Math.max(0, Math.ceil((Date.parse(table.deadline) - now) / 60_000));
+    return min >= 60 ? app.t('live.leftHours', { h: Math.floor(min / 60), m: min % 60 }) : app.t('live.leftMinutes', { m: min });
+  });
+  /** Mutual friends not at this table yet (invite, 3.4). */
+  const invitable = $derived((app.liveFriends ?? []).filter((f) => f.status !== 'offline' && !table?.seats.some((s) => s.userId === f.accountId)));
+  let invitedNow = $state<string[]>([]);
   const owners = $derived(table ? table.seats.filter((s) => melds.some((m) => m.owner === s.userId)) : []);
 
   function toggle(card: number) {
@@ -229,6 +247,7 @@
                 {#if table.hostId === me}
                   <button class="link" onclick={() => (askKick = s)}>{app.t('live.kick')}</button>
                 {/if}
+                <FollowButton {app} accountId={s.userId} name={s.name} />
                 <button class="link" onclick={() => (askBlock = s)}>{app.t('live.block')}</button>
               </span>
             {/if}
@@ -278,6 +297,28 @@
         </p>
       {/if}
       {#if table.public}<p class="hint">{app.t('live.isPublic')}</p>{/if}
+      {#if table.mode === 'slow'}<p class="hint">{app.t('live.slowMark', { h: table.turnHours ?? 24 })} · {app.t('live.slowHint')}</p>{/if}
+      {#if invitable.length}
+        <h2>{app.t('follow.inviteTitle')}</h2>
+        <ul class="seats">
+          {#each invitable as f (f.accountId)}
+            <li>
+              <span>{f.displayName}</span>
+              <span class="friend-status {f.status}">{app.t(`follow.status.${f.status}` as MessageKey)}</span>
+              <span class="seat-actions">
+                <button
+                  class="link"
+                  disabled={invitedNow.includes(f.accountId)}
+                  onclick={() => {
+                    app.live?.send({ t: 'invite', tableId: id, userId: f.accountId });
+                    invitedNow = [...invitedNow, f.accountId];
+                  }}>{invitedNow.includes(f.accountId) ? app.t('follow.inviteSent') : app.t('follow.invite')}</button
+                >
+              </span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </section>
     <button class="link delete-play" onclick={() => (confirmLeave = true)}>{app.t('live.leaveTable')}</button>
   {:else if g}
@@ -291,6 +332,9 @@
       {/each}
       {#if secondsLeft !== null && g.phase !== 'over'}
         <span class="timer" class:urgent={secondsLeft <= 10} role="timer">⏱ {secondsLeft} s</span>
+      {/if}
+      {#if slowLeft && g.phase !== 'over'}
+        <span class="timer" role="timer">⏳ {slowLeft}</span>
       {/if}
     </div>
 

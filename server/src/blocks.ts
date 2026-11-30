@@ -55,6 +55,16 @@ export async function blockRoutes(app: FastifyInstance, db: Kysely<Database>, au
       .values({ blocker_id: req.userId!, blocked_id: accountId })
       .onConflict((oc) => oc.columns(['blocker_id', 'blocked_id']).doNothing())
       .execute();
+    // Blocking ends following in both directions (3.4).
+    await db
+      .deleteFrom('follows')
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('follower_id', '=', req.userId!), eb('followed_id', '=', accountId)]),
+          eb.and([eb('follower_id', '=', accountId), eb('followed_id', '=', req.userId!)]),
+        ]),
+      )
+      .execute();
     return reply.code(204).send();
   });
 

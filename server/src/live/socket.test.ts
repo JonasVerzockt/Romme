@@ -70,14 +70,14 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
 
     a.send({ t: 'create' });
     expect((await a.next((m) => m.t === 'error')).code).toBe('unauthorized');
-    b.send({ t: 'auth', token: 'falsch' });
+    b.send({ t: 'auth', token: 'falsch', appVersion: '3.3.0' });
     expect((await b.next((m) => m.t === 'error')).code).toBe('unauthorized');
 
     const a2 = connect(port);
     const b2 = connect(port);
     await Promise.all([a2.opened, b2.opened]);
-    a2.send({ t: 'auth', token: anna.session.token, appVersion: '3.0.0' });
-    b2.send({ t: 'auth', token: ben.session.token, appVersion: '3.0.0' });
+    a2.send({ t: 'auth', token: anna.session.token, appVersion: '3.3.0' });
+    b2.send({ t: 'auth', token: ben.session.token, appVersion: '3.3.0' });
     expect((await a2.next((m) => m.t === 'hello')).displayName).toBe('Anna');
     await b2.next((m) => m.t === 'hello');
 
@@ -148,7 +148,7 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     const [e, f, g] = [connect(port), connect(port), connect(port)];
     await Promise.all([e.opened, f.opened, g.opened]);
     for (const [c, u] of [[e, eva], [f, finn], [g, gil]] as const) {
-      c.send({ t: 'auth', token: u.session.token, appVersion: '3.2.0' });
+      c.send({ t: 'auth', token: u.session.token, appVersion: '3.3.0' });
       await c.next((m) => m.t === 'hello');
     }
     // Gil blocks Eva.
@@ -187,6 +187,14 @@ describe.skipIf(!TEST_DB)('online socket (3.1)', () => {
     await c.opened;
     c.send({ t: 'auth', token: u.session.token, appVersion: '0.9.0' });
     expect((await c.next((m) => m.t === 'error')).code).toBe('app_outdated');
+    // Online play needs app 3.3.0; the same account keeps working over HTTP with older apps.
+    const d = connect(port);
+    await d.opened;
+    d.send({ t: 'auth', token: u.session.token, appVersion: '3.2.0' });
+    expect(await d.next((m) => m.t === 'error')).toMatchObject({ code: 'app_outdated', minAppVersion: '3.3.0' });
+    const me = await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${u.session.token}`, 'x-romme-app-version': '3.2.0' } });
+    expect(me.statusCode).toBe(200);
+    d.ws.close();
     c.ws.close();
   });
 });

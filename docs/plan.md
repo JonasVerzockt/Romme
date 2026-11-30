@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.21 · App: 3.2.0 (Beta, Phase 3.3) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.22 · App: 3.3.0 (Beta, Phase 3.4) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -278,8 +278,9 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Lobby | gemütliche Tische stehen mit in den offenen Tischen, markiert mit ihrer Zugzeit |
 | Kurznachrichten | bleiben ungespeichert (nur live weitergeleitet) |
 | Version | 3.3.0 |
+| Folgen (Zusatz) | folgen am Tisch (Warteraum und Spiel), in der Rangliste und per Konto-ID in der Freundesliste; der andere sieht „Folgt dir“ und kann zurückfolgen; **erst bei gegenseitigem Folgen** sieht man: online/offline, „sitzt im Warteraum“/„spielt gerade“ und kann sich an den Tisch setzen (wenn öffentlich oder eingeladen); Einladung an den eigenen Tisch (Benachrichtigung/Push); Einstellung „Online-Status niemandem zeigen“; Blockieren beendet das Folgen in beide Richtungen; höchstens 200 gefolgte Konten; im Datenexport, mit dem Konto gelöscht |
 
-Hinweis zu 3.1: Laufende Tische liegen nur im Arbeitsspeicher des Servers. Ein Neustart des Servers (z. B. ein Update) beendet laufende Online-Partien ohne Wertung. Fertige Partien sind sofort in der Statistik gespeichert. Für 3.4 (gemütlich über Tage) müssen Tische dauerhaft gespeichert werden – das wird dort geklärt.
+Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 
 ## Konten und Statistik (Server)
 

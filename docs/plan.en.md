@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.21 · App: 3.2.0 (beta, phase 3.3) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.22 · App: 3.3.0 (beta, phase 3.4) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -278,8 +278,9 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Lobby | leisurely tables are listed among the open tables, marked with their time per turn |
 | Quick messages | stay unstored (only forwarded live) |
 | Version | 3.3.0 |
+| Following (addition) | follow at the table (waiting room and game), in the rankings and by account ID in the friends list; the other player sees "follows you" and can follow back; **only when following each other** you see: online/offline, "in a waiting room"/"playing" and can sit down at the table (if public or invited); invitation to one's own table (notification/push); setting "show my online status to nobody"; blocking ends following in both directions; at most 200 followed accounts; in the data export, deleted with the account |
 
-Note on 3.1: running tables live only in the server's memory. A server restart (e.g. an update) ends running online games without a result. Finished games are stored in the statistics right away. For 3.4 (leisurely play over days) tables must be stored permanently – to be settled there.
+Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 
 ## Accounts and statistics (server)
 

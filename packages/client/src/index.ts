@@ -205,6 +205,35 @@ export class RommeClient {
     const q = new URLSearchParams({ list, season });
     return this.request('GET', `/rankings?${q}`, RankingResponse, undefined, true);
   }
+  // ---- notifications (3.4) ----
+  pushKey() {
+    return this.request('GET', '/push/key', null) as Promise<{ publicKey: string }>;
+  }
+  savePush(sub: { kind: 'webpush' | 'unifiedpush'; endpoint: string; keys: { p256dh: string; auth: string } }) {
+    return this.request('PUT', '/me/push', null, sub, true);
+  }
+  deletePush(endpoint: string) {
+    return this.request('DELETE', '/me/push', null, { endpoint }, true);
+  }
+  notifySettings() {
+    return this.request('GET', '/me/notify', null, undefined, true) as Promise<Record<string, boolean>>;
+  }
+  setNotifySettings(settings: Record<string, boolean>) {
+    return this.request('PUT', '/me/notify', null, settings, true);
+  }
+  // ---- following (3.4) ----
+  follows() {
+    return this.request('GET', '/me/follows', null, undefined, true) as Promise<import('@romme/api').FollowsResponse>;
+  }
+  follow(accountId: string) {
+    return this.request('PUT', `/me/follows/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  unfollow(accountId: string) {
+    return this.request('DELETE', `/me/follows/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  setHideOnline(hideOnline: boolean) {
+    return this.request('PUT', '/me/presence', null, { hideOnline }, true);
+  }
   /** Blocked accounts (3.3): never at the same public table. */
   blocks() {
     return this.request('GET', '/me/blocks', null, undefined, true) as Promise<{ accountId: string; displayName: string; since: string }[]>;

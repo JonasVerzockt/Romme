@@ -19,7 +19,16 @@ import {
   QUICK_EMOJIS,
   QUICK_MESSAGES,
 } from '@romme/api';
-import { defaultOptions, play, standardRounds, type RuleOptions } from '@romme/core';
+import {
+  addAwakeTime,
+  defaultOptions,
+  play,
+  SLOW_TURN_DEFAULT,
+  SLOW_TURN_HOURS,
+  SLOW_WARN_MS,
+  standardRounds,
+  type RuleOptions,
+} from '@romme/core';
 import { randomInt } from 'node:crypto';
 
 type PlayGame = play.PlayGame;
@@ -60,7 +69,24 @@ export interface Table {
   autoStart: number | null;
   /** Kicked from the waiting room; cannot join again. */
   kicked: Set<string>;
+  /** 'slow': hours or days per turn (3.4), no away rule, night rest. */
+  mode: 'live' | 'slow';
+  /** Hours per turn for slow tables. */
+  turnHours: number | null;
+  /** Whose turn was announced last (for "your turn"). */
+  turnOf: string | null;
+  /** The 1-hour warning for the current turn was sent. */
+  warned: boolean;
+  /** Invited friends may sit down even at a private table (3.4). */
+  invited: Set<string>;
 }
+
+/** A stored table (JSON). */
+export type TableSnapshot = Omit<Table, 'quick' | 'kicked' | 'invited' | 'seats'> & {
+  kicked: string[];
+  invited: string[];
+  seats: { userId: string; name: string; missed: number; ready: boolean }[];
+};
 
 /** What a player sees of a table (no other player's cards). */
 export interface TableView {
@@ -71,6 +97,8 @@ export interface TableView {
   seats: { userId: string; name: string; connected: boolean; left: boolean; ready: boolean }[];
   public: boolean;
   autoStart: number | null;
+  mode: 'live' | 'slow';
+  turnHours: number | null;
   timerSeconds: number;
   options: Partial<RuleOptions>;
   deadline: string | null;
@@ -141,6 +169,14 @@ export interface TableEvents {
   closed?(table: Table, userIds: string[], reason: 'expired' | 'kicked'): void;
   /** A public table appeared, changed or disappeared (lobby). */
   lobbyChanged?(): void;
+  /** The table is gone (delete it from storage). */
+  removed?(table: Table): void;
+  /** Notifications (3.4): it is this player's turn; the game started; 1 hour left. */
+  turnStarted?(table: Table, userId: string): void;
+  started?(table: Table): void;
+  warn?(table: Table, userId: string): void;
+  /** Time zone of a player (night rest), default Europe/Berlin. */
+  timeZoneOf?(userId: string): string;
 }
 
 export class TableManager {
@@ -152,6 +188,10 @@ export class TableManager {
     private readonly events: TableEvents,
     private readonly rng: play.RandomSource = play.secureRandom,
   ) {}
+
+  all(): Table[] {
+    return [...this.tables.values()];
+  }
 
   get(tableId: string): Table | undefined {
     return this.tables.get(tableId);
@@ -179,8 +219,9 @@ export class TableManager {
     );
   }
 
-  private checkSeatLimit(userId: string) {
-    if (this.activeSeats(userId).length >= LOBBY_LIMITS.seats) throw new LiveFailure('limit_tables');
+  private checkSeatLimit(userId: string, mode: Table['mode']) {
+    const max = mode === 'slow' ? LOBBY_LIMITS.slowSeats : LOBBY_LIMITS.seats;
+    if (this.activeSeats(userId).filter((t) => t.mode === mode).length >= max) throw new LiveFailure('limit_tables');
   }
 
   private checkPublicLimit(userId: string, except?: Table) {
@@ -199,9 +240,12 @@ export class TableManager {
     now: number,
     options: Partial<RuleOptions> = {},
     timerSeconds = ONLINE_TIMER_DEFAULT,
-    extra: { public?: boolean; autoStart?: number | null } = {},
+    extra: { public?: boolean; autoStart?: number | null; mode?: 'live' | 'slow'; turnHours?: number } = {},
   ): Table {
-    this.checkSeatLimit(userId);
+    const mode = extra.mode === 'slow' ? 'slow' : 'live';
+    const turnHours =
+      mode === 'slow' ? ((SLOW_TURN_HOURS as readonly number[]).includes(extra.turnHours ?? -1) ? extra.turnHours! : SLOW_TURN_DEFAULT) : null;
+    this.checkSeatLimit(userId, mode);
     if (extra.public) this.checkPublicLimit(userId);
     // Only real rule options; checking is always on online, practice mode is not offered.
     const base = defaultOptions();
@@ -231,6 +275,11 @@ export class TableManager {
       public: !!extra.public,
       autoStart: extra.autoStart ?? null,
       kicked: new Set(),
+      mode,
+      turnHours,
+      turnOf: null,
+      warned: false,
+      invited: new Set(),
     };
     this.tables.set(table.id, table);
     this.byCode.set(table.code, table.id);
@@ -250,10 +299,10 @@ export class TableManager {
     return this.seat(table, userId, name, now);
   }
 
-  /** Take a seat at a public table from the lobby. */
+  /** Take a seat at a public table from the lobby, or at a table one was invited to. */
   sit(tableId: string, userId: string, name: string, now = Date.now()): Table {
     const table = this.tables.get(tableId);
-    if (!table || !table.public) throw new LiveFailure('not_found');
+    if (!table || (!table.public && !table.invited.has(userId))) throw new LiveFailure('not_found');
     return this.seat(table, userId, name, now);
   }
 
@@ -262,7 +311,7 @@ export class TableManager {
     if (table.kicked.has(userId)) throw new LiveFailure('kicked');
     if (table.status !== 'waiting') throw new LiveFailure('already_started');
     if (table.seats.length >= ONLINE_MAX_PLAYERS) throw new LiveFailure('table_full');
-    this.checkSeatLimit(userId);
+    this.checkSeatLimit(userId, table.mode);
     table.seats.push({ userId, name, connections: 0, awaySince: null, missed: 0, ready: false });
     this.waitingChanged(table, now);
     return table;
@@ -303,6 +352,27 @@ export class TableManager {
     this.waitingChanged(table, now);
   }
 
+  /** A seated player invites someone (the socket layer checks they follow each other). */
+  invite(tableId: string, userId: string, target: string): Table {
+    const table = this.require(tableId);
+    this.seated(table, userId);
+    if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    if (table.kicked.has(target)) throw new LiveFailure('kicked');
+    table.invited.add(target);
+    return table;
+  }
+
+  /** Can this user sit down here right now (friends list)? */
+  canSit(table: Table, userId: string): boolean {
+    return (
+      table.status === 'waiting' &&
+      (table.public || table.invited.has(userId)) &&
+      !table.kicked.has(userId) &&
+      table.seats.length < ONLINE_MAX_PLAYERS &&
+      !table.seats.some((s) => s.userId === userId)
+    );
+  }
+
   kick(tableId: string, hostId: string, target: string, now: number): void {
     const table = this.require(tableId);
     if (table.hostId !== hostId) throw new LiveFailure('not_host');
@@ -311,6 +381,7 @@ export class TableManager {
     this.seated(table, target);
     table.seats = table.seats.filter((s) => s.userId !== target);
     table.kicked.add(target);
+    table.invited.delete(target);
     this.events.closed?.(table, [target], 'kicked');
     this.waitingChanged(table, now);
   }
@@ -346,7 +417,8 @@ export class TableManager {
       this.rng,
     );
     table.status = 'playing';
-    table.deadline = now + table.timerSeconds * 1000;
+    this.events.started?.(table);
+    this.newDeadline(table, now);
     if (table.public) this.events.lobbyChanged?.();
     this.events.changed(table);
     return table;
@@ -371,7 +443,7 @@ export class TableManager {
     if (g.players.find((p) => p.id === userId)?.leftInRound !== undefined) return;
     const wasCurrent = g.round && g.players[g.round.current]?.id === userId;
     table.game = play.leaveGame(g, userId, new Date(now).toISOString());
-    if (wasCurrent) table.deadline = now + table.timerSeconds * 1000;
+    if (wasCurrent) this.newDeadline(table, now);
     this.afterChange(table, now);
   }
 
@@ -386,7 +458,7 @@ export class TableManager {
     const table = this.playing(tableId, userId);
     table.game = this.guard(() => play.playTurn(table.game!, userId, turn, new Date(now).toISOString()));
     this.seated(table, userId).missed = 0;
-    table.deadline = now + table.timerSeconds * 1000;
+    this.newDeadline(table, now);
     this.afterChange(table, now);
   }
 
@@ -439,9 +511,11 @@ export class TableManager {
         continue;
       }
       const g = table.game!;
-      // Away for too long: has left the game.
-      for (const s of table.seats) {
-        if (s.awaySince !== null && now - s.awaySince >= ONLINE_AWAY_MINUTES * 60_000) this.leaveGame(table, s.userId, now);
+      // Away for too long: has left the game (live only – slow tables are played without staying connected).
+      if (table.mode === 'live') {
+        for (const s of table.seats) {
+          if (s.awaySince !== null && now - s.awaySince >= ONLINE_AWAY_MINUTES * 60_000) this.leaveGame(table, s.userId, now);
+        }
       }
       if (table.status !== 'playing' || !table.game?.round) continue;
       const round = table.game.round;
@@ -449,20 +523,42 @@ export class TableManager {
         if (table.nextRoundAt !== null && now >= table.nextRoundAt) {
           table.nextRoundAt = null;
           table.game = play.finishRound(table.game, this.rng, new Date(now).toISOString());
-          table.deadline = now + table.timerSeconds * 1000;
+          this.newDeadline(table, now);
           this.afterChange(table, now);
         }
         continue;
+      }
+      // Slow tables: 1 hour left for the current turn.
+      if (table.mode === 'slow' && !table.warned && table.deadline !== null && now >= table.deadline - SLOW_WARN_MS && now < table.deadline) {
+        table.warned = true;
+        this.events.warn?.(table, g.players[round.current]!.id);
       }
       if (table.deadline !== null && now >= table.deadline) {
         const current = g.players[round.current]!.id;
         const seat = table.seats.find((s) => s.userId === current)!;
         table.game = play.autoTurn(table.game, current, this.rng, new Date(now).toISOString());
         seat.missed += 1;
-        table.deadline = now + table.timerSeconds * 1000;
+        this.newDeadline(table, now);
         if (seat.missed >= ONLINE_MISSED_TURNS) this.leaveGame(table, current, now);
         else this.afterChange(table, now);
       }
+    }
+  }
+
+  /** A new turn: its deadline (slow tables: awake time of the player to move) and "your turn". */
+  private newDeadline(table: Table, now: number) {
+    const g = table.game;
+    const current = g?.round && g.round.phase !== 'over' ? g.players[g.round.current]?.id ?? null : null;
+    table.warned = false;
+    if (table.mode === 'slow' && current) {
+      const tz = this.events.timeZoneOf?.(current) ?? 'Europe/Berlin';
+      table.deadline = addAwakeTime(now, (table.turnHours ?? SLOW_TURN_DEFAULT) * 3_600_000, tz);
+    } else {
+      table.deadline = now + table.timerSeconds * 1000;
+    }
+    if (current && current !== table.turnOf) {
+      table.turnOf = current;
+      this.events.turnStarted?.(table, current);
     }
   }
 
@@ -510,7 +606,36 @@ export class TableManager {
   private remove(table: Table) {
     this.tables.delete(table.id);
     this.byCode.delete(table.code);
+    this.events.removed?.(table);
     if (table.public) this.events.lobbyChanged?.();
+  }
+
+  /** Everything needed to restore the table after a restart (3.4: all tables are stored). */
+  snapshot(table: Table): TableSnapshot {
+    const { quick: _q, kicked, invited, seats, ...rest } = table;
+    void _q;
+    return {
+      ...rest,
+      kicked: [...kicked],
+      invited: [...invited],
+      seats: seats.map((s) => ({ userId: s.userId, name: s.name, missed: s.missed, ready: s.ready })),
+    };
+  }
+
+  /** Brings a stored table back; nobody is connected yet (live: the 5-minute rule starts now). */
+  restore(snap: TableSnapshot, now: number): Table {
+    const table: Table = {
+      ...snap,
+      kicked: new Set(snap.kicked),
+      invited: new Set(snap.invited ?? []),
+      quick: new Map(),
+      seats: snap.seats.map((s) => ({ ...s, connections: 0, awaySince: now })),
+    };
+    this.tables.set(table.id, table);
+    this.byCode.set(table.code, table.id);
+    const n = Number(/^t(\d+)-/.exec(table.id)?.[1] ?? 0);
+    if (n >= this.nextId) this.nextId = n + 1;
+    return table;
   }
 
   /** The view of `userId` (only their own cards). */
@@ -536,6 +661,8 @@ export class TableManager {
       })),
       public: table.public,
       autoStart: table.autoStart,
+      mode: table.mode,
+      turnHours: table.turnHours,
       timerSeconds: table.timerSeconds,
       options: changed,
       deadline: table.deadline === null ? null : new Date(table.deadline).toISOString(),

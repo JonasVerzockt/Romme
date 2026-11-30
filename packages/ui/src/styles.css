@@ -1351,3 +1351,20 @@ input[type='password'] {
   display: flex;
   gap: 0.6rem;
 }
+
+/* Friends (3.4) */
+.friend-status {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.friend-status.online,
+.friend-status.waiting,
+.friend-status.playing {
+  color: var(--primary);
+  font-weight: 700;
+}
+.friend-status.online::before,
+.friend-status.waiting::before,
+.friend-status.playing::before {
+  content: '● ';
+}

@@ -5,8 +5,16 @@
  * After that the app sends moves; the server answers every change with each
  * player's own view of the table.
  */
-import { LIVE_PATH, LIVE_PING_INTERVAL_MS, LiveClientMessage, ONLINE_MAX_PLAYERS, type LobbyTable } from '@romme/api';
-import { rankingListOf, ratingValue } from '@romme/core';
+import {
+  compareVersions,
+  LIVE_PATH,
+  LIVE_PING_INTERVAL_MS,
+  LiveClientMessage,
+  ONLINE_MAX_PLAYERS,
+  type FriendStatus,
+  type LobbyTable,
+} from '@romme/api';
+import { rankingListOf, ratingValue, safeTimeZone } from '@romme/core';
 import { play } from '@romme/core';
 import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
@@ -15,9 +23,11 @@ import { isAppTooOld, VERSION_WITHOUT_HEADER } from '../compat';
 import type { Database } from '../db';
 import { storeGame } from '../games';
 import { blockedAmong } from '../blocks';
+import { mutualFriends } from '../follows';
+import { Notifier, type PushPayload } from '../push';
 import { rateOnlineGame } from '../ranking';
 import { resolveSession } from '../sessions';
-import { LiveFailure, TableManager, type Table } from './tables';
+import { LiveFailure, TableManager, type Table, type TableSnapshot } from './tables';
 
 interface Client {
   socket: WebSocket;
@@ -32,6 +42,8 @@ interface Client {
   rtt: number | null;
   /** Receives the public lobby (3.3). */
   lobby: boolean;
+  /** Receives the mutual friends' status (3.4). */
+  friends: boolean;
 }
 
 export interface LiveOptions {
@@ -41,13 +53,64 @@ export interface LiveOptions {
   manualTick?: boolean;
   /** Tests: a shorter ping interval. */
   pingIntervalMs?: number;
+  /** Notifications (3.4); tests pass one that collects instead of sending. */
+  notifier?: Notifier;
+  /** Online play needs at least this app (MIN_LIVE_APP_VERSION); never below minAppVersion. */
+  minLiveAppVersion?: string;
+  /** Contact for push services (VAPID). */
+  pushContact?: string;
 }
 
 export async function liveRoutes(
   app: FastifyInstance,
-  { db, minAppVersion, manualTick = false, pingIntervalMs = LIVE_PING_INTERVAL_MS }: LiveOptions,
+  {
+    db,
+    minAppVersion: minGeneral,
+    minLiveAppVersion,
+    manualTick = false,
+    pingIntervalMs = LIVE_PING_INTERVAL_MS,
+    notifier: given,
+    pushContact,
+  }: LiveOptions,
 ) {
+  const minAppVersion =
+    minLiveAppVersion && compareVersions(minLiveAppVersion, minGeneral) > 0 ? minLiveAppVersion : minGeneral;
   const clients = new Set<Client>();
+  const notifier = given ?? new Notifier(db, app.log, pushContact);
+  /** Time zones of players (night rest of leisurely games). */
+  const timeZones = new Map<string, string>();
+  /** A player sees this table live right now (no push needed). */
+  const watching = (table: Table, userId: string) => [...clients].some((c) => c.userId === userId && c.tables.has(table.id));
+  const hostName = (table: Table) => table.seats.find((s) => s.userId === table.hostId)?.name ?? '';
+  const push = (table: Table, userId: string, kind: PushPayload['kind'], name = hostName(table)) => {
+    if (watching(table, userId)) return;
+    notifier
+      .notify(userId, { kind, tableId: table.id, name }, table.mode === 'slow')
+      .catch((err) => app.log.warn({ err }, 'Notification failed'));
+  };
+
+  // ---- storage (3.4): every table is kept in the database ----
+  const dirty = new Set<string>();
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushSaves = async () => {
+    saveTimer = null;
+    for (const id of [...dirty]) {
+      dirty.delete(id);
+      const table = manager.get(id);
+      if (!table) continue;
+      const state = JSON.stringify(manager.snapshot(table));
+      await db
+        .insertInto('online_tables')
+        .values({ id, state, updated_at: new Date() })
+        .onConflict((oc) => oc.column('id').doUpdateSet({ state, updated_at: new Date() }))
+        .execute()
+        .catch((err) => app.log.warn({ err }, 'Saving a table failed'));
+    }
+  };
+  const save = (table: Table) => {
+    dirty.add(table.id);
+    saveTimer ??= setTimeout(() => void flushSaves(), 300);
+  };
   const send = (c: Client, msg: unknown) => {
     if (c.socket.readyState === c.socket.OPEN) c.socket.send(JSON.stringify(msg));
   };
@@ -89,6 +152,8 @@ export async function liveRoutes(
           timerSeconds: t.timerSeconds,
           options: view.options as Record<string, boolean | number>,
           autoStart: t.autoStart,
+          mode: t.mode,
+          turnHours: t.turnHours,
           avgValue: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null,
           createdAt: new Date(t.createdAt).toISOString(),
         };
@@ -119,8 +184,27 @@ export async function liveRoutes(
     if (others.some((u) => blocks.has(`${userId}|${u}`) || blocks.has(`${u}|${userId}`))) throw new LiveFailure('blocked');
   };
   const manager: TableManager = new TableManager({
-    changed: broadcast,
+    changed: (table) => {
+      broadcast(table);
+      save(table);
+      friendsChanged();
+    },
+    removed: (table) => {
+      dirty.delete(table.id);
+      db.deleteFrom('online_tables')
+        .where('id', '=', table.id)
+        .execute()
+        .catch((err) => app.log.warn({ err }, 'Removing a stored table failed'));
+      friendsChanged();
+    },
+    timeZoneOf: (userId) => timeZones.get(userId) ?? 'Europe/Berlin',
+    turnStarted: (table, userId) => push(table, userId, 'turn'),
+    started: (table) => {
+      for (const s of table.seats) push(table, s.userId, 'started');
+    },
+    warn: (table, userId) => push(table, userId, 'warn'),
     finished: (table, game) => {
+      for (const s of table.seats) push(table, s.userId, 'finished');
       const summary = play.summarizeGame(game);
       if (!summary) return;
       const accounts = table.seats.map((s) => s.userId);
@@ -150,6 +234,62 @@ export async function liveRoutes(
     },
   });
   app.decorate('liveTables', manager);
+  app.decorate('liveFriendsChanged', () => friendsChanged());
+
+  // Bring back the stored tables (a restart no longer ends games).
+  {
+    const now = Date.now();
+    const rows = await db.selectFrom('online_tables').select(['state']).execute().catch(() => []);
+    for (const r of rows) {
+      try {
+        manager.restore((typeof r.state === 'string' ? JSON.parse(r.state) : r.state) as TableSnapshot, now);
+      } catch (err) {
+        app.log.warn({ err }, 'A stored table could not be restored');
+      }
+    }
+    const seated = [...new Set(manager.all().flatMap((t) => t.seats.map((s) => s.userId)))];
+    if (seated.length) {
+      for (const u of await db.selectFrom('users').select(['id', 'time_zone']).where('id', 'in', seated).execute()) {
+        if (u.time_zone) timeZones.set(u.id, safeTimeZone(u.time_zone));
+      }
+    }
+    if (rows.length) app.log.info({ tables: rows.length }, 'Online tables restored');
+  }
+  if (!manualTick) notifier.start();
+
+  // ---- friends (3.4): mutual followers see each other's status ----
+  let friendsTimer: ReturnType<typeof setTimeout> | null = null;
+  function friendsChanged() {
+    if (friendsTimer) return;
+    friendsTimer = setTimeout(() => {
+      friendsTimer = null;
+      sendFriends([...clients].filter((c) => c.friends && c.userId)).catch((err) => app.log.warn({ err }, 'Friends update failed'));
+    }, 500);
+  }
+  async function sendFriends(viewers: Client[]) {
+    if (!viewers.length) return;
+    const ids = [...new Set(viewers.map((c) => c.userId!))];
+    const mutual = await mutualFriends(db, ids);
+    const friendIds = [...new Set([...mutual.values()].flat())];
+    const users = friendIds.length
+      ? await db.selectFrom('users').select(['id', 'display_name', 'hide_online']).where('id', 'in', friendIds).execute()
+      : [];
+    const online = new Set([...clients].filter((c) => c.userId).map((c) => c.userId!));
+    for (const c of viewers) {
+      const list: FriendStatus[] = (mutual.get(c.userId!) ?? []).flatMap((fid) => {
+        const u = users.find((x) => x.id === fid);
+        if (!u) return [];
+        if (u.hide_online) return [{ accountId: fid, displayName: u.display_name, status: 'offline' as const, tableId: null }];
+        const tables = manager.activeSeats(fid);
+        const playing = tables.find((t) => t.status === 'playing');
+        const waiting = tables.find((t) => t.status === 'waiting');
+        const sit = tables.find((t) => manager.canSit(t, c.userId!));
+        const status: FriendStatus['status'] = !online.has(fid) ? 'offline' : playing ? 'playing' : waiting ? 'waiting' : 'online';
+        return [{ accountId: fid, displayName: u.display_name, status, tableId: sit?.id ?? null }];
+      });
+      send(c, { t: 'friends', list });
+    }
+  }
 
   const timer = manualTick ? null : setInterval(() => manager.tick(Date.now()), 1000);
   timer?.unref();
@@ -184,6 +324,10 @@ export async function liveRoutes(
     clearInterval(pinger);
     if (timer) clearInterval(timer);
     if (lobbyTimer) clearTimeout(lobbyTimer);
+    if (friendsTimer) clearTimeout(friendsTimer);
+    notifier.stop();
+    if (saveTimer) clearTimeout(saveTimer);
+    await flushSaves();
     for (const c of clients) c.socket.close(1001, 'server shutting down');
   });
 
@@ -196,7 +340,7 @@ export async function liveRoutes(
   };
 
   app.get(LIVE_PATH, { websocket: true }, (socket: WebSocket) => {
-    const c: Client = { socket, userId: null, name: '', tables: new Set(), recent: [], probe: null, rtt: null, lobby: false };
+    const c: Client = { socket, userId: null, name: '', tables: new Set(), recent: [], probe: null, rtt: null, lobby: false, friends: false };
     clients.add(c);
     // Without sign-in within 10 seconds the socket is closed.
     const authTimeout = setTimeout(() => !c.userId && socket.close(4401, 'unauthorized'), 10_000);
@@ -229,6 +373,14 @@ export async function liveRoutes(
           c.userId = userId;
           c.name = user?.display_name ?? userId;
           clearTimeout(authTimeout);
+          if (msg.timeZone) {
+            const tz = safeTimeZone(msg.timeZone);
+            if (timeZones.get(userId) !== tz) {
+              timeZones.set(userId, tz);
+              await db.updateTable('users').set({ time_zone: tz }).where('id', '=', userId).execute();
+            }
+          }
+          friendsChanged();
           send(c, { t: 'hello', userId, displayName: c.name, tables: manager.tablesOf(userId).map((t) => t.id) });
           return;
         }
@@ -244,7 +396,12 @@ export async function liveRoutes(
           case 'create':
             return subscribe(
               c,
-              manager.create(uid, c.name, now, msg.options as never, msg.timerSeconds, { public: msg.public, autoStart: msg.autoStart }),
+              manager.create(uid, c.name, now, msg.options as never, msg.timerSeconds, {
+                public: msg.public,
+                autoStart: msg.autoStart,
+                mode: msg.mode,
+                turnHours: msg.turnHours,
+              }),
             );
           case 'join':
             await checkBlocks(manager.byCodeOf(msg.code), uid);
@@ -256,6 +413,19 @@ export async function liveRoutes(
             c.lobby = msg.on;
             if (msg.on) await buildLobby([c]);
             return;
+          case 'friends':
+            c.friends = msg.on;
+            if (msg.on) await sendFriends([c]);
+            return;
+          case 'invite': {
+            const friends = (await mutualFriends(db, [uid])).get(uid) ?? [];
+            if (!friends.includes(msg.userId)) return send(c, { t: 'error', code: 'not_friends' });
+            const table = manager.invite(msg.tableId, uid, msg.userId);
+            for (const o of clients) if (o.userId === msg.userId) send(o, { t: 'invited', tableId: table.id, from: c.name });
+            push(table, msg.userId, 'invite', c.name);
+            friendsChanged();
+            return;
+          }
           case 'ready':
             manager.ready(msg.tableId, uid, msg.ready, now);
             return;
@@ -298,6 +468,7 @@ export async function liveRoutes(
       clearTimeout(authTimeout);
       clients.delete(c);
       if (c.userId) for (const id of c.tables) manager.connection(id, c.userId, false, Date.now());
+      if (c.userId) friendsChanged();
     });
   });
 }
@@ -305,5 +476,6 @@ export async function liveRoutes(
 declare module 'fastify' {
   interface FastifyInstance {
     liveTables: TableManager;
+    liveFriendsChanged: () => void;
   }
 }

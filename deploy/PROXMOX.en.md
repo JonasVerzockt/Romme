@@ -106,6 +106,28 @@ Expected: `{"status":"ok","database":"ok"}`. Typing `http://` instead of `https:
 
 - **DNS:** `romme.jonasverzocktserver.de` points to your public IP.
 - **Router/firewall:** forward port **7843/TCP** to the container's IP.
+- **Notifications (from 3.3.0):** the server sends them via HTTPS (outgoing) to the browsers' push services or the players' UnifiedPush servers (e.g. ntfy.sh). Outgoing HTTPS must be allowed – nothing extra is needed incoming.
+
+### Notifications and your own ntfy server (optional, from 3.3.0)
+
+- **Contact for the push services:** set `ROMME_PUSH_CONTACT=mailto:your@address` (or an
+  `https://` link) in `.env`. Browser push services require a contact
+  ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)). Empty: your `ROMME_PRIVACY_URL`,
+  else the project page.
+- **Android app:** notifications come via **UnifiedPush**, without Google. Players need a
+  distributor app such as **ntfy**; without their own setting it uses the public server
+  ntfy.sh – nothing to do for you.
+- **Your own ntfy server** (then notifications run through your server too): ntfy
+  ([docs](https://docs.ntfy.sh/), Apache-2.0) is an optional service in
+  `docker-compose.yml` and uses the same certificate on a second port.
+  1. In `.env`: `NTFY_BASE_URL=https://romme.example.de:7844` (optionally `NTFY_PORT=7844`).
+  2. Start: `docker compose --profile ntfy up -d`
+  3. Router/firewall: open port **7844/TCP** like 7843 (IPv4 forwarding, IPv6).
+  4. Check: `curl https://romme.example.de:7844/v1/health` (health check address from the ntfy docs).
+  5. On the phone, enter your server in the ntfy app – according to the
+     [ntfy docs](https://docs.ntfy.sh/subscribe/phone/) you can choose your own server for
+     UnifiedPush.
+  Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
 
 ### IPv6
 

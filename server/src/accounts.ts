@@ -33,6 +33,8 @@ import {
 } from './secrets';
 import { gameRoutes, loadSummaries } from './games';
 import { blockRoutes, blocksOf } from './blocks';
+import { followRoutes, followsOf } from './follows';
+import { pushExport, pushRoutes } from './push';
 import { rankingExport, rankingRoutes } from './ranking';
 import { joinRoutes } from './joins';
 import { isNameReserved } from './owner';
@@ -189,7 +191,7 @@ export async function accountRoutes(
   const me = async (userId: string): Promise<MeResponse> => {
     const u = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out'])
+      .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out', 'hide_online'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     return {
@@ -198,6 +200,7 @@ export async function accountRoutes(
       createdAt: new Date(u.created_at).toISOString(),
       role: u.role,
       rankingOptOut: u.ranking_opt_out,
+      hideOnline: u.hide_online,
     };
   };
 
@@ -285,6 +288,8 @@ export async function accountRoutes(
       games: await loadSummaries(db, userId),
       ranking: await rankingExport(db, userId),
       blocks: await blocksOf(db, userId),
+      follows: await followsOf(db, userId),
+      notifications: await pushExport(db, userId),
       notStored: [
         'email address',
         'IP addresses (only kept briefly in memory for rate limits)',
@@ -305,7 +310,7 @@ export async function accountRoutes(
     if (!(await verifySecret(user.password_hash, password))) {
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // Sessions, leave events, game summaries, ratings, season places and blocks are removed by ON DELETE CASCADE.
+    // Sessions, leave events, game summaries, ratings, season places, blocks, follows and push data are removed by ON DELETE CASCADE.
     await db.transaction().execute(async (trx) => {
       // Line-ups of rated games hold account IDs as text (no cascade).
       await trx.deleteFrom('rated_games').where(sql<boolean>`${req.userId!} = any(string_to_array(lineup, ','))`).execute();
@@ -321,5 +326,10 @@ export async function accountRoutes(
   await rankingRoutes(app, db, authed);
   // ---- blocking (phase 3.3) ----
   await blockRoutes(app, db, authed);
+  // ---- following and notifications (phase 3.4) ----
+  await followRoutes(app, db, authed, () => {
+    if (app.hasDecorator('liveFriendsChanged')) app.liveFriendsChanged();
+  });
+  await pushRoutes(app, db, authed);
   await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });
 }

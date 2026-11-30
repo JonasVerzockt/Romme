@@ -183,4 +183,70 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('blocks').execute();
     },
   },
+  '0007_slow_and_push': {
+    async up(db: Kysely<unknown>) {
+      // All online tables are stored (3.4): a server restart no longer ends a game.
+      await db.schema
+        .createTable('online_tables')
+        .addColumn('id', 'text', (c) => c.primaryKey())
+        .addColumn('state', 'jsonb', (c) => c.notNull())
+        .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .execute();
+      // Night rest of leisurely games in the player's time zone.
+      await db.schema.alterTable('users').addColumn('time_zone', 'text').execute();
+      // Which notifications the player wants (all on by default).
+      await db.schema
+        .alterTable('users')
+        .addColumn('notify', 'jsonb', (c) => c.notNull().defaultTo(sql`'{}'::jsonb`))
+        .execute();
+      // Push subscriptions: Web Push (browser) or UnifiedPush (Android).
+      await db.schema
+        .createTable('push_subscriptions')
+        .addColumn('endpoint', 'text', (c) => c.primaryKey())
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('kind', 'text', (c) => c.notNull())
+        .addColumn('keys', 'jsonb')
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .execute();
+      await db.schema.createIndex('push_subscriptions_user').on('push_subscriptions').column('user_id').execute();
+      // Notifications held back during the night rest.
+      await db.schema
+        .createTable('push_queue')
+        .addColumn('id', 'bigserial', (c) => c.primaryKey())
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('payload', 'jsonb', (c) => c.notNull())
+        .addColumn('due_at', 'timestamptz', (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex('push_queue_due').on('push_queue').column('due_at').execute();
+      // Following (3.4): mutual followers see each other's online status.
+      await db.schema
+        .createTable('follows')
+        .addColumn('follower_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('followed_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addPrimaryKeyConstraint('follows_pk', ['follower_id', 'followed_id'])
+        .execute();
+      await db.schema.createIndex('follows_followed').on('follows').column('followed_id').execute();
+      await db.schema
+        .alterTable('users')
+        .addColumn('hide_online', 'boolean', (c) => c.notNull().defaultTo(false))
+        .execute();
+      // The server's VAPID key pair for Web Push (created once).
+      await db.schema
+        .createTable('server_keys')
+        .addColumn('name', 'text', (c) => c.primaryKey())
+        .addColumn('value', 'jsonb', (c) => c.notNull())
+        .execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('server_keys').execute();
+      await db.schema.alterTable('users').dropColumn('hide_online').execute();
+      await db.schema.dropTable('follows').execute();
+      await db.schema.dropTable('push_queue').execute();
+      await db.schema.dropTable('push_subscriptions').execute();
+      await db.schema.alterTable('users').dropColumn('notify').execute();
+      await db.schema.alterTable('users').dropColumn('time_zone').execute();
+      await db.schema.dropTable('online_tables').execute();
+    },
+  },
 };

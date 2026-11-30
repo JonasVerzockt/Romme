@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NotifySettings from '../components/NotifySettings.svelte';
   import { normalizeServerUrl } from '@romme/client';
   import TopBar from '../components/TopBar.svelte';
   import { compareCompat } from '../compat';
@@ -136,6 +137,7 @@
       <span>{app.t('settings.quickOff')}</span>
     </label>
     <p class="hint">{app.t('settings.quickOffHint')}</p>
+    <NotifySettings {app} />
   </section>
 
   <section>

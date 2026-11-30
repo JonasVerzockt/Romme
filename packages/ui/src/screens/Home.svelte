@@ -111,6 +111,7 @@
       <div class="row wrap">
         <button class="secondary" onclick={() => app.go({ name: 'stats' })}>{app.t('stats.title')}</button>
         <button class="secondary" onclick={() => app.go({ name: 'rankings' })}>{app.t('ranking.title')}</button>
+        <button class="secondary" onclick={() => app.go({ name: 'friends' })}>{app.t('follow.title')}</button>
         <button class="secondary" onclick={() => app.go({ name: 'join' })}>{app.t('home.join')}</button>
       </div>
     {:else}

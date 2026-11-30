@@ -107,6 +107,7 @@ Erwartet: `{"status":"ok","database":"ok"}`. Wer `http://` statt `https://` eint
 
 - **DNS:** `romme.jonasverzocktserver.de` zeigt auf deine öffentliche IP.
 - **Router/Firewall:** Port **7843/TCP** an die IP des Containers weiterleiten.
+- **Benachrichtigungen (ab 3.3.0):** Der Server schickt sie per HTTPS (ausgehend) an die Push-Dienste der Browser bzw. an die UnifiedPush-Server der Spieler (z. B. ntfy.sh). Ausgehendes HTTPS muss also erlaubt sein – eingehend ist nichts zusätzlich nötig.
 
 ### IPv6
 
@@ -133,6 +134,28 @@ Erwartet: `{"status":"ok","database":"ok"}`. Wer `http://` statt `https://` eint
 In den Apps und im Browser ist nichts einzustellen: Sobald es den AAAA-Eintrag gibt,
 nehmen sie von selbst IPv6, wenn es funktioniert, sonst IPv4 („Happy Eyeballs“,
 [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305)).
+
+### Benachrichtigungen und eigener ntfy-Server (optional, ab 3.3.0)
+
+- **Kontakt für die Push-Dienste:** In `.env` `ROMME_PUSH_CONTACT=mailto:deine@adresse`
+  (oder ein `https://`-Link) setzen. Browser-Push-Dienste verlangen eine Kontaktangabe
+  ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)). Leer: deine `ROMME_PRIVACY_URL`,
+  sonst die Projektseite.
+- **Android-App:** Benachrichtigungen kommen über **UnifiedPush**, ohne Google. Die
+  Spieler brauchen dafür eine Verteiler-App wie **ntfy**; ohne eigene Einstellung nutzt
+  sie den öffentlichen Server ntfy.sh – dafür musst du nichts tun.
+- **Eigener ntfy-Server** (dann laufen auch die Benachrichtigungen über deinen Server):
+  ntfy ([Doku](https://docs.ntfy.sh/), Apache-2.0) steht als optionaler Dienst in der
+  `docker-compose.yml` und nutzt dasselbe Zertifikat auf einem zweiten Port.
+  1. In `.env`: `NTFY_BASE_URL=https://romme.jonasverzocktserver.de:7844`
+     (optional `NTFY_PORT=7844`).
+  2. Starten: `docker compose --profile ntfy up -d`
+  3. Router/Firewall: Port **7844/TCP** wie 7843 freigeben (IPv4-Weiterleitung, IPv6).
+  4. Prüfen: `curl https://romme.jonasverzocktserver.de:7844/v1/health` (Health-Check-Adresse aus der ntfy-Doku).
+  5. Auf dem Handy in der ntfy-App deinen Server als eigenen Server eintragen – laut
+     [ntfy-Doku](https://docs.ntfy.sh/subscribe/phone/) kann man für UnifiedPush den eigenen
+     Server wählen.
+  Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
 
 ## 7. Updates (bewusst, nicht automatisch)
 
