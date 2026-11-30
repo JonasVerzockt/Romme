@@ -73,6 +73,13 @@ Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
 - Database backups contain account data too: keep them safe and delete old ones
   ([backup.sh](backup.sh) keeps 14 days by default).
 
+## Updates
+
+[update.sh](update.sh) backs up, fetches the `docker-compose.yml` that fits `ROMME_VERSION`
+(`beta` → branch beta, `latest` → main, `3.4.0` → tag v3.4.0), checks it, pulls, starts
+(with ntfy if `NTFY_BASE_URL` is set) and waits until everything answers. Run it from the
+directory with `.env`, or set `ROMME_DIR` (default `/opt/romme`).
+
 ## License
 
 The server is licensed under the GNU AGPL-3.0 (`server/LICENSE`). If you run a

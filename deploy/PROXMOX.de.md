@@ -56,6 +56,7 @@ BASE=https://raw.githubusercontent.com/JonasVerzockt/Romme/beta/deploy
 curl -fsSLO $BASE/docker-compose.yml
 curl -fsSL  $BASE/.env.example -o .env
 curl -fsSLO $BASE/backup.sh && chmod 700 backup.sh
+curl -fsSLO $BASE/update.sh && chmod 700 update.sh
 nano .env
 ```
 
@@ -163,12 +164,22 @@ nehmen sie von selbst IPv6, wenn es funktioniert, sonst IPv4 („Happy Eyeballs�
 ## 7. Updates (bewusst, nicht automatisch)
 
 ```bash
-cd /opt/romme
-./backup.sh                          # vorher sichern
-docker compose pull
-docker compose up -d
-docker compose logs --tail 50 server # Migrationen laufen beim Start automatisch
+/opt/romme/update.sh
 ```
+
+Das Skript (`deploy/update.sh`) erledigt alles der Reihe nach und bricht beim ersten Fehler ab:
+
+1. Datenbank sichern (`backup.sh`).
+2. Die zu `ROMME_VERSION` passende `docker-compose.yml` holen – `beta` → Branch `beta`,
+   `latest` → Branch `main`, feste Version wie `3.4.0` → Tag `v3.4.0`; die alte bleibt als
+   `docker-compose.yml.alt`.
+3. Konfiguration prüfen; passt sie nicht zu deiner `.env`, wird die alte Datei zurückgelegt.
+4. Neue Images holen und starten – mit ntfy, wenn `NTFY_BASE_URL` gesetzt ist.
+5. Bis zu 60 Sekunden warten, bis Server (und ntfy) antworten; Migrationen laufen beim Start automatisch.
+6. Status und Logs zeigen, am Ende „Done“ oder „WARNING“.
+
+Ohne Skript, von Hand: `./backup.sh`, dann `docker compose --profile ntfy pull` und
+`docker compose --profile ntfy up -d` (ohne ntfy jeweils ohne `--profile ntfy`).
 
 Neue Versionen und Änderungen: GitHub-Releases des Projekts.
 
