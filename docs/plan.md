@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.23 · App: 3.5.0 (Beta, Phase 3.6) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.23 · App: 3.5.1 (Beta, Phase 3.6) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 

@@ -147,11 +147,20 @@ export function canLayAllButOne(hand: readonly CardId[], rules: MeldRules): bool
   return real.some((d) => cover(real.filter((x) => x !== d), jokers));
 }
 
-/** The card that helps least: not part of a possible combination, then the highest value; jokers last (hint d). */
-export function discardTip(hand: readonly CardId[], exclude: CardId | null = null): CardId | null {
+/**
+ * The card that helps least (hint d): never a card of a complete combination when another
+ * card is left, then cards that cannot become a combination, then the highest value; jokers last.
+ */
+export function discardTip(
+  hand: readonly CardId[],
+  exclude: CardId | null = null,
+  rules: MeldRules = { limitedRunLength: false },
+): CardId | null {
   const pool = hand.filter((c) => c !== exclude);
   if (pool.length === 0) return null;
-  return [...pool].sort((a, b) => discardWeight(b, hand) - discardWeight(a, hand) || playingCardValue(b) - playingCardValue(a))[0]!;
+  const keep = cardsInCombinations(hand, rules);
+  const weight = (c: CardId) => (keep.has(c) && !isJoker(c) ? 0 : discardWeight(c, hand));
+  return [...pool].sort((a, b) => weight(b) - weight(a) || playingCardValue(b) - playingCardValue(a))[0]!;
 }
 
 /** Combinations on the table where the selected cards can be laid off or swapped for a joker (hint e). */

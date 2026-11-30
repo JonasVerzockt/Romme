@@ -547,6 +547,16 @@ export function previewActions(game: PlayGame, playerId: string, actions: readon
 }
 
 /** Applies a turn to a copy of the round and collects every broken rule. */
+/**
+ * Rulebook 5: in the first lap of a round (the player's first turn) nobody may come out,
+ * unless option 9.12 allows it (or 9.11c in the hand round).
+ */
+export function firstLapBlocksComeOut(game: PlayGame, round: RoundState, playerId: string): boolean {
+  if (round.turns[playerId] !== 0) return false;
+  const opts = game.options;
+  return !(opts.allowFirstLapComeOut || (isHandRound(game, round.index) && opts.round8FirstLapComeOut));
+}
+
 function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: TurnInput): Simulation {
   const opts = game.options;
   const { round, violations, newMelds, swapped, bench, fromTable } = applyActions(game, round0, playerId, turn.actions);
@@ -560,9 +570,7 @@ function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: Tu
   const handRound = isHandRound(game, round.index);
   let cameOut = false;
   if (laid && !cameOutBefore) {
-    const firstLap = round.turns[playerId] === 0;
-    const firstLapAllowed = opts.allowFirstLapComeOut || (handRound && opts.round8FirstLapComeOut);
-    if (firstLap && !firstLapAllowed) violations.push({ code: 'first_lap' });
+    if (firstLapBlocksComeOut(game, round, playerId)) violations.push({ code: 'first_lap' });
     const requirements = requirementsOf(roundDef(game, round.index));
     if (requirements === null) {
       const onlyMelds = turn.actions.every((a) => a.type === 'meld');

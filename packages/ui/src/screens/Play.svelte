@@ -76,15 +76,22 @@
   // ---- Practice mode hints (9.14) ----
   const combos = $derived(practice && preview ? play.cardsInCombinations(preview.hand, rules) : new Set<number>());
   const targets = $derived(practice && selected.length ? new Set(play.layoffTargets(melds, selected, rules)) : new Set<string>());
-  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null) : null);
+  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null, rules) : null);
   const contractHint = $derived.by(() => {
     if (!practice || !game || !round || !current || !preview || round.cameOut[current.id]) return null;
     const def = game.rounds[round.index]!;
     const req = play.requirementsOf(def);
     if (req === null) {
+      if (play.firstLapBlocksComeOut(game, round, current.id)) {
+        return play.canLayAllButOne(preview.hand, rules) ? app.t('hint.canComeOutLater') : app.t('hint.firstLap');
+      }
       return play.canLayAllButOne(preview.hand, rules) ? app.t('hint.canComeOut') : app.t('hint.handRoundNotYet');
     }
     const st = play.contractStatus(preview.hand, req, rules, game.options.exactContractLength);
+    // Rulebook 5: no coming out in the first lap (unless 9.12).
+    if (play.firstLapBlocksComeOut(game, round, current.id)) {
+      return st.canComeOut ? app.t('hint.canComeOutLater') : app.t('hint.firstLap');
+    }
     if (st.canComeOut) return app.t('hint.canComeOut');
     return app.t('hint.missing', {
       parts: req
@@ -92,6 +99,8 @@
         .join(', '),
     });
   });
+  /** Several people play on this device: name whose hand is shown instead of "your hand". */
+  const sharedDevice = $derived(!!game && play.activePlayers(game).length > 1);
   const owners = $derived(game ? game.players.filter((p) => melds.some((m) => m.owner === p.id)) : []);
   // Practice mode: open cards, no hiding between turns.
   const showHand = $derived(
@@ -478,7 +487,7 @@
       {/if}
 
       <div class="handbar">
-        <span>{app.t('play.yourHand', { n: hand.length })}</span>
+        <span>{sharedDevice ? app.t('play.handOf', { name: current.name, n: hand.length }) : app.t('play.yourHand', { n: hand.length })}</span>
         <span>
           {app.t('play.sort')}:
           <button class="link" aria-pressed={app.handSort === 'suit'} onclick={() => app.setHandSort('suit')}>{app.t('play.sortSuit')}</button>
@@ -505,9 +514,13 @@
       {#if practice && round.phase === 'play'}
         <div class="practice-hints">
           {#if contractHint}<p>💡 {contractHint}</p>{/if}
-          {#if combos.size}<p>💡 {app.t('hint.combos')}</p>{/if}
-          {#if tip !== null}<p>💡 {app.t('hint.discard')}</p>{/if}
-          {#if selected.length && targets.size}<p>💡 {app.t('hint.targets')}</p>{/if}
+          <ul class="legend" aria-label={app.t('hint.legend')}>
+            {#if combos.size}<li><span class="swatch combo" aria-hidden="true"></span>{app.t('hint.combos')}</li>{/if}
+            {#if tip !== null}<li><span class="swatch tip" aria-hidden="true"></span>{app.t('hint.discard')}</li>{/if}
+            {#if selected.length}<li><span class="swatch sel" aria-hidden="true"></span>{app.t('hint.selected')}</li>{/if}
+            {#if selected.length && targets.size}<li><span class="swatch target" aria-hidden="true"></span>{app.t('hint.targets')}</li>{/if}
+            {#if mode === 'layoff' || mode === 'take'}<li><span class="swatch pick" aria-hidden="true"></span>{app.t(mode === 'take' ? 'hint.takeable' : 'hint.pickable')}</li>{/if}
+          </ul>
         </div>
       {/if}
 

@@ -34,6 +34,7 @@ import {
   cardsInCombinations,
   contractStatus,
   discardTip,
+  firstLapBlocksComeOut,
   layoffTargets,
   autoTurn,
   discardWeight,
@@ -241,6 +242,7 @@ describe('turns, coming out and challenges', () => {
     let g = setup({ a: [...runCards, ...filler(10)], b: filler(12, 'spades'), c: filler(12, 'diamonds') });
     const turn: TurnInput = { actions: [{ type: 'meld', meld: { kind: 'run', cards: runCards } }], discard: filler(1)[0]! };
     expect(checkTurn(g, 'a', turn).map((v) => v.code)).toEqual(['first_lap']);
+    expect(firstLapBlocksComeOut(g, g.round!, 'a')).toBe(true);
     const before = g.round!.hands.a;
     g = playTurn(g, 'a', turn);
     expect(g.round!.melds).toHaveLength(1);
@@ -650,6 +652,9 @@ describe('practice hints (9.14)', () => {
   it('tips the least useful card to discard and where cards can be laid off', () => {
     const hand = [c('5', 'hearts'), c('6', 'hearts'), c('K', 'diamonds'), c('3', 'clubs'), J()];
     expect(discardTip(hand)).toBe(c('K', 'diamonds'));
+    // Never a card of a complete combination: Q-K-A-2-3 of clubs over the corner keeps the ace.
+    const corner = [c('2', 'clubs'), c('3', 'clubs'), c('Q', 'clubs'), c('K', 'clubs'), c('A', 'clubs'), c('3', 'spades'), c('4', 'hearts'), c('6', 'hearts')];
+    expect(discardTip(corner, null, r)).toBe(c('6', 'hearts')); // not the ace of the run
     const run = buildMeld('m1', 'b', { kind: 'run', cards: [c('8', 'spades'), J(1), c('10', 'spades')] }, r).meld;
     const set = buildMeld('m2', 'b', { kind: 'set', cards: [c('Q', 'clubs'), c('Q', 'hearts'), c('Q', 'spades')] }, r).meld;
     expect(layoffTargets([run, set], [c('J', 'spades')], r)).toEqual(['m1']);
