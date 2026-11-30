@@ -314,6 +314,20 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 
 Umsetzung in Stufen: **3.5.0** – Grundlage (Schlüssel, `/.well-known/romme`, Passierschein, signierte Ergebnisse an die Heimatserver), private Tische per Code/Link, Blockieren über `konto-id@server`, Partnerverwaltung mit `romme-admin trust-add/-remove/-list/show-identity`, öffentliche Liste in den Einstellungen (über den eigenen Server abgerufen). **Später:** öffentliche Tische der Partner in der Lobby, automatische Suche über Server hinweg, Freunde über `konto-id@server`.
 
+#### Entscheidungen zu 3.6, Stufe 2 (Version 3.6.0)
+
+| Thema | Entscheidung |
+|---|---|
+| Umfang | Lobby, Freunde und automatische Suche über Server hinweg zusammen in **3.6.0** |
+| Lobby | der eigene Server holt die öffentlichen Tische der Partner (signiert, etwa alle 15 s, zwischengespeichert) und zeigt sie gemischt mit den eigenen; fremde Tische mit Server-Kürzel, Filter „nur mein Server“ |
+| Wertgrenzen | gelten für Gäste anderer Server nicht; der Tisch zeigt für sie „ohne Wertung“ |
+| Freunde | folgen über `konto-id@server`; Online-Status, Tisch und Einladungen über signierte Anfragen zwischen den beiden Servern, nur bei gegenseitigem Folgen; Grenzen und „Online-Status verbergen“ gelten gemeinsam für eigene und fremde Konten |
+| Suche | Schalter „auch auf Partnerservern suchen“ (Standard: aus); Suchlisten signiert zwischen Partnern ausgetauscht, den Tisch legt der Server des am längsten Wartenden an |
+| Fremde Links im Browser | der fremde Server zeigt einen Hinweis: Link in der eigenen App bzw. auf dem eigenen Server unter „Partie beitreten“ öffnen, mit Kopier-Knopf |
+| Serverliste beim Start | ohne eingestellten Server zeigt der Startbildschirm die öffentliche Liste, direkt von GitHub geladen (Hinweis im Datenschutz-Text der App) |
+| Partner sichtbar | Server-Info zeigt die Partnerserver (Name und Adresse) |
+| Protokoll | neue Server-zu-Server-Anfragen als Protokoll 2; mit Partnern auf Protokoll 1 weiter Stufe 1, ohne die neuen Funktionen |
+
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 
 ## Konten und Statistik (Server)

@@ -314,6 +314,20 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 
 Built in stages: **3.5.0** – the foundation (keys, `/.well-known/romme`, pass, signed results to the home servers), private tables by code/link, blocking by `account-id@server`, partner management with `romme-admin trust-add/-remove/-list/show-identity`, the public list in the settings (fetched through your own server). **Later:** public tables of partners in the lobby, automatic search across servers, friends by `account-id@server`.
 
+#### Decisions on 3.6, stage 2 (version 3.6.0)
+
+| Topic | Decision |
+|---|---|
+| Scope | lobby, friends and automatic search across servers together in **3.6.0** |
+| Lobby | your own server fetches the partners' public tables (signed, about every 15 s, cached) and shows them mixed with its own; tables of other servers marked with the server, filter "only my server" |
+| Value limits | do not apply to guests from other servers; for them the table shows "unrated" |
+| Friends | follow by `account-id@server`; online status, table and invitations via signed requests between the two servers, only when following each other; limits and "hide online status" apply to own and remote accounts together |
+| Search | switch "also search on partner servers" (default: off); search lists exchanged signed between partners, the server of the longest-waiting player creates the table |
+| Links of other servers in the browser | the other server shows a hint: open the link in your own app or on your own server under "Join a game", with a copy button |
+| Server list at start | with no server set, the start screen shows the public list, loaded directly from GitHub (noted in the app's privacy text) |
+| Partners visible | server info shows the partner servers (name and address) |
+| Protocol | new server-to-server requests as protocol 2; partners on protocol 1 keep stage 1 without the new features |
+
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 
 ## Accounts and statistics (server)
