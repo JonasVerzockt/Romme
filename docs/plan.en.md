@@ -296,6 +296,22 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Version | 3.4.0 |
 | Storage | searches and groups live only in memory (a server restart ends them, not running games); found games are ordinary, stored tables |
 
+#### Decisions on 3.6 (crossplay and public server list)
+
+| Topic | Decision |
+|---|---|
+| Basis | every server has a key pair (Ed25519, RFC 8032), published with its protocol version at `/.well-known/romme` (RFC 8615); accounts are `account-id@server`; server-to-server requests signed (RFC 9421) |
+| At a foreign table | **direct connection with a pass:** the home server issues a short-lived signed pass; the app connects directly to the foreign server, which checks the signature |
+| Scope | private tables by code/link (the link includes the server) · public tables of trusted servers in the lobby · **automatic search** across trusted servers (each server exchanges its search list, signed, with its partners; the server of the longest-waiting player opens the table) · **friends** via `account-id@server` (online status, invitations via signed requests between trusted servers) |
+| Rating | cross-server games count in the **statistics**, **not** in the rankings |
+| Trust | the operator adds partners (default: none); plus a switch "trust all servers of the public list" |
+| Server list | `servers.json` in the repo: name, address, key fingerprint, language/region, contact, optional privacy link; entries via pull request, reviewed by the project owner; the app shows the list at server address and registration and checks the key; without GitHub manual entry keeps working |
+| Foreign names | display name with a server tag (e.g. "Anna · romme.example.de"); operator badge only for one's own server |
+| Blocking | by the full ID `account-id@server`, foreign players too |
+| Versions | servers only talk with a matching protocol version; otherwise "this server is not compatible" |
+| Privacy | the foreign server learns account ID, display name, home server, ping; the game is stored while the table exists |
+| Version | 3.5.0 |
+
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 
 ## Accounts and statistics (server)

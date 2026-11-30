@@ -296,6 +296,22 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Version | 3.4.0 |
 | Speichern | Suchen und Gruppen liegen nur im Arbeitsspeicher (ein Server-Neustart beendet sie, nicht aber laufende Partien); gefundene Partien sind normale, gespeicherte Tische |
 
+#### Entscheidungen zu 3.6 (Crossplay und öffentliche Serverliste)
+
+| Thema | Entscheidung |
+|---|---|
+| Grundlage | jeder Server hat ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht mit Protokollversion unter `/.well-known/romme` (RFC 8615); Konten heißen `konto-id@server`; Server-zu-Server-Anfragen signiert (RFC 9421) |
+| An fremden Tisch | **direkte Verbindung mit Passierschein:** der Heimatserver stellt einen kurzlebigen, signierten Ausweis aus; die App verbindet sich damit direkt zum fremden Server, der die Signatur prüft |
+| Umfang | private Tische per Code/Link (Link enthält den Server) · öffentliche Tische vertrauter Server in der Lobby · **automatische Suche** über vertraute Server (jeder Server tauscht seine Suchliste signiert mit den Partnern aus; den Tisch legt der Server des am längsten Wartenden an) · **Freunde** über `konto-id@server` (Online-Status, Einladungen über signierte Anfragen zwischen vertrauten Servern) |
+| Wertung | serverübergreifende Partien zählen in der **Statistik**, **nicht** in der Rangliste |
+| Vertrauen | Partner trägt der Betreiber selbst ein (Standard: keine); zusätzlich Schalter „Allen Servern der öffentlichen Liste vertrauen“ |
+| Serverliste | `servers.json` im Repo: Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt, optional Datenschutz-Link; Einträge per Pull Request, Prüfung durch den Projektinhaber; die App zeigt die Liste bei Server-Adresse und Registrierung und prüft den Schlüssel; ohne GitHub geht die Eingabe von Hand weiter |
+| Fremde Namen | Anzeigename mit Server-Kürzel (z. B. „Anna · romme.example.de“); Betreiber-Abzeichen nur für den eigenen Server |
+| Blockieren | über die volle Kennung `konto-id@server`, auch für fremde Spieler |
+| Versionen | Server reden nur bei passender Protokollversion miteinander; sonst „Dieser Server ist nicht kompatibel“ |
+| Datenschutz | der fremde Server erfährt Konto-ID, Anzeigename, Heimatserver, Ping; Partie gespeichert, solange der Tisch besteht |
+| Version | 3.5.0 |
+
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 
 ## Konten und Statistik (Server)
@@ -452,7 +468,7 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-Idee für Phase 3 – **serverübergreifendes Spielen (Crossplay):** Jeder Server bekommt eine eigene ID und ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht unter `/.well-known/romme` (RFC 8615); Konten heißen dann `konto-id@server`. Server reden direkt miteinander, Anfragen signiert nach RFC 9421 (HTTP Message Signatures); jeder Betreiber führt eine Liste vertrauter Partner-Server (Opt-in). Kein zentraler Server. **Öffentliche Serverliste ohne Kosten:** eine Datei `servers.json` im GitHub-Repo (Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt), Einträge per Pull Request und Prüfung durch den Projektinhaber; die App zeigt sie in den Einstellungen zur Auswahl und prüft den Schlüssel über `/.well-known/romme`; Betreiber können allen gelisteten Servern vertrauen (Opt-in). Ist GitHub nicht erreichbar, funktioniert alles andere weiter.
+Idee für Phase 3 (entschieden, siehe „Entscheidungen zu 3.6“) – **serverübergreifendes Spielen (Crossplay):** Jeder Server bekommt eine eigene ID und ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht unter `/.well-known/romme` (RFC 8615); Konten heißen dann `konto-id@server`. Server reden direkt miteinander, Anfragen signiert nach RFC 9421 (HTTP Message Signatures); jeder Betreiber führt eine Liste vertrauter Partner-Server (Opt-in). Kein zentraler Server. **Öffentliche Serverliste ohne Kosten:** eine Datei `servers.json` im GitHub-Repo (Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt), Einträge per Pull Request und Prüfung durch den Projektinhaber; die App zeigt sie in den Einstellungen zur Auswahl und prüft den Schlüssel über `/.well-known/romme`; Betreiber können allen gelisteten Servern vertrauen (Opt-in). Ist GitHub nicht erreichbar, funktioniert alles andere weiter.
 
 Derzeit keine (Entscheidungen zu Phase 1b sowie zu Statistik und Ranking siehe oben).
 
