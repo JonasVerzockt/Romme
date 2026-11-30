@@ -120,6 +120,8 @@ export interface PushSubscriptionsTable {
   kind: string;
   keys: ColumnType<{ p256dh: string; auth: string } | null, string | null, string | null>;
   created_at: Generated<Date>;
+  /** The sign-in it came from; deleted with it (ON DELETE CASCADE, 3.4.2). */
+  session_hash: string | null;
 }
 
 export interface PushQueueTable {

@@ -249,4 +249,19 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('online_tables').execute();
     },
   },
+  '0008_push_session': {
+    async up(db: Kysely<unknown>) {
+      // Push subscriptions belong to the sign-in they came from (3.4.2): when that session
+      // ends (sign-out, "sign out everywhere", password change, expiry), they go with it.
+      await db.schema
+        .alterTable('push_subscriptions')
+        .addColumn('session_hash', 'text', (c) => c.references('sessions.token_hash').onDelete('cascade'))
+        .execute();
+      // Subscriptions from before cannot be tied to a session: switch them off (turn on again in the app).
+      await db.deleteFrom('push_subscriptions' as never).execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.alterTable('push_subscriptions').dropColumn('session_hash').execute();
+    },
+  },
 };

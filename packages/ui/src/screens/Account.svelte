@@ -127,6 +127,8 @@
     run(async () => {
       const client = app.client(app.account!.serverUrl);
       try {
+        // Notifications off first, while still signed in (3.4.2).
+        if (app.pushEndpoint) await app.disablePush().catch(() => {});
         await (all ? client.logoutAll() : client.logout());
       } finally {
         // Sign out locally even if the server is not reachable.

@@ -200,6 +200,12 @@ export class AppState {
   }
 
   async setAccount(account: StoredAccount | null): Promise<void> {
+    // Signing out or switching accounts (3.4.2): this device must not keep getting the old
+    // account's notifications. Removed on the server while the old sign-in still works (when it
+    // no longer does, the server dropped the subscription with the session anyway).
+    if (this.pushEndpoint && this.account && (!account || account.accountId !== this.account.accountId)) {
+      await this.disablePush().catch(() => {});
+    }
     const signedIn = !this.account && !!account;
     if (!account || account.token !== this.account?.token) this.stopLive();
     this.account = account;

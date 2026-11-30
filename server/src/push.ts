@@ -14,6 +14,7 @@ import type { FastifyInstance, RouteShorthandOptions } from 'fastify';
 import type { Kysely } from 'kysely';
 import { generateVAPIDKeys, sendNotification, WebPushError } from 'web-push';
 import type { Database } from './db';
+import { hashToken } from './secrets';
 
 export interface PushPayload {
   kind: NotifyKind;
@@ -136,10 +137,12 @@ export async function pushRoutes(app: FastifyInstance, db: Kysely<Database>, aut
     const parsed = PushSubscriptionRequest.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: 'validation_failed' });
     const { kind, endpoint, keys } = parsed.data;
+    // Tied to this sign-in: signing out (here or everywhere) or its expiry removes it.
+    const session_hash = hashToken(req.sessionToken!);
     await db
       .insertInto('push_subscriptions')
-      .values({ endpoint, user_id: req.userId!, kind, keys: JSON.stringify(keys) })
-      .onConflict((oc) => oc.column('endpoint').doUpdateSet({ user_id: req.userId!, kind, keys: JSON.stringify(keys) }))
+      .values({ endpoint, user_id: req.userId!, kind, keys: JSON.stringify(keys), session_hash })
+      .onConflict((oc) => oc.column('endpoint').doUpdateSet({ user_id: req.userId!, kind, keys: JSON.stringify(keys), session_hash }))
       .execute();
     // Keep the newest ones only.
     const old = await db

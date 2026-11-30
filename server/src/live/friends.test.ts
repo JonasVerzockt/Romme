@@ -226,4 +226,26 @@ describe.skipIf(!TEST_DB)('3.4: stored tables, following, invitations, notificat
     expect((await y.next((m) => m.t === 'error')).code).toBe('value_range');
     for (const c of [v, w, x, y]) c.ws.close();
   });
+
+  it('push subscriptions end with the sign-in they came from (3.4.2)', async () => {
+    const zoe = await register('Zoe');
+    const sub = { kind: 'webpush', endpoint: 'https://push.example.org/wp/zoe', keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } };
+    const count = async () => (await db.selectFrom('push_subscriptions').selectAll().where('user_id', '=', zoe.accountId).execute()).length;
+    expect((await api(zoe.session.token, 'PUT', '/me/push', sub)).statusCode).toBe(204);
+    expect(await count()).toBe(1);
+    // Sign out: gone with the session.
+    await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { authorization: `Bearer ${zoe.session.token}` } });
+    expect(await count()).toBe(0);
+    // Second device signs in, subscribes; "sign out everywhere" from the first removes it too.
+    const login = async () =>
+      (await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { accountId: zoe.accountId, password: PW } })).json() as {
+        session: { token: string };
+      };
+    const a = await login();
+    const b = await login();
+    await api(b.session.token, 'PUT', '/me/push', sub);
+    expect(await count()).toBe(1);
+    await app.inject({ method: 'POST', url: '/api/v1/auth/logout-all', headers: { authorization: `Bearer ${a.session.token}` } });
+    expect(await count()).toBe(0);
+  });
 });
