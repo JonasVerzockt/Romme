@@ -338,6 +338,7 @@ export const en = {
   'play.takeCard': 'Take card from the table',
   'play.bench': 'Workbench ({n}) – must be empty before you discard',
   'play.benchNotEmpty': 'First put all cards from the workbench back on the table.',
+  'play.freeSlot': 'Free place for {card}',
   'play.openHand': 'Cards of {name}',
   'home.practice': 'Practice',
   'hint.canComeOut': 'You can come out.',

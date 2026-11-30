@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { meldSlots, slotColor, slotLabel } from '../meldSlots';
   import { QUICK_EMOJIS, QUICK_MESSAGES } from '@romme/api';
   import { defaultOptions, play, standardRounds, type Suit } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
@@ -423,16 +424,22 @@
             {#each melds.filter((m) => m.owner === owner.userId) as meld (meld.id)}
               {#if mode === 'take'}
                 <div class="meld takeable">
-                  {#each meld.cards as c (c)}
+                  {#each meld.cards as c, i (c)}
                     <button class="pc small" onclick={() => stage({ type: 'take', take: { meldId: meld.id, cards: [c] } })}>
-                      <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+                      <PlayingCard card={c} standsFor={meld.faces[i] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
                     </button>
                   {/each}
                 </div>
               {:else}
                 <button class="meld" class:pickable={mode === 'layoff'} disabled={mode !== 'layoff'} onclick={() => pickMeld(meld)}>
-                  {#each meld.cards as c (c)}
-                    <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                  {#each meldSlots(meld) as slot ('free' in slot ? `free-${slot.free}` : slot.card)}
+                    {#if 'free' in slot}
+                      <div class="pc small free-slot" aria-label={app.t('play.freeSlot', { card: slotLabel(slot, app.lang) })}>
+                        <span style:color={slotColor(slot.free, app.cardColors)}>{slotLabel(slot, app.lang)}</span>
+                      </div>
+                    {:else}
+                      <div class="pc small"><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                    {/if}
                   {/each}
                 </button>
               {/if}

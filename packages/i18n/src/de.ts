@@ -340,6 +340,7 @@ export const de: Messages = {
   'play.takeCard': 'Karte vom Tisch nehmen',
   'play.bench': 'Werkbank ({n}) – muss vor dem Abwerfen leer sein',
   'play.benchNotEmpty': 'Lege erst alle Karten von der Werkbank wieder auf den Tisch.',
+  'play.freeSlot': 'Freier Platz für {card}',
   'play.openHand': 'Karten von {name}',
   'home.practice': 'Übung',
   'hint.canComeOut': 'Du kannst rauskommen.',

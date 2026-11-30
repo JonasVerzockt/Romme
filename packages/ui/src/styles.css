@@ -899,6 +899,45 @@ input[type='password'] {
   width: 44px;
   height: 63px;
 }
+/* Free place in a set: where the missing suit can be laid off. */
+.pc.free-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+  border: 2px dashed rgba(255, 255, 255, 0.75);
+}
+.pc.free-slot span {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--card-face, #fff);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.meld .pc.free-slot + .pc,
+.meld .pc + .pc.free-slot {
+  margin-left: 3px;
+}
+/* A joker on the table shows the card it stands for (e.g. the missing ♥ of a set). */
+.pc {
+  position: relative;
+}
+.stands-for {
+  position: absolute;
+  left: 2px;
+  bottom: 3px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--card-face, #fff);
+  border: 1.5px solid currentColor;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.15;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 2;
+}
 .pc.empty {
   box-shadow: none;
   border: 2px dashed rgba(255, 255, 255, 0.5);
