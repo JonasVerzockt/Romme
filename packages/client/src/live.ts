@@ -34,7 +34,10 @@ export type LiveServerMessage =
 
 export interface LiveOptions {
   serverUrl: string;
-  token: string;
+  /** Own account on this server … */
+  token?: string;
+  /** … or, for another server (crossplay, 3.6), a fresh pass from the home server for each (re)connect. */
+  getPass?: () => Promise<string>;
   appVersion: string;
   onMessage: (m: LiveServerMessage) => void;
   onStatus?: (s: 'connecting' | 'online' | 'offline') => void;
@@ -67,15 +70,25 @@ export class LiveConnection {
     this.ws = ws;
     ws.addEventListener('open', () => {
       this.retry = 0;
-      ws.send(
-        JSON.stringify({
-          t: 'auth',
-          token: this.opts.token,
-          appVersion: this.opts.appVersion,
-          // Night rest of leisurely games (3.4) in the player's own time zone.
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
-      );
+      const auth = (credentials: { token?: string; pass?: string }) =>
+        ws.send(
+          JSON.stringify({
+            t: 'auth',
+            ...credentials,
+            appVersion: this.opts.appVersion,
+            // Night rest of leisurely games (3.4) in the player's own time zone.
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }),
+        );
+      if (this.opts.getPass) {
+        // Passes are single-use: a new one for every connection.
+        this.opts.getPass().then(
+          (pass) => auth({ pass }),
+          () => ws.close(),
+        );
+      } else {
+        auth({ token: this.opts.token });
+      }
       this.ping = setInterval(() => this.send({ t: 'ping' }), 25_000);
     });
     ws.addEventListener('message', (e) => {

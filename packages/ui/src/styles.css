@@ -1477,3 +1477,24 @@ input[type='password'] {
   flex: 1;
   min-width: 12rem;
 }
+
+/* Public server list in the settings (3.6). */
+.server-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.server-list li {
+  justify-content: space-between;
+  align-items: center;
+}
+.server-list .badge {
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 0.6rem;
+  font-size: 0.8em;
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+}

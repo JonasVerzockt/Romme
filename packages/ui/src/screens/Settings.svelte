@@ -15,6 +15,20 @@
   let updateMessage = $state<{ ok: boolean; text: string } | null>(null);
   let checking = $state(false);
 
+  // Public server list (3.6), fetched by the configured server – the app itself asks no third party.
+  type Listed = { name: string; url: string; server: string; fingerprint: string; language?: string; region?: string; partner: boolean };
+  let listed = $state<Listed[]>([]);
+  $effect(() => {
+    const url = app.serverUrl;
+    listed = [];
+    if (!url) return;
+    app
+      .client(url)
+      .servers()
+      .then((r) => (listed = r.servers.filter((e) => e.server !== r.self)))
+      .catch(() => {});
+  });
+
   const OBTAINIUM_LINK = 'obtainium://add/https://github.com/JonasVerzockt/Romme';
 
   async function checkNow() {
@@ -106,6 +120,23 @@
     </div>
     {#if message}
       <p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>
+    {/if}
+    {#if listed.length}
+      <details class="server-list">
+        <summary>{app.t('settings.publicServers')}</summary>
+        <p class="hint">{app.t('settings.publicServersHint')}</p>
+        <ul class="plain">
+          {#each listed as e (e.server)}
+            <li class="row wrap">
+              <span>
+                <strong>{e.name}</strong> · {e.server}{e.region ? ` · ${e.region}` : ''}{e.language ? ` · ${e.language}` : ''}
+                {#if e.partner}<span class="badge">{app.t('settings.partner')}</span>{/if}
+              </span>
+              <button class="secondary" onclick={() => ((input = e.url), (message = null))}>{app.t('settings.useServer')}</button>
+            </li>
+          {/each}
+        </ul>
+      </details>
     {/if}
   </section>
 

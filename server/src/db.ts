@@ -142,6 +142,19 @@ export interface FollowsTable {
   created_at: Generated<Date>;
 }
 
+export interface TrustedServersTable {
+  /** host[:port] of the partner server */
+  server: string;
+  added_at: Generated<Date>;
+}
+
+export interface RemoteBlocksTable {
+  blocker_id: string;
+  /** "account-id@server" */
+  blocked: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -158,6 +171,8 @@ export interface Database {
   push_queue: PushQueueTable;
   server_keys: ServerKeysTable;
   follows: FollowsTable;
+  trusted_servers: TrustedServersTable;
+  remote_blocks: RemoteBlocksTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

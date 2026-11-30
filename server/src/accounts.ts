@@ -35,6 +35,7 @@ import { gameRoutes, loadSummaries } from './games';
 import { blockRoutes, blocksOf } from './blocks';
 import { followRoutes, followsOf } from './follows';
 import { pushExport, pushRoutes } from './push';
+import { crossplayRoutes } from './crossplay';
 import { rankingExport, rankingRoutes } from './ranking';
 import { joinRoutes } from './joins';
 import { isNameReserved } from './owner';
@@ -70,6 +71,8 @@ export interface AccountRoutesOptions {
   registration: RegistrationMode;
   /** Tests only. */
   disableRateLimit?: boolean;
+  /** Crossplay (3.6); resolves to null when it is off (no ROMME_PUBLIC_URL). */
+  federation?: () => Promise<import('./federation').Federation | null>;
 }
 
 /** Rate limits per IP address (see @fastify/rate-limit). */
@@ -84,7 +87,7 @@ const LIMITS = {
 
 export async function accountRoutes(
   app: FastifyInstance,
-  { db, registration, disableRateLimit = false }: AccountRoutesOptions,
+  { db, registration, disableRateLimit = false, federation = async () => null }: AccountRoutesOptions,
 ) {
   const limit = (l: { max: number; timeWindow: string }): RouteShorthandOptions => ({
     config: { rateLimit: disableRateLimit ? false : { ...l } },
@@ -331,5 +334,7 @@ export async function accountRoutes(
     if (app.hasDecorator('liveFriendsChanged')) app.liveFriendsChanged();
   });
   await pushRoutes(app, db, authed);
+  // ---- crossplay (phase 3.6) ----
+  await crossplayRoutes(app, db, authed, federation);
   await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });
 }

@@ -10,6 +10,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { isAppTooOld, MIN_APP_VERSION, MIN_LIVE_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
 import { findOwner } from './owner';
+import { Federation, loadIdentity } from './federation';
 import { redirectPlainHttp } from './redirect';
 import { liveRoutes } from './live/socket';
 import { accountRoutes, ValidationError } from './accounts';
@@ -20,7 +21,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts' | 'pushContact'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -32,6 +33,8 @@ export interface AppOptions {
   livePingIntervalMs?: number;
   /** Tests only: a notifier that collects instead of sending. */
   liveNotifier?: import('./push').Notifier;
+  /** Tests only: how this server reaches other servers. */
+  federationFetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 /** 180 days, in seconds. */
@@ -46,7 +49,16 @@ export function buildApp({
   minAppVersion = MIN_APP_VERSION,
   livePingIntervalMs,
   liveNotifier,
+  federationFetch,
 }: AppOptions): FastifyInstance {
+  // Crossplay (3.6): on when the server knows its public address.
+  let fedPromise: Promise<Federation | null> | null = null;
+  const federation = () =>
+    (fedPromise ??= config.publicUrl
+      ? loadIdentity(db, config.publicUrl).then(
+          (id) => new Federation(db, id, { trustPublicList: !!config.trustPublicList, ...(federationFetch ? { fetch: federationFetch } : {}) }),
+        )
+      : Promise.resolve(null));
   const app = Fastify({
     ...(tls ? { https: { cert: tls.cert, key: tls.key } } : {}),
     trustProxy: config.trustProxy ?? false,
@@ -142,6 +154,7 @@ export function buildApp({
       db,
       registration: config.registration,
       disableRateLimit,
+      federation,
     });
     await liveRoutes(scoped, {
       db,
@@ -150,6 +163,7 @@ export function buildApp({
       ...(liveNotifier ? { notifier: liveNotifier } : {}),
       minLiveAppVersion: MIN_LIVE_APP_VERSION,
       pushContact: config.pushContact ?? config.privacyUrl ?? undefined,
+      federation,
     });
   });
 
@@ -168,7 +182,8 @@ export function buildApp({
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data:",
             // The app may talk to another Rommé server chosen in the settings.
-            "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+            // wss: for tables on other servers (crossplay, 3.6).
+            "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*",
             "manifest-src 'self'",
             "worker-src 'self'",
             "object-src 'none'",

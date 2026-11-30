@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.23 · App: 3.4.2 (Beta, Phase 3.5) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.23 · App: 3.5.0 (Beta, Phase 3.6) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -311,6 +311,8 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Versionen | Server reden nur bei passender Protokollversion miteinander; sonst „Dieser Server ist nicht kompatibel“ |
 | Datenschutz | der fremde Server erfährt Konto-ID, Anzeigename, Heimatserver, Ping; Partie gespeichert, solange der Tisch besteht |
 | Version | 3.5.0 |
+
+Umsetzung in Stufen: **3.5.0** – Grundlage (Schlüssel, `/.well-known/romme`, Passierschein, signierte Ergebnisse an die Heimatserver), private Tische per Code/Link, Blockieren über `konto-id@server`, Partnerverwaltung mit `romme-admin trust-add/-remove/-list/show-identity`, öffentliche Liste in den Einstellungen (über den eigenen Server abgerufen). **Später:** öffentliche Tische der Partner in der Lobby, automatische Suche über Server hinweg, Freunde über `konto-id@server`.
 
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 

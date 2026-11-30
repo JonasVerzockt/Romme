@@ -31,6 +31,7 @@ Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur
 | Zeitzone des Geräts (ab App 3.3.0) | Nachtruhe 22–8 Uhr bei gemütlichen Partien | bis zur Löschung des Kontos (wird bei jeder Anmeldung aktualisiert) |
 | Benachrichtigungen (ab App 3.3.0): Push-Adresse des Browsers bzw. der UnifiedPush-App, deren öffentliche Schlüssel, gewählte Benachrichtigungsarten; zurückgehaltene Benachrichtigungen bis 8 Uhr | Benachrichtigungen zu Online-Partien; Inhalt nur Art, Tisch und Anzeigename des Gastgebers bzw. Einladenden, verschlüsselt (RFC 8291) | bis zum Ausschalten, zur Abmeldung des Geräts (auch „überall abmelden“, Passwortänderung, Ablauf der Anmeldung), bis der Push-Dienst die Adresse für ungültig erklärt, oder zur Löschung des Kontos |
 | Online-Tische mit Spielstand (ab App 3.3.0) | Partien überstehen Server-Neustarts | bis zum Ende der Partie (beendete Tische werden nach 10 Minuten entfernt) |
+| Crossplay (ab App 3.5.0, nur wenn eingeschaltet): Partnerserver (Adresse, Zeitpunkt); Schlüsselpaar des Servers; blockierte Spieler anderer Server (volle Kennung `id@server`); Ergebnisse von Partien auf Partnerservern wie oben (Mitspieler anderer Server über `id@server`) | Spielen an Tischen anderer, vertrauter Server mit dem eigenen Konto | Partnerserver bis zum Entfernen; Ergebnisse bis zur Löschung des Kontos |
 | Ping (Antwortzeit zum Server) in Online-Partien | Anzeige für die Mitspieler am Tisch | nicht gespeichert, nur im Arbeitsspeicher während der Verbindung |
 | Zeitstempel „Spiel verlassen“ (ab einer späteren Version) | Fairness-Markierung (mehr als 6 Mal in 3 Monaten) | [Dauer festlegen] |
 
@@ -52,6 +53,15 @@ Rate-Limits).
 
 Die Daten werden nicht an Dritte weitergegeben. [Falls ein Hoster eingesetzt wird: Name
 des Hosters als Auftragsverarbeiter.] Andere Spieler sehen nur deinen Anzeigenamen.
+
+**Crossplay** (nur wenn der Betreiber es eingeschaltet hat): Setzt du dich an einen Tisch
+eines anderen Rommé-Servers, erhält **dieser Server** von deinem Heimserver einen kurzlebigen,
+signierten Ausweis mit deiner Konto-ID, deinem Anzeigenamen und der Adresse deines
+Heimservers; außerdem sieht er deine IP-Adresse und deinen Ping während der Verbindung.
+Nach der Partie schickt er das Ergebnis (wie in Abschnitt 2) signiert an die Heimserver
+aller Mitspieler. Ausweise gibt dieser Server nur für Partnerserver aus, denen der
+Betreiber vertraut: [Liste der Partnerserver oder „die öffentliche Liste des Rommé-Projekts“].
+Für die Datenverarbeitung auf dem anderen Server ist dessen Betreiber verantwortlich.
 
 ## 5. Deine Rechte
 

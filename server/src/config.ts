@@ -25,6 +25,10 @@ export interface ServerConfig {
   hsts: boolean;
   /** Contact for push services (VAPID, RFC 8292): mailto: or https:, null = project page. */
   pushContact: string | null;
+  /** Public address, e.g. https://romme.example.de:7843 – needed for crossplay (null = crossplay off). */
+  publicUrl: string | null;
+  /** Trust every server of the public list servers.json (besides the operator's own partners). */
+  trustPublicList: boolean;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -70,6 +74,17 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     problems.push('ROMME_PUSH_CONTACT must be mailto:address or an https:// link');
   }
 
+  let publicUrl: string | null = env.ROMME_PUBLIC_URL?.trim() || null;
+  if (publicUrl) {
+    try {
+      const u = new URL(publicUrl);
+      if (u.protocol !== 'https:' || u.pathname.replace(/\/$/, '') !== '' || u.search || u.hash) throw new Error();
+      publicUrl = u.origin;
+    } catch {
+      problems.push('ROMME_PUBLIC_URL must be the https:// address of this server, e.g. https://romme.example.de:7843');
+    }
+  }
+
   const logLevel = (env.ROMME_LOG_LEVEL ?? 'info') as ServerConfig['logLevel'];
   if (!LOG_LEVELS.includes(logLevel)) problems.push(`ROMME_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
 
@@ -85,6 +100,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     webDir: env.ROMME_WEB_DIR?.trim() || null,
     hsts: env.ROMME_HSTS !== 'false',
     pushContact,
+    publicUrl,
+    trustPublicList: env.ROMME_TRUST_PUBLIC_LIST === 'true',
     logLevel,
   };
 }

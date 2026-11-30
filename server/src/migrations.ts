@@ -264,4 +264,26 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable('push_subscriptions').dropColumn('session_hash').execute();
     },
   },
+  '0009_crossplay': {
+    async up(db: Kysely<unknown>) {
+      // Crossplay (3.6): partner servers the operator trusts (romme-admin trust-add).
+      await db.schema
+        .createTable('trusted_servers')
+        .addColumn('server', 'text', (c) => c.primaryKey())
+        .addColumn('added_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .execute();
+      // Blocking players of other servers ("account-id@server").
+      await db.schema
+        .createTable('remote_blocks')
+        .addColumn('blocker_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('blocked', 'text', (c) => c.notNull())
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addPrimaryKeyConstraint('remote_blocks_pk', ['blocker_id', 'blocked'])
+        .execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('remote_blocks').execute();
+      await db.schema.dropTable('trusted_servers').execute();
+    },
+  },
 };

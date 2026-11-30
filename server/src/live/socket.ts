@@ -26,6 +26,7 @@ import type { Database } from '../db';
 import { storeGame } from '../games';
 import { blockedAmong } from '../blocks';
 import { mutualFriends } from '../follows';
+import { splitAccount } from '../federation';
 import { Notifier, type PushPayload } from '../push';
 import { rateOnlineGame } from '../ranking';
 import { resolveSession } from '../sessions';
@@ -47,6 +48,8 @@ interface Client {
   lobby: boolean;
   /** Receives the mutual friends' status (3.4). */
   friends: boolean;
+  /** A player of another server ("id@server"), signed in with a pass (3.6). */
+  remote: boolean;
 }
 
 export interface LiveOptions {
@@ -62,6 +65,8 @@ export interface LiveOptions {
   minLiveAppVersion?: string;
   /** Contact for push services (VAPID). */
   pushContact?: string;
+  /** Crossplay (3.6); null when off. */
+  federation?: () => Promise<import('../federation').Federation | null>;
 }
 
 export async function liveRoutes(
@@ -74,6 +79,7 @@ export async function liveRoutes(
     pingIntervalMs = LIVE_PING_INTERVAL_MS,
     notifier: given,
     pushContact,
+    federation = async () => null,
   }: LiveOptions,
 ) {
   const minAppVersion =
@@ -222,18 +228,36 @@ export async function liveRoutes(
       for (const s of table.seats) push(table, s.userId, 'finished');
       const summary = play.summarizeGame(game);
       if (!summary) return;
-      const accounts = table.seats.map((s) => s.userId);
-      storeGame(db, summary, accounts, null)
+      const local = table.seats.map((s) => s.userId).filter((u) => !u.includes('@'));
+      const homes = [...new Set(table.seats.map((s) => splitAccount(s.userId)[1]).filter((h): h is string => !!h))];
+      storeGame(db, summary, local, null)
         // Rankings (3.2): only the placing counts; whoever left is last (playStandings puts them there).
+        // Games with players of other servers count in the statistics only (3.6), not in the rankings.
         .then(() =>
-          rateOnlineGame(db, {
-            gameId: summary.gameId,
-            finishedAt: new Date(summary.finishedAt),
-            options: game.options,
-            players: summary.players.filter((p) => p.accountId).map((p) => ({ userId: p.accountId!, place: p.place })),
-          }),
+          homes.length
+            ? undefined
+            : rateOnlineGame(db, {
+                gameId: summary.gameId,
+                finishedAt: new Date(summary.finishedAt),
+                options: game.options,
+                players: summary.players.filter((p) => p.accountId).map((p) => ({ userId: p.accountId!, place: p.place })),
+              }),
         )
         .catch((err) => app.log.warn({ err }, 'Storing or rating an online game failed'));
+      // Crossplay: every other home server gets the result for its players' statistics (signed).
+      if (homes.length) {
+        void federation().then(async (fed) => {
+          if (!fed) return;
+          for (const home of homes) {
+            await fed
+              .post(home, '/federation/v1/game-result', { summary })
+              .then((res) => {
+                if (!res.ok) app.log.warn({ home, status: res.status }, 'Sending a game result failed');
+              })
+              .catch((err) => app.log.warn({ err, home }, 'Sending a game result failed'));
+          }
+        });
+      }
     },
     closed: (table, userIds, reason) => {
       for (const c of clients) {
@@ -463,7 +487,7 @@ export async function liveRoutes(
   };
 
   app.get(LIVE_PATH, { websocket: true }, (socket: WebSocket) => {
-    const c: Client = { socket, userId: null, name: '', tables: new Set(), recent: [], probe: null, rtt: null, lobby: false, friends: false };
+    const c: Client = { socket, userId: null, name: '', tables: new Set(), recent: [], probe: null, rtt: null, lobby: false, friends: false, remote: false };
     clients.add(c);
     // Without sign-in within 10 seconds the socket is closed.
     const authTimeout = setTimeout(() => !c.userId && socket.close(4401, 'unauthorized'), 10_000);
@@ -487,7 +511,25 @@ export async function liveRoutes(
             send(c, { t: 'error', code: 'app_outdated', minAppVersion });
             return socket.close(4426, 'app_outdated');
           }
-          const userId = await resolveSession(db, msg.token);
+          if (msg.pass) {
+            // A player of another server (crossplay, 3.6): "id@home-server".
+            const fed = await federation();
+            const pass = fed ? await fed.verifyPass(msg.pass).catch(() => null) : null;
+            if (!pass) {
+              send(c, { t: 'error', code: 'unauthorized' });
+              return socket.close(4401, 'unauthorized');
+            }
+            const userId = `${pass.sub}@${pass.iss}`;
+            c.userId = userId;
+            c.remote = true;
+            c.name = String(pass.name).slice(0, 16);
+            clearTimeout(authTimeout);
+            names.set(userId, c.name);
+            if (msg.timeZone) timeZones.set(userId, safeTimeZone(msg.timeZone));
+            send(c, { t: 'hello', userId, displayName: c.name, tables: manager.tablesOf(userId).map((t) => t.id) });
+            return;
+          }
+          const userId = msg.token ? await resolveSession(db, msg.token) : null;
           if (!userId) {
             send(c, { t: 'error', code: 'unauthorized' });
             return socket.close(4401, 'unauthorized');
@@ -519,6 +561,9 @@ export async function liveRoutes(
         }
         if (!c.userId) return send(c, { t: 'error', code: 'unauthorized' });
         const uid = c.userId;
+        // Players of other servers may sit and play here; tables, searches and friends live at home.
+        const remoteOnly = ['join', 'sit', 'open', 'ready', 'leave', 'draw', 'turn', 'quick', 'lobby'];
+        if (c.remote && !remoteOnly.includes(msg.t)) return send(c, { t: 'error', code: 'remote_not_allowed' });
         switch (msg.t) {
           case 'create':
             return subscribe(

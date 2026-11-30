@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "about": "Public list of Rommé servers (crossplay, phase 3.6). Add your server with a pull request; see deploy/README.md, section 'Crossplay'. The app shows this list when choosing a server; operators may trust all listed servers (ROMME_TRUST_PUBLIC_LIST=true). Fingerprint: 'docker compose exec server romme-admin show-identity'.",
+  "servers": []
+}

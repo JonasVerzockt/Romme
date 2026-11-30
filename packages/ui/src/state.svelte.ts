@@ -460,7 +460,116 @@ export class AppState {
     return this.live;
   }
 
+  // ---- crossplay (3.6): tables on other servers ----
+  /** Connections to other servers, by server id ("host:port"). */
+  remotes: Record<string, LiveConnection> = {};
+  /** Own id on each other server ("account-id@home"). */
+  remoteSelf = $state.raw<Record<string, string>>({});
+
+  /** Key of a table in liveTables: plain id at home, "id@server" on another server. */
+  private static remoteKey(id: string, server: string) {
+    return `${id}@${server}`;
+  }
+  private static split(key: string): [string, string | null] {
+    const at = key.lastIndexOf('@');
+    return at > 0 ? [key.slice(0, at), key.slice(at + 1)] : [key, null];
+  }
+
+  /** Opens (or reuses) the connection to another server, signed in with passes of the home server. */
+  startRemote(server: string): LiveConnection | null {
+    const acc = this.account;
+    if (!acc) return null;
+    if (this.remotes[server]) return this.remotes[server]!;
+    const home = this.client(acc.serverUrl);
+    const conn = new LiveConnection({
+      serverUrl: `https://${server}`,
+      getPass: async () => {
+        try {
+          return (await home.crossplayPass(server)).pass;
+        } catch (e) {
+          // Not trusted / crossplay off: say so and stop trying (no silent reconnect loop).
+          this.liveError = { code: (e as { code?: string }).code ?? 'unauthorized' };
+          setTimeout(() => {
+            this.remotes[server]?.close();
+            delete this.remotes[server];
+          });
+          throw e;
+        }
+      },
+      appVersion: this.config.version,
+      onMessage: (m) => {
+        if (m.t === 'hello') this.remoteSelf = { ...this.remoteSelf, [server]: m.userId };
+        // Tables of this server get the key "id@server" in the app.
+        const key = (id: string) => AppState.remoteKey(id, server);
+        if (m.t === 'table') {
+          this.onLive({ ...m, table: { ...m.table, id: key(m.table.id), server } as never });
+        } else if (m.t === 'quick' || m.t === 'pings' || m.t === 'closed') {
+          this.onLive({ ...m, tableId: key(m.tableId) } as never);
+        } else if (m.t === 'error') {
+          this.onLive(m);
+        }
+      },
+    });
+    this.remotes[server] = conn;
+    return conn;
+  }
+
+  /** Sends a table message to the server the table lives on (3.6). */
+  tableSend(key: string, m: Record<string, unknown> & { t: string }) {
+    const [id, server] = AppState.split(key);
+    const conn = server ? this.startRemote(server) : this.startLive();
+    if (!conn) return;
+    const msg = { ...m, ...('tableId' in m ? { tableId: id } : {}) } as Parameters<LiveConnection['send']>[0];
+    if (!conn.send(msg)) setTimeout(() => conn.send(msg), 800);
+  }
+
+  /** Own player id at a table (another server knows us as "account-id@home"). */
+  meAt(key: string): string {
+    const [, server] = AppState.split(key);
+    if (!server) return this.account?.accountId ?? '';
+    return this.remoteSelf[server] ?? `${this.account?.accountId ?? ''}@${this.homeServerId}`;
+  }
+
+  /** This server's crossplay id (host:port of the server address). */
+  get homeServerId(): string {
+    try {
+      return new URL(this.account?.serverUrl ?? this.serverUrl).host;
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * A player's id as the home server knows it (for blocking): at a table of another
+   * server its own players are plain ids, and we are "id@home".
+   */
+  fullIdAt(key: string, uid: string): string {
+    const [, server] = AppState.split(key);
+    if (!server) return uid;
+    const [sub, at] = AppState.split(uid);
+    if (at === this.homeServerId) return sub;
+    return at ? uid : `${uid}@${server}`;
+  }
+
+  /** "Anna · other.example.de" for players of other servers. */
+  playerLabel(key: string, uid: string, name: string): string {
+    const full = this.fullIdAt(key, uid);
+    const [, server] = AppState.split(full);
+    return server ? `${name} · ${server.replace(/:\d+$/, '')}` : name;
+  }
+
+  /** Join a table on another server with its code (link …/?table=CODE of that server). */
+  joinRemote(server: string, code: string) {
+    const conn = this.startRemote(server);
+    if (!conn) return;
+    this.liveError = null;
+    this.openNext = true;
+    if (!conn.send({ t: 'join', code })) setTimeout(() => conn.send({ t: 'join', code }), 1500);
+  }
+
   stopLive() {
+    for (const c of Object.values(this.remotes)) c.close();
+    this.remotes = {};
     this.live?.close();
     this.live = null;
     this.liveTables = {};

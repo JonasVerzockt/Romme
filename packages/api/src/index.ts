@@ -266,6 +266,8 @@ export type ErrorCode =
   | 'join_own_game'
   | 'blocked'
   | 'follow_limit'
+  | 'not_trusted'
+  | 'crossplay_off'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
@@ -545,7 +547,10 @@ const TurnSchema = z.object({
 export const LiveClientMessage = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('auth'),
-    token: z.string().min(1).max(200),
+    /** Own account on this server … */
+    token: z.string().min(1).max(200).optional(),
+    /** … or a pass of the player's home server (crossplay, 3.6). */
+    pass: z.string().min(1).max(2000).optional(),
     appVersion: z.string().max(20).optional(),
     /** IANA time zone of the device (night rest for leisurely games, 3.4). */
     timeZone: z.string().max(64).optional(),

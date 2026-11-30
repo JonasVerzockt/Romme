@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.23 · App: 3.4.2 (beta, phase 3.5) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.23 · App: 3.5.0 (beta, phase 3.6) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -311,6 +311,8 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Versions | servers only talk with a matching protocol version; otherwise "this server is not compatible" |
 | Privacy | the foreign server learns account ID, display name, home server, ping; the game is stored while the table exists |
 | Version | 3.5.0 |
+
+Built in stages: **3.5.0** – the foundation (keys, `/.well-known/romme`, pass, signed results to the home servers), private tables by code/link, blocking by `account-id@server`, partner management with `romme-admin trust-add/-remove/-list/show-identity`, the public list in the settings (fetched through your own server). **Later:** public tables of partners in the lobby, automatic search across servers, friends by `account-id@server`.
 
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 

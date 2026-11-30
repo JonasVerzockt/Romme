@@ -236,6 +236,50 @@ docker compose exec server romme-admin set-owner bako-tiru-57
 - Haben andere Konten den Namen schon vorher benutzt, listet der Befehl sie auf; sie
   behalten ihn, bis sie ihn ändern. Das Abzeichen unterscheidet dich trotzdem.
 
+### Crossplay: mit anderen Rommé-Servern spielen (optional, ab 3.5.0)
+
+Spieler deines Servers können sich mit ihrem eigenen Konto an Tische **anderer**
+Rommé-Server setzen – und umgekehrt. Das geht nur zwischen Servern, die sich gegenseitig
+vertrauen. Ohne `ROMME_PUBLIC_URL` ist Crossplay aus.
+
+1. In `/opt/romme/.env` die öffentliche Adresse deines Servers eintragen (genau so, wie
+   die Apps ihn erreichen) und neu starten:
+
+   ```bash
+   ROMME_PUBLIC_URL=https://romme.example.de:7843
+   ```
+
+   ```bash
+   docker compose up -d
+   docker compose exec server romme-admin show-identity
+   ```
+
+   `show-identity` zeigt die Kennung (`romme.example.de:7843`) und den **Fingerabdruck**
+   des Server-Schlüssels. Der Schlüssel wird beim ersten Start erzeugt und in der Datenbank
+   gespeichert (also im Backup enthalten).
+2. Partnerserver eintragen – **beide** Betreiber machen das für den jeweils anderen:
+
+   ```bash
+   docker compose exec server romme-admin trust-add romme.partner.de:7843
+   docker compose exec server romme-admin trust-list
+   docker compose exec server romme-admin trust-remove romme.partner.de:7843
+   ```
+
+   `trust-add` ruft den Schlüssel des Partners ab und zeigt dessen Fingerabdruck.
+   **Vergleiche ihn auf einem anderen Weg** (Telefon, Messenger) mit dem, was der andere
+   Betreiber bei `show-identity` sieht.
+3. Optional allen Servern der öffentlichen Liste
+   [`servers.json`](../servers.json) vertrauen: `ROMME_TRUST_PUBLIC_LIST=true`. Der Server
+   prüft dabei den Fingerabdruck jedes Eintrags. In die Liste kommt man per Pull-Request
+   auf GitHub (Name, Adresse, Fingerabdruck, optional Sprache und Region).
+
+So funktioniert es: Dein Server stellt seinen Spielern einen kurzlebigen (5 Minuten),
+signierten Ausweis nur für Partnerserver aus. Der andere Server prüft ihn mit deinem
+öffentlichen Schlüssel (`/.well-known/romme`). Nach der Partie schickt er das Ergebnis
+signiert (RFC 9421) an die Heimserver der Spieler – es zählt für Statistik und Abzeichen,
+aber **nicht** für die Ranglisten. Tische eröffnen, suchen und Freunde bleiben auf dem
+eigenen Server. Ergänze die Datenschutzerklärung um den Crossplay-Abschnitt der Vorlage.
+
 ## 10. Fehlersuche
 
 | Symptom | Ursache / Lösung |

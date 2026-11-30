@@ -30,6 +30,7 @@ This server provides accounts for the Rommé app. **Only** the following is stor
 | Time zone of the device (from app 3.3.0) | night rest 22:00–08:00 in leisurely games | until the account is deleted (updated at every sign-in) |
 | Notifications (from app 3.3.0): push address of the browser or the UnifiedPush app, its public keys, chosen kinds; notifications held back until 08:00 | notifications about online games; content only kind, table and the display name of the host or inviter, encrypted (RFC 8291) | until switched off, until the device signs out (also "sign out everywhere", a password change, the sign-in expiring), until the push service declares the address invalid, or until the account is deleted |
 | Online tables with the game state (from app 3.3.0) | games survive server restarts | until the game ends (finished tables are removed after 10 minutes) |
+| Crossplay (from app 3.5.0, only when switched on): partner servers (address, time); the server's key pair; blocked players of other servers (full id `id@server`); results of games on partner servers as above (players of other servers by `id@server`) | Playing at tables of other, trusted servers with your own account | partner servers until removed; results until the account is deleted |
 | Ping (response time to the server) in online games | shown to the other players at the table | not stored, only in memory during the connection |
 | "Left a game" timestamps (from a later version) | fairness flag (more than 6 times in 3 months) | [set a period] |
 
@@ -49,6 +50,14 @@ for) and Art. 6(1)(f) GDPR (protection against abuse through rate limits).
 
 Data is not passed on to third parties. [If a hosting provider is used: name it as a
 processor.] Other players only see your display name.
+
+**Crossplay** (only if the operator switched it on): if you sit down at a table of another
+Rommé server, **that server** gets a short-lived signed pass from your home server with your
+account ID, your display name and your home server's address; it also sees your IP address
+and your ping while connected. After the game it sends the result (as in section 2), signed,
+to the home servers of all players. This server issues passes only for partner servers its
+operator trusts: [list of partner servers, or "the Rommé project's public list"]. The
+operator of the other server is responsible for the processing on that server.
 
 ## 5. Your rights
 

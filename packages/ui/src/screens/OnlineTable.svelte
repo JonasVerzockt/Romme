@@ -14,9 +14,14 @@
   let { app, id }: { app: AppState; id: string } = $props();
 
   const table = $derived<OnlineTable | undefined>(app.liveTables[id]);
-  const me = $derived(app.account?.accountId ?? '');
+  /** Own id at this table (players of another server's table are "id@home" there, 3.6). */
+  const me = $derived(app.meAt(id));
+  const remote = $derived(id.includes('@'));
   const g = $derived(table?.game ?? null);
-  const name = (uid: string | null | undefined) => table?.seats.find((s) => s.userId === uid)?.name ?? '';
+  const name = (uid: string | null | undefined) => {
+    const seat = table?.seats.find((s) => s.userId === uid);
+    return seat ? app.playerLabel(id, seat.userId, seat.name) : '';
+  };
   const mySeat = $derived(table?.seats.find((s) => s.userId === me));
   const othersReady = $derived(!!table && table.seats.every((s) => s.userId === me || s.ready));
   async function block(userId: string) {
@@ -43,7 +48,7 @@
 
   $effect(() => {
     app.startLive();
-    app.live?.send({ t: 'open', tableId: id });
+    app.tableSend(id, { t: 'open', tableId: id });
     // Friends to invite and the follow buttons (3.4).
     app.live?.send({ t: 'friends', on: true });
     void app.loadFollows().catch(() => {});
@@ -196,11 +201,11 @@
   function discard() {
     if (bench.length) return (message = { ok: false, text: app.t('play.benchNotEmpty') });
     if (selected.length !== 1) return (message = { ok: false, text: app.t('play.selectOne') });
-    app.live?.send({ t: 'turn', tableId: id, turn: { actions: staged, discard: selected[0]! } as never });
+    app.tableSend(id, { t: 'turn', tableId: id, turn: { actions: staged, discard: selected[0]! } as never });
   }
   function quick(key: string) {
     quickOpen = false;
-    app.live?.send({ t: 'quick', tableId: id, key });
+    app.tableSend(id, { t: 'quick', tableId: id, key });
   }
   const bubble = (uid: string) => {
     const b = app.liveBubbles[`${id}:${uid}`];
@@ -240,7 +245,7 @@
       <ul class="seats">
         {#each table.seats as s (s.userId)}
           <li>
-            <span>{s.connected ? '●' : '○'} {s.name}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</span>
+            <span>{s.connected ? '●' : '○'} {app.playerLabel(id, s.userId, s.name)}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</span>
             <span class="ready-mark">{s.ready ? `✓ ${app.t('live.isReady')}` : app.t('live.notReady')}</span>
             {#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{/if}
             {#if s.userId !== me}
@@ -248,21 +253,21 @@
                 {#if table.hostId === me}
                   <button class="link" onclick={() => (askKick = s)}>{app.t('live.kick')}</button>
                 {/if}
-                <FollowButton {app} accountId={s.userId} name={s.name} />
+                {#if !remote && !s.userId.includes('@')}<FollowButton {app} accountId={s.userId} name={s.name} />{/if}
                 <button class="link" onclick={() => (askBlock = s)}>{app.t('live.block')}</button>
               </span>
             {/if}
           </li>
         {/each}
       </ul>
-      <button class={mySeat?.ready ? 'secondary big' : 'primary big'} onclick={() => app.live?.send({ t: 'ready', tableId: id, ready: !mySeat?.ready })}>
+      <button class={mySeat?.ready ? 'secondary big' : 'primary big'} onclick={() => app.tableSend(id, { t: 'ready', tableId: id, ready: !mySeat?.ready })}>
         {mySeat?.ready ? app.t('live.unready') : app.t('live.ready')}
       </button>
       {#if table.hostId === me}
         <button
           class="primary big"
           disabled={table.seats.length < 2 || !othersReady}
-          onclick={() => app.live?.send({ t: 'start', tableId: id })}
+          onclick={() => app.tableSend(id, { t: 'start', tableId: id })}
         >
           {app.t('live.start')}
         </button>
@@ -275,7 +280,7 @@
           <input
             type="checkbox"
             checked={!!table.public}
-            onchange={(e) => app.live?.send({ t: 'settings', tableId: id, public: (e.currentTarget as HTMLInputElement).checked })}
+            onchange={(e) => app.tableSend(id, { t: 'settings', tableId: id, public: (e.currentTarget as HTMLInputElement).checked })}
           />
           <span>{app.t('live.public')}</span>
         </label>
@@ -291,7 +296,7 @@
                 value={table.minValue ?? ''}
                 onchange={(e) => {
                   const v = (e.currentTarget as HTMLInputElement).value;
-                  app.live?.send({ t: 'settings', tableId: id, minValue: v === '' ? null : Math.round(Number(v)) });
+                  app.tableSend(id, { t: 'settings', tableId: id, minValue: v === '' ? null : Math.round(Number(v)) });
                 }}
               />
             </label>
@@ -305,7 +310,7 @@
                 value={table.maxValue ?? ''}
                 onchange={(e) => {
                   const v = (e.currentTarget as HTMLInputElement).value;
-                  app.live?.send({ t: 'settings', tableId: id, maxValue: v === '' ? null : Math.round(Number(v)) });
+                  app.tableSend(id, { t: 'settings', tableId: id, maxValue: v === '' ? null : Math.round(Number(v)) });
                 }}
               />
             </label>
@@ -317,7 +322,7 @@
             value={table.autoStart ? String(table.autoStart) : ''}
             onchange={(e) => {
               const v = (e.currentTarget as HTMLSelectElement).value;
-              app.live?.send({ t: 'settings', tableId: id, autoStart: v ? Number(v) : null });
+              app.tableSend(id, { t: 'settings', tableId: id, autoStart: v ? Number(v) : null });
             }}
           >
             <option value="">{app.t('live.autoStartOff')}</option>
@@ -331,7 +336,7 @@
       {/if}
       {#if table.public}<p class="hint">{app.t('live.isPublic')}</p>{/if}
       {#if table.mode === 'slow'}<p class="hint">{app.t('live.slowMark', { h: table.turnHours ?? 24 })} · {app.t('live.slowHint')}</p>{/if}
-      {#if invitable.length}
+      {#if invitable.length && !remote}
         <h2>{app.t('follow.inviteTitle')}</h2>
         <ul class="seats">
           {#each invitable as f (f.accountId)}
@@ -343,7 +348,7 @@
                   class="link"
                   disabled={invitedNow.includes(f.accountId)}
                   onclick={() => {
-                    app.live?.send({ t: 'invite', tableId: id, userId: f.accountId });
+                    app.tableSend(id, { t: 'invite', tableId: id, userId: f.accountId });
                     invitedNow = [...invitedNow, f.accountId];
                   }}>{invitedNow.includes(f.accountId) ? app.t('follow.inviteSent') : app.t('follow.invite')}</button
                 >
@@ -359,7 +364,7 @@
     <div class="others">
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
-          <b>{s.name}</b>
+          <b>{app.playerLabel(id, s.userId, s.name)}</b>
           {#if s.left}{app.t('play.hasLeft')}{:else}{app.t('play.cards', { n: g.handSizes[s.userId] ?? 0 })}{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}
           {#if !s.left && bubble(s.userId)}<span class="bubble" role="status">{bubble(s.userId)}</span>{/if}
         </span>
@@ -398,11 +403,11 @@
     {:else}
       <section class="table">
         <div class="piles">
-          <button class="pile" disabled={!myTurn || g.phase !== 'draw'} onclick={() => app.live?.send({ t: 'draw', tableId: id, source: 'pile' })} aria-label={app.t('play.drawPile')}>
+          <button class="pile" disabled={!myTurn || g.phase !== 'draw'} onclick={() => app.tableSend(id, { t: 'draw', tableId: id, source: 'pile' })} aria-label={app.t('play.drawPile')}>
             <div class="pc"><PlayingCard card={null} faceDown /></div>
             <span class="pilecount">{g.drawPileSize}</span>
           </button>
-          <button class="pile" disabled={!myTurn || g.phase !== 'draw' || g.discardTop === null} onclick={() => app.live?.send({ t: 'draw', tableId: id, source: 'discard' })} aria-label={app.t('play.discardPile')}>
+          <button class="pile" disabled={!myTurn || g.phase !== 'draw' || g.discardTop === null} onclick={() => app.tableSend(id, { t: 'draw', tableId: id, source: 'discard' })} aria-label={app.t('play.discardPile')}>
             {#if g.discardTop !== null}
               <div class="pc"><PlayingCard card={g.discardTop} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
             {:else}
@@ -539,7 +544,7 @@
     confirmLabel={app.t('live.kick')}
     danger
     onconfirm={() => {
-      app.live?.send({ t: 'kick', tableId: id, userId: askKick!.userId });
+      app.tableSend(id, { t: 'kick', tableId: id, userId: askKick!.userId });
       askKick = null;
     }}
     oncancel={() => (askKick = null)}
@@ -553,7 +558,8 @@
     confirmLabel={app.t('live.block')}
     danger
     onconfirm={() => {
-      void block(askBlock!.userId);
+      // Blocked by the id the home server knows ("id@server" for players of other servers).
+      void block(app.fullIdAt(id, askBlock!.userId));
       askBlock = null;
     }}
     oncancel={() => (askBlock = null)}
@@ -568,7 +574,7 @@
     danger
     onconfirm={() => {
       confirmLeave = false;
-      app.live?.send({ t: 'leave', tableId: id });
+      app.tableSend(id, { t: 'leave', tableId: id });
       app.home();
     }}
     oncancel={() => (confirmLeave = false)}

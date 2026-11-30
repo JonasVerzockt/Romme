@@ -234,6 +234,22 @@ export class RommeClient {
   setHideOnline(hideOnline: boolean) {
     return this.request('PUT', '/me/presence', null, { hideOnline }, true);
   }
+  // ---- crossplay (3.6) ----
+  /** A short-lived pass for a trusted server (to sit at its tables). */
+  crossplayPass(server: string) {
+    return this.request('GET', `/crossplay/pass?server=${encodeURIComponent(server)}`, null, undefined, true) as Promise<{
+      pass: string;
+      url: string;
+      server: string;
+    }>;
+  }
+  /** The public server list (fetched by the server) and this server's own crossplay id. */
+  servers() {
+    return this.request('GET', '/servers', null) as Promise<{
+      self: string | null;
+      servers: { name: string; url: string; server: string; fingerprint: string; language?: string; region?: string; partner: boolean }[];
+    }>;
+  }
   /** Blocked accounts (3.3): never at the same public table. */
   blocks() {
     return this.request('GET', '/me/blocks', null, undefined, true) as Promise<{ accountId: string; displayName: string; since: string }[]>;

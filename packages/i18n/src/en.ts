@@ -672,6 +672,16 @@ export const en = {
   'play.landscapeHint': 'Tip: in landscape you see your cards better.',
   'play.landscapeNever': 'Don\'t show again',
   'play.landscapeClose': 'Close hint',
+  'join.crossplay': 'Connecting to the table on {server} …',
+  'live.error.remote_not_allowed': 'Only possible on your own server.',
+  'live.error.not_trusted': 'Your server does not trust this server – crossplay only works between partners.',
+  'live.error.crossplay_off': 'Your server does not play across servers (crossplay is off).',
+  'settings.publicServers': 'Public servers',
+  'settings.publicServersHint': "From the Rommé project's public list, fetched through your server. “Partner” means: your server plays with this one across servers.",
+  'settings.partner': 'Partner',
+  'settings.useServer': 'Use',
+  'error.not_trusted': 'Your server does not trust this server – crossplay only works between partners.',
+  'error.crossplay_off': 'Your server does not play across servers (crossplay is off).',
 } as const;
 
 export type MessageKey = keyof typeof en;

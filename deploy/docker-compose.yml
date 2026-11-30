@@ -38,6 +38,10 @@ services:
       ROMME_HSTS: ${ROMME_HSTS:-true}
       # Contact for push services (notifications, from 3.3.0): mailto:… or https://…
       ROMME_PUSH_CONTACT: ${ROMME_PUSH_CONTACT:-}
+      # Crossplay (from 3.5.0): this server's public address; empty = crossplay off.
+      ROMME_PUBLIC_URL: ${ROMME_PUBLIC_URL:-}
+      # Crossplay: also trust every server of the public list servers.json (true/false).
+      ROMME_TRUST_PUBLIC_LIST: ${ROMME_TRUST_PUBLIC_LIST:-false}
     volumes:
       # Certificate and key from the operator's own ACME tool (read-only).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro

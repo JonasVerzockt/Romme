@@ -231,6 +231,49 @@ docker compose exec server romme-admin set-owner bako-tiru-57
 - If other accounts already used the name before, the command lists them; they keep it
   until they change it. The badge still tells you apart.
 
+### Crossplay: playing with other Rommé servers (optional, from 3.5.0)
+
+Players of your server can sit down at tables of **other** Rommé servers with their own
+account – and the other way round. This only works between servers that trust each other.
+Without `ROMME_PUBLIC_URL` crossplay is off.
+
+1. Put your server's public address in `/opt/romme/.env` (exactly as the apps reach it)
+   and restart:
+
+   ```bash
+   ROMME_PUBLIC_URL=https://romme.example.de:7843
+   ```
+
+   ```bash
+   docker compose up -d
+   docker compose exec server romme-admin show-identity
+   ```
+
+   `show-identity` shows the id (`romme.example.de:7843`) and the **fingerprint** of the
+   server key. The key is created at the first start and stored in the database (so it is
+   part of the backup).
+2. Add partner servers – **both** operators do this for each other:
+
+   ```bash
+   docker compose exec server romme-admin trust-add romme.partner.de:7843
+   docker compose exec server romme-admin trust-list
+   docker compose exec server romme-admin trust-remove romme.partner.de:7843
+   ```
+
+   `trust-add` fetches the partner's key and shows its fingerprint. **Compare it over
+   another channel** (phone, messenger) with what the other operator sees in `show-identity`.
+3. Optionally trust every server of the public list [`servers.json`](../servers.json):
+   `ROMME_TRUST_PUBLIC_LIST=true`. The server checks the fingerprint of each entry. Servers
+   get into the list by pull request on GitHub (name, address, fingerprint, optionally
+   language and region).
+
+How it works: your server gives its players a short-lived (5 minutes), signed pass only for
+partner servers. The other server checks it with your public key (`/.well-known/romme`).
+After the game it sends the result, signed (RFC 9421), to the players' home servers – it
+counts for statistics and badges, but **not** for the rankings. Opening tables, searching
+and friends stay on your own server. Add the crossplay section of the template to your
+privacy policy.
+
 ## 10. Troubleshooting
 
 | Symptom | Cause / fix |
