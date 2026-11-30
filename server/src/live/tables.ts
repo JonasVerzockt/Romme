@@ -79,6 +79,11 @@ export interface Table {
   warned: boolean;
   /** Invited friends may sit down even at a private table (3.4). */
   invited: Set<string>;
+  /** Public tables (3.5): only players whose value lies in this range see and take a seat. */
+  minValue: number | null;
+  maxValue: number | null;
+  /** Opened by the automatic search. */
+  matched: boolean;
 }
 
 /** A stored table (JSON). */
@@ -99,6 +104,9 @@ export interface TableView {
   autoStart: number | null;
   mode: 'live' | 'slow';
   turnHours: number | null;
+  minValue: number | null;
+  maxValue: number | null;
+  matched: boolean;
   timerSeconds: number;
   options: Partial<RuleOptions>;
   deadline: string | null;
@@ -142,7 +150,8 @@ export type LiveError =
   | 'kicked'
   | 'blocked'
   | 'limit_public'
-  | 'limit_tables';
+  | 'limit_tables'
+  | 'value_range';
 
 export class LiveFailure extends Error {
   constructor(
@@ -240,13 +249,24 @@ export class TableManager {
     now: number,
     options: Partial<RuleOptions> = {},
     timerSeconds = ONLINE_TIMER_DEFAULT,
-    extra: { public?: boolean; autoStart?: number | null; mode?: 'live' | 'slow'; turnHours?: number } = {},
+    extra: {
+      public?: boolean;
+      autoStart?: number | null;
+      mode?: 'live' | 'slow';
+      turnHours?: number;
+      minValue?: number | null;
+      maxValue?: number | null;
+      /** Opened by the automatic search: no seat limit check, private. */
+      matched?: boolean;
+    } = {},
   ): Table {
     const mode = extra.mode === 'slow' ? 'slow' : 'live';
     const turnHours =
       mode === 'slow' ? ((SLOW_TURN_HOURS as readonly number[]).includes(extra.turnHours ?? -1) ? extra.turnHours! : SLOW_TURN_DEFAULT) : null;
-    this.checkSeatLimit(userId, mode);
-    if (extra.public) this.checkPublicLimit(userId);
+    if (!extra.matched) {
+      this.checkSeatLimit(userId, mode);
+      if (extra.public) this.checkPublicLimit(userId);
+    }
     // Only real rule options; checking is always on online, practice mode is not offered.
     const base = defaultOptions();
     const opts: RuleOptions = { ...base };
@@ -280,6 +300,9 @@ export class TableManager {
       turnOf: null,
       warned: false,
       invited: new Set(),
+      minValue: extra.minValue ?? null,
+      maxValue: extra.maxValue ?? null,
+      matched: !!extra.matched,
     };
     this.tables.set(table.id, table);
     this.byCode.set(table.code, table.id);
@@ -340,7 +363,12 @@ export class TableManager {
     this.waitingChanged(table, now);
   }
 
-  settings(tableId: string, userId: string, s: { public?: boolean; autoStart?: number | null }, now: number): void {
+  settings(
+    tableId: string,
+    userId: string,
+    s: { public?: boolean; autoStart?: number | null; minValue?: number | null; maxValue?: number | null },
+    now: number,
+  ): void {
     const table = this.require(tableId);
     if (table.hostId !== userId) throw new LiveFailure('not_host');
     if (table.status !== 'waiting') throw new LiveFailure('already_started');
@@ -348,6 +376,8 @@ export class TableManager {
     if (s.public === true && !table.public) this.checkPublicLimit(userId, table);
     if (s.public !== undefined) table.public = s.public;
     if (s.autoStart !== undefined) table.autoStart = s.autoStart;
+    if (s.minValue !== undefined) table.minValue = s.minValue;
+    if (s.maxValue !== undefined) table.maxValue = s.maxValue;
     if (wasPublic && !table.public) this.events.lobbyChanged?.();
     this.waitingChanged(table, now);
   }
@@ -371,6 +401,31 @@ export class TableManager {
       table.seats.length < ONLINE_MAX_PLAYERS &&
       !table.seats.some((s) => s.userId === userId)
     );
+  }
+
+  /** Is this value inside the table's range (3.5)? */
+  valueFits(table: Table, value: number): boolean {
+    return (table.minValue === null || value >= table.minValue) && (table.maxValue === null || value <= table.maxValue);
+  }
+
+  /** A table for a match of the automatic search: everyone seated and ready, started at once. */
+  createMatched(
+    players: { userId: string; name: string }[],
+    s: { mode: 'live' | 'slow'; turn: number; robberRummy: boolean },
+    now: number,
+  ): Table {
+    const [first, ...rest] = players;
+    const table = this.create(
+      first!.userId,
+      first!.name,
+      now,
+      { robberRummy: s.robberRummy },
+      s.mode === 'live' ? s.turn : ONLINE_TIMER_DEFAULT,
+      { mode: s.mode, turnHours: s.mode === 'slow' ? s.turn : undefined, matched: true },
+    );
+    for (const p of rest) table.seats.push({ userId: p.userId, name: p.name, connections: 0, awaySince: null, missed: 0, ready: true });
+    for (const seat of table.seats) seat.ready = true;
+    return this.begin(table, now);
   }
 
   kick(tableId: string, hostId: string, target: string, now: number): void {
@@ -628,6 +683,9 @@ export class TableManager {
       ...snap,
       kicked: new Set(snap.kicked),
       invited: new Set(snap.invited ?? []),
+      minValue: snap.minValue ?? null,
+      maxValue: snap.maxValue ?? null,
+      matched: snap.matched ?? false,
       quick: new Map(),
       seats: snap.seats.map((s) => ({ ...s, connections: 0, awaySince: now })),
     };
@@ -663,6 +721,9 @@ export class TableManager {
       autoStart: table.autoStart,
       mode: table.mode,
       turnHours: table.turnHours,
+      minValue: table.minValue,
+      maxValue: table.maxValue,
+      matched: table.matched,
       timerSeconds: table.timerSeconds,
       options: changed,
       deadline: table.deadline === null ? null : new Date(table.deadline).toISOString(),

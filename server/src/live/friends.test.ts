@@ -166,4 +166,64 @@ describe.skipIf(!TEST_DB)('3.4: stored tables, following, invitations, notificat
     expect(back.game.hand).toEqual(view.game.hand);
     r2.ws.close();
   });
+
+  it('automatic search (3.5): found → accept → table; groups of friends; value range of public tables', async () => {
+    const [vic, wil, xan, yva] = [await register('Vic'), await register('Wil'), await register('Xan'), await register('Yva')];
+    const [v, w] = [await signIn(vic), await signIn(wil)];
+    const search = { t: 'search', list: 'standard', mode: 'live', counts: [2], turn: 60, anyTime: false };
+    v.send(search);
+    expect((await v.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'searching')).state).toMatchObject({
+      range: 300,
+    });
+    w.send(search);
+    const found = (await w.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'found')).state as {
+      match: { id: string; players: { name: string }[] };
+    };
+    expect(found.match.players.map((p) => p.name).sort()).toEqual(['Vic', 'Wil']);
+    v.send({ t: 'accept', matchId: found.match.id });
+    w.send({ t: 'accept', matchId: found.match.id });
+    const matched = await v.next((m) => m.t === 'matched');
+    // The table view comes just before "matched".
+    const table = v.last((m) => m.t === 'table' && (m.table as { id: string }).id === matched.tableId)!.table as {
+      status: string;
+      matched: boolean;
+    };
+    expect(table).toMatchObject({ status: 'playing', matched: true });
+
+    // A group: Xan and Yva follow each other, search together and meet Vic and Wil? No – those play now. They find each other only as a group of 2.
+    await api(xan.session.token, 'PUT', `/me/follows/${yva.accountId}`);
+    await api(yva.session.token, 'PUT', `/me/follows/${xan.accountId}`);
+    const [x, y] = [await signIn(xan), await signIn(yva)];
+    x.send({ t: 'partyCreate' });
+    await x.next((m) => m.t === 'party' && m.party !== null);
+    x.send({ t: 'partyInvite', userId: yva.accountId });
+    const inv = await y.next((m) => m.t === 'partyInvited');
+    y.send({ t: 'partyJoin', partyId: inv.partyId });
+    const party = (await x.next((m) => m.t === 'party' && (m.party as { members: unknown[] }).members.length === 2)).party as {
+      members: { name: string }[];
+    };
+    expect(party.members.map((m) => m.name)).toEqual(['Xan', 'Yva']);
+    // Only the founder searches for the group.
+    y.send(search);
+    expect((await y.next((m) => m.t === 'error')).code).toBe('not_founder');
+    x.send({ ...search, counts: [2, 3] });
+    const groupFound = (await y.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'found')).state as {
+      match: { id: string; players: { name: string }[] };
+    };
+    expect(groupFound.match.players.map((p) => p.name)).toEqual(['Xan', 'Yva']);
+    // Yva declines: the whole group is out of the search.
+    y.send({ t: 'decline', matchId: groupFound.match.id });
+    await x.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'idle');
+
+    // Public table with a value range: a player outside does not see it and cannot sit down.
+    x.send({ t: 'partyLeave' });
+    x.send({ t: 'create', public: true, minValue: 500 });
+    const pub = (await x.next((m) => m.t === 'table' && (m.table as { minValue: number | null }).minValue === 500)).table as { id: string };
+    y.send({ t: 'lobby', on: true });
+    const lobby = await y.next((m) => m.t === 'lobby');
+    expect(lobby.tables).toEqual([]);
+    y.send({ t: 'sit', tableId: pub.id });
+    expect((await y.next((m) => m.t === 'error')).code).toBe('value_range');
+    for (const c of [v, w, x, y]) c.ws.close();
+  });
 });

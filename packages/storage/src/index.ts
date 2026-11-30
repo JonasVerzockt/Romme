@@ -32,6 +32,8 @@ export interface Settings {
   cardFaces?: 'own' | 'classic';
   /** Hide all quick messages in online games. */
   quickOff?: boolean;
+  /** Do not suggest landscape during games (3.4.0). */
+  landscapeHintOff?: boolean;
   /** Push endpoint registered on the server (3.4), to remove it again. */
   pushEndpoint?: string | null;
   /** Hand order when playing. */

@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.22 · App: 3.3.0 (beta, phase 3.4) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.23 · App: 3.4.0 (beta, phase 3.5) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -279,6 +279,22 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Quick messages | stay unstored (only forwarded live) |
 | Version | 3.3.0 |
 | Following (addition) | follow at the table (waiting room and game), in the rankings and by account ID in the friends list; the other player sees "follows you" and can follow back; **only when following each other** you see: online/offline, "in a waiting room"/"playing" and can sit down at the table (if public or invited); invitation to one's own table (notification/push); setting "show my online status to nobody"; blocking ends following in both directions; at most 200 followed accounts; in the data export, deleted with the account |
+
+#### Decisions on 3.5 (automatic matchmaking by rating)
+
+| Topic | Decision |
+|---|---|
+| Choice | ranking list (only **standard** or **robber rummy** – house rules not in matchmaking), live or leisurely, number of players as multiple choice 2–6 (default 2–4) |
+| Time per turn | selectable (live e.g. 30/60/90/120 s, leisurely 1/8/24/72 h); only opponents with the same time – with the switch **"any time per turn"** others too, then the most frequent choice is played (on a tie the longer one) |
+| Rating range | first ±300, widening by 100 every 30 s, no limit after 3 minutes; leisurely searches widen hourly; provisional players count with their current value |
+| Found | everyone gets "game found – accept?" with **20 s**; the game starts once all have accepted |
+| Declining | whoever declines or does not answer leaves the search, the others keep searching; after 3 declines in 10 minutes a 5-minute search lock |
+| Connection lost | live: out at once; leisurely: the search stays up to 24 h, when found a notification and 30 minutes to accept |
+| Group | search together with up to 3 mutual friends; the founder chooses list, time and number of players (the others see them before accepting); the group's average value counts; if one declines, the whole group leaves (lock rule for the one who declined) |
+| Rating limits | public tables: the host can set "value from … to …"; whoever is outside does not see the table |
+| Other | blocked players never meet; friends are not preferred; only on one's own server (shared matchmaking with crossplay) |
+| Version | 3.4.0 |
+| Storage | searches and groups live only in memory (a server restart ends them, not running games); found games are ordinary, stored tables |
 
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 

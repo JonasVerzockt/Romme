@@ -4,6 +4,7 @@
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
   import FollowButton from '../components/FollowButton.svelte';
+  import LandscapeHint from '../components/LandscapeHint.svelte';
   import Ping from '../components/Ping.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
   import QrCode from '../components/QrCode.svelte';
@@ -278,6 +279,38 @@
           />
           <span>{app.t('live.public')}</span>
         </label>
+        {#if table.public}
+          <div class="row wrap">
+            <label class="inline">
+              {app.t('search.valueFrom')}
+              <input
+                type="number"
+                inputmode="numeric"
+                step="100"
+                placeholder="–"
+                value={table.minValue ?? ''}
+                onchange={(e) => {
+                  const v = (e.currentTarget as HTMLInputElement).value;
+                  app.live?.send({ t: 'settings', tableId: id, minValue: v === '' ? null : Math.round(Number(v)) });
+                }}
+              />
+            </label>
+            <label class="inline">
+              {app.t('search.valueTo')}
+              <input
+                type="number"
+                inputmode="numeric"
+                step="100"
+                placeholder="–"
+                value={table.maxValue ?? ''}
+                onchange={(e) => {
+                  const v = (e.currentTarget as HTMLInputElement).value;
+                  app.live?.send({ t: 'settings', tableId: id, maxValue: v === '' ? null : Math.round(Number(v)) });
+                }}
+              />
+            </label>
+          </div>
+        {/if}
         <label class="inline">
           {app.t('live.autoStart')}
           <select
@@ -322,6 +355,7 @@
     </section>
     <button class="link delete-play" onclick={() => (confirmLeave = true)}>{app.t('live.leaveTable')}</button>
   {:else if g}
+    {#if table.status === 'playing'}<LandscapeHint {app} cards={hand.length} />{/if}
     <div class="others">
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
@@ -377,6 +411,7 @@
             <span class="pilecount">{app.t('play.discardPile')}</span>
           </button>
         </div>
+        <div class="table-melds">
         {#each owners as owner (owner.userId)}
           <div class="who">{owner.name}</div>
           <div class="melds">
@@ -399,11 +434,12 @@
             {/each}
           </div>
         {/each}
+        </div>
       </section>
 
       {#if bench.length}
         <div class="handbar"><span>{app.t('play.bench', { n: bench.length })}</span></div>
-        <div class="hand bench">
+        <div class="hand bench" style:--n={bench.length}>
           {#each bench as c (c)}
             <button class="pc" class:sel={selected.includes(c)} onclick={() => toggle(c)}>
               <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
@@ -421,7 +457,7 @@
           <button class="link" aria-pressed={app.handSort === 'rank'} onclick={() => app.setHandSort('rank')}>{app.t('play.sortRank')}</button>
         </span>
       </div>
-      <div class="hand">
+      <div class="hand" style:--n={hand.length}>
         {#each hand as c (c)}
           <button class="pc" class:sel={selected.includes(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />

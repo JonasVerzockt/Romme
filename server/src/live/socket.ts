@@ -13,6 +13,8 @@ import {
   ONLINE_MAX_PLAYERS,
   type FriendStatus,
   type LobbyTable,
+  type PartyState,
+  type SearchState,
 } from '@romme/api';
 import { rankingListOf, ratingValue, safeTimeZone } from '@romme/core';
 import { play } from '@romme/core';
@@ -27,6 +29,7 @@ import { mutualFriends } from '../follows';
 import { Notifier, type PushPayload } from '../push';
 import { rateOnlineGame } from '../ranking';
 import { resolveSession } from '../sessions';
+import { MATCH, MatchFailure, Matchmaker } from './matchmaking';
 import { LiveFailure, TableManager, type Table, type TableSnapshot } from './tables';
 
 interface Client {
@@ -127,10 +130,11 @@ export async function liveRoutes(
     const tables = manager.publicTables();
     const seated = [...new Set(tables.flatMap((t) => t.seats.map((s) => s.userId)))];
     const viewerIds = [...new Set(viewers.map((c) => c.userId!))];
+    const rated = [...new Set([...seated, ...viewerIds])];
     const [roles, ratings, blocks] = await Promise.all([
       seated.length ? db.selectFrom('users').select(['id', 'role']).where('id', 'in', seated).execute() : [],
-      seated.length
-        ? db.selectFrom('ratings').select(['user_id', 'list', 'mu', 'sigma']).where('season', '=', 'all').where('user_id', 'in', seated).execute()
+      rated.length
+        ? db.selectFrom('ratings').select(['user_id', 'list', 'mu', 'sigma']).where('season', '=', 'all').where('user_id', 'in', rated).execute()
         : [],
       blockedAmong(db, [...seated, ...viewerIds]),
     ]);
@@ -154,16 +158,27 @@ export async function liveRoutes(
           autoStart: t.autoStart,
           mode: t.mode,
           turnHours: t.turnHours,
+          minValue: t.minValue,
+          maxValue: t.maxValue,
           avgValue: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null,
           createdAt: new Date(t.createdAt).toISOString(),
         };
-        return { entry, seats: t.seats.map((s) => s.userId), kicked: t.kicked };
+        return { entry, table: t, list, seats: t.seats.map((s) => s.userId), kicked: t.kicked };
       })
       // Nearly full tables first, then the oldest.
       .sort((a, b) => b.entry.players - a.entry.players || a.entry.createdAt.localeCompare(b.entry.createdAt));
     for (const c of viewers) {
       const me = c.userId!;
-      const visible = entries.filter((e) => !e.kicked.has(me) && !e.seats.some((u) => blocks.has(`${me}|${u}`) || blocks.has(`${u}|${me}`)));
+      const valueIn = (list: string) => {
+        const r = ratings.find((x) => x.user_id === me && x.list === list);
+        return r ? ratingValue(r.mu, r.sigma) : 0;
+      };
+      const visible = entries.filter(
+        (e) =>
+          !e.kicked.has(me) &&
+          !e.seats.some((u) => blocks.has(`${me}|${u}`) || blocks.has(`${u}|${me}`)) &&
+          (e.seats.includes(me) || manager.valueFits(e.table, valueIn(e.list))),
+      );
       send(c, { t: 'lobby', tables: visible.map((e) => e.entry) });
     }
   };
@@ -331,6 +346,114 @@ export async function liveRoutes(
     for (const c of clients) c.socket.close(1001, 'server shutting down');
   });
 
+  // ---- automatic search and groups (3.5) ----
+  /** Block pairs among searching players ("blocker|blocked"). */
+  const blockPairs = new Set<string>();
+  const names = new Map<string, string>();
+  async function valuesOf(userIds: string[], list: string): Promise<number[]> {
+    const rows = await db
+      .selectFrom('ratings')
+      .select(['user_id', 'mu', 'sigma'])
+      .where('season', '=', 'all')
+      .where('list', '=', list)
+      .where('user_id', 'in', userIds)
+      .execute();
+    return userIds.map((u) => {
+      const r = rows.find((x) => x.user_id === u);
+      return r ? ratingValue(r.mu, r.sigma) : 0;
+    });
+  }
+  const sendTo = (userId: string, msg: unknown) => {
+    for (const o of clients) if (o.userId === userId) send(o, msg);
+  };
+  const searchState = (userId: string): SearchState => {
+    const now = Date.now();
+    const lockedUntil = matchmaker.lockedUntil(userId, now);
+    if (lockedUntil) return { status: 'locked', lockedUntil: new Date(lockedUntil).toISOString() };
+    const t = matchmaker.ticketOf(userId);
+    const m = matchmaker.matchOf(userId);
+    if (m) {
+      return {
+        status: 'found',
+        match: {
+          id: m.id,
+          deadline: new Date(m.deadline).toISOString(),
+          turn: m.turn,
+          players: m.players.map((p) => ({ userId: p, name: names.get(p) ?? p, accepted: m.accepted.has(p) })),
+        },
+      };
+    }
+    if (!t) return { status: 'idle' };
+    const range = matchmaker.range(t, now);
+    return {
+      status: 'searching',
+      request: { list: t.list, mode: t.mode, counts: t.counts, turn: t.turn, anyTime: t.anyTime },
+      since: new Date(t.createdAt).toISOString(),
+      range: Number.isFinite(range) ? range : null,
+    };
+  };
+  const matchmaker = new Matchmaker({
+    changed: (ids) => {
+      for (const u of ids) sendTo(u, { t: 'search', state: searchState(u) });
+    },
+    proposed: (m) => {
+      // Leisurely: players are usually not looking – a notification (night rest applies).
+      if (m.mode !== 'slow') return;
+      for (const u of m.players) {
+        notifier
+          // "online" instead of a table: tapping opens online play, where the match is accepted.
+          .notify(u, { kind: 'match', tableId: 'online', name: names.get(m.players[0]!) ?? '' }, true)
+          .catch((err) => app.log.warn({ err }, 'Notification failed'));
+      }
+    },
+    ready: (m) => {
+      const table = manager.createMatched(
+        m.players.map((p) => ({ userId: p, name: names.get(p) ?? p })),
+        { mode: m.mode, turn: m.turn, robberRummy: m.list === 'robber' },
+        Date.now(),
+      );
+      for (const o of clients) {
+        if (o.userId && m.players.includes(o.userId)) {
+          subscribe(o, table);
+          send(o, { t: 'matched', tableId: table.id });
+        }
+      }
+    },
+    blocked: (a, b) => blockPairs.has(`${a}|${b}`),
+  });
+  const searchTimer = manualTick ? null : setInterval(() => matchmaker.tick(Date.now()), 1000);
+  searchTimer?.unref();
+  app.addHook('onClose', async () => {
+    if (searchTimer) clearInterval(searchTimer);
+  });
+
+  interface Party {
+    id: string;
+    founderId: string;
+    members: { userId: string; name: string }[];
+    invited: Set<string>;
+  }
+  const parties = new Map<string, Party>();
+  let partyNext = 1;
+  const partyOf = (userId: string) => [...parties.values()].find((p) => p.members.some((m) => m.userId === userId));
+  const partyView = (p: Party): PartyState => ({ id: p.id, founderId: p.founderId, members: p.members, invited: [...p.invited] });
+  const sendParty = (p: Party) => {
+    for (const m of p.members) sendTo(m.userId, { t: 'party', party: partyView(p) });
+  };
+  const leaveParty = (userId: string, now: number) => {
+    const p = partyOf(userId);
+    if (!p) return;
+    matchmaker.cancel(p.founderId, now);
+    if (p.founderId === userId) {
+      parties.delete(p.id);
+      for (const m of p.members) sendTo(m.userId, { t: 'party', party: null });
+      return;
+    }
+    p.members = p.members.filter((m) => m.userId !== userId);
+    sendTo(userId, { t: 'party', party: null });
+    sendParty(p);
+  };
+
   const subscribe = (c: Client, table: Table) => {
     if (!c.tables.has(table.id)) {
       c.tables.add(table.id);
@@ -373,6 +496,7 @@ export async function liveRoutes(
           c.userId = userId;
           c.name = user?.display_name ?? userId;
           clearTimeout(authTimeout);
+          names.set(userId, c.name);
           if (msg.timeZone) {
             const tz = safeTimeZone(msg.timeZone);
             if (timeZones.get(userId) !== tz) {
@@ -381,6 +505,9 @@ export async function liveRoutes(
             }
           }
           friendsChanged();
+          send(c, { t: 'search', state: searchState(userId) });
+          const party = partyOf(userId);
+          if (party) send(c, { t: 'party', party: partyView(party) });
           send(c, { t: 'hello', userId, displayName: c.name, tables: manager.tablesOf(userId).map((t) => t.id) });
           return;
         }
@@ -401,14 +528,81 @@ export async function liveRoutes(
                 autoStart: msg.autoStart,
                 mode: msg.mode,
                 turnHours: msg.turnHours,
+                minValue: msg.minValue,
+                maxValue: msg.maxValue,
               }),
             );
           case 'join':
             await checkBlocks(manager.byCodeOf(msg.code), uid);
             return subscribe(c, manager.join(msg.code, uid, c.name, now));
-          case 'sit':
-            await checkBlocks(manager.get(msg.tableId), uid);
+          case 'sit': {
+            const table = manager.get(msg.tableId);
+            await checkBlocks(table, uid);
+            // Value range of a public table (3.5); an invitation lets you in anyway.
+            if (table && !table.invited.has(uid) && (table.minValue !== null || table.maxValue !== null)) {
+              const [v] = await valuesOf([uid], rankingListOf(table.options));
+              if (!manager.valueFits(table, v!)) throw new LiveFailure('value_range');
+            }
             return subscribe(c, manager.sit(msg.tableId, uid, c.name, now));
+          }
+          case 'search': {
+            const party = partyOf(uid);
+            if (party && party.founderId !== uid) return send(c, { t: 'error', code: 'not_founder' });
+            const members = party ? party.members.map((m) => m.userId) : [uid];
+            const values = await valuesOf(members, msg.list);
+            for (const pair of await blockedAmong(db, [...members, ...matchmaker.all().flatMap((t) => t.members)])) blockPairs.add(pair);
+            matchmaker.search(
+              members,
+              { list: msg.list, mode: msg.mode, counts: msg.counts, turn: msg.turn, anyTime: msg.anyTime },
+              Math.round(values.reduce((a, b) => a + b, 0) / values.length),
+              now,
+            );
+            matchmaker.tick(now);
+            return;
+          }
+          case 'cancelSearch':
+            matchmaker.cancel(uid, now);
+            return;
+          case 'accept':
+            matchmaker.accept(msg.matchId, uid);
+            return;
+          case 'decline':
+            matchmaker.decline(msg.matchId, uid, now);
+            return;
+          case 'partyCreate': {
+            if (partyOf(uid)) return send(c, { t: 'error', code: 'in_party' });
+            if (matchmaker.ticketOf(uid)) matchmaker.cancel(uid, now);
+            const party = { id: `p${partyNext++}`, founderId: uid, members: [{ userId: uid, name: c.name }], invited: new Set<string>() };
+            parties.set(party.id, party);
+            sendParty(party);
+            return;
+          }
+          case 'partyInvite': {
+            const party = partyOf(uid);
+            if (!party || party.founderId !== uid) return send(c, { t: 'error', code: 'not_founder' });
+            if (party.members.length + party.invited.size >= MATCH.maxGroup) return send(c, { t: 'error', code: 'party_full' });
+            const friends = (await mutualFriends(db, [uid])).get(uid) ?? [];
+            if (!friends.includes(msg.userId)) return send(c, { t: 'error', code: 'not_friends' });
+            party.invited.add(msg.userId);
+            for (const o of clients) if (o.userId === msg.userId) send(o, { t: 'partyInvited', partyId: party.id, from: c.name });
+            sendParty(party);
+            return;
+          }
+          case 'partyJoin': {
+            const party = parties.get(msg.partyId);
+            if (!party || !party.invited.has(uid)) return send(c, { t: 'error', code: 'not_found' });
+            if (partyOf(uid)) return send(c, { t: 'error', code: 'in_party' });
+            if (matchmaker.ticketOf(uid)) matchmaker.cancel(uid, now);
+            party.invited.delete(uid);
+            party.members.push({ userId: uid, name: c.name });
+            // The group changed: the founder searches again.
+            matchmaker.cancel(party.founderId, now);
+            sendParty(party);
+            return;
+          }
+          case 'partyLeave':
+            leaveParty(uid, now);
+            return;
           case 'lobby':
             c.lobby = msg.on;
             if (msg.on) await buildLobby([c]);
@@ -433,7 +627,12 @@ export async function liveRoutes(
             manager.kick(msg.tableId, uid, msg.userId, now);
             return;
           case 'settings':
-            manager.settings(msg.tableId, uid, { public: msg.public, autoStart: msg.autoStart }, now);
+            manager.settings(
+              msg.tableId,
+              uid,
+              { public: msg.public, autoStart: msg.autoStart, minValue: msg.minValue, maxValue: msg.maxValue },
+              now,
+            );
             return;
           case 'open': {
             const table = manager.get(msg.tableId);
@@ -459,6 +658,7 @@ export async function liveRoutes(
         }
       } catch (e) {
         if (e instanceof LiveFailure) return send(c, { t: 'error', code: e.code, detail: e.detail });
+        if (e instanceof MatchFailure) return send(c, { t: 'error', code: e.code });
         app.log.error({ err: e }, 'Online message failed');
         send(c, { t: 'error', code: 'internal_error' });
       }
@@ -469,6 +669,8 @@ export async function liveRoutes(
       clients.delete(c);
       if (c.userId) for (const id of c.tables) manager.connection(id, c.userId, false, Date.now());
       if (c.userId) friendsChanged();
+      // Live search: out at once when the last connection of the player is gone.
+      if (c.userId && ![...clients].some((o) => o.userId === c.userId)) matchmaker.disconnected(c.userId, Date.now());
     });
   });
 }

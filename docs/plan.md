@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.22 · App: 3.3.0 (Beta, Phase 3.4) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.23 · App: 3.4.0 (Beta, Phase 3.5) · Regeln: [regeln.md](regeln.md) (v0.5)
 
 ## Ziele
 
@@ -279,6 +279,22 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Kurznachrichten | bleiben ungespeichert (nur live weitergeleitet) |
 | Version | 3.3.0 |
 | Folgen (Zusatz) | folgen am Tisch (Warteraum und Spiel), in der Rangliste und per Konto-ID in der Freundesliste; der andere sieht „Folgt dir“ und kann zurückfolgen; **erst bei gegenseitigem Folgen** sieht man: online/offline, „sitzt im Warteraum“/„spielt gerade“ und kann sich an den Tisch setzen (wenn öffentlich oder eingeladen); Einladung an den eigenen Tisch (Benachrichtigung/Push); Einstellung „Online-Status niemandem zeigen“; Blockieren beendet das Folgen in beide Richtungen; höchstens 200 gefolgte Konten; im Datenexport, mit dem Konto gelöscht |
+
+#### Entscheidungen zu 3.5 (automatische Suche nach Wertung)
+
+| Thema | Entscheidung |
+|---|---|
+| Auswahl | Rangliste (nur **Standard** oder **Räuber-Rommé** – Hausregeln nicht in der Suche), live oder gemütlich, Spielerzahl als Mehrfachauswahl 2–6 (Standard 2–4) |
+| Zugzeit | wählbar (live z. B. 30/60/90/120 s, gemütlich 1/8/24/72 h); nur Gegner mit derselben Zeit – mit Schalter **„Zugzeit egal“** auch andere, gespielt wird dann die häufigste Wahl (bei Gleichstand die längere) |
+| Wertbereich | zuerst ±300, alle 30 s um 100 weiter, nach 3 Minuten ohne Grenze; gemütlich weitet sich der Bereich stündlich; vorläufige Spieler zählen mit ihrem aktuellen Wert |
+| Gefunden | alle bekommen „Partie gefunden – annehmen?“ mit **20 s** Zeit; los geht es erst, wenn alle angenommen haben |
+| Ablehnen | wer ablehnt oder nicht reagiert, fliegt aus der Suche, die anderen suchen weiter; nach 3 Ablehnungen in 10 Minuten 5 Minuten Suchsperre |
+| Verbindung weg | live: sofort raus; gemütlich: Suche bleibt bis zu 24 h, bei Fund Benachrichtigung und 30 Minuten zum Annehmen |
+| Gruppe | mit bis zu 3 gegenseitigen Freunden zusammen suchen; der Gründer wählt Liste, Zeit und Spielerzahl (die anderen sehen sie vor dem Annehmen); gezählt wird der Durchschnittswert der Gruppe; lehnt einer ab, fliegt die ganze Gruppe raus (Sperrregel für den Ablehnenden) |
+| Wertgrenzen | öffentliche Tische: der Gastgeber kann „Wert von … bis …“ einstellen; wer außerhalb liegt, sieht den Tisch nicht |
+| Sonstiges | Blockierte kommen nie zusammen; Freunde werden nicht bevorzugt; nur auf dem eigenen Server (gemeinsame Suche erst mit Crossplay) |
+| Version | 3.4.0 |
+| Speichern | Suchen und Gruppen liegen nur im Arbeitsspeicher (ein Server-Neustart beendet sie, nicht aber laufende Partien); gefundene Partien sind normale, gespeicherte Tische |
 
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 

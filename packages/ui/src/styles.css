@@ -1368,3 +1368,112 @@ input[type='password'] {
 .friend-status.playing::before {
   content: '● ';
 }
+
+/* Automatic search (3.5) */
+.counts {
+  border: 0;
+  padding: 0;
+  margin: 0.4rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+}
+.counts legend {
+  margin-bottom: 0.3rem;
+}
+.ask.found {
+  border: 2px solid var(--primary);
+}
+
+/*
+ * Game screens adapt to every screen (3.4.0):
+ * - the card size follows width and height (clamp), bigger on tablets, smaller on low landscape phones;
+ * - the hand overlaps only as much as needed (number of cards --n against the hand's own width, cqw);
+ * - wide screens (wider than 4:3) use the full width with the piles beside the melds.
+ */
+.content.play {
+  --card-w: clamp(40px, min(15vw, 15dvh), 96px);
+  --card-h: calc(var(--card-w) * 1.4375);
+}
+.content.play .pc {
+  width: var(--card-w);
+  height: var(--card-h);
+}
+.content.play .pc.small {
+  width: calc(var(--card-w) * 0.69);
+  height: calc(var(--card-h) * 0.69);
+}
+.content.play .meld .pc + .pc {
+  margin-left: calc(var(--card-w) * -0.375);
+}
+.content.play .hand {
+  container-type: inline-size;
+  padding-top: calc(var(--card-w) * 0.28);
+}
+.content.play .hand:not(.open-hand) .pc + .pc {
+  /* Spread the cards over the width; at most ~62 % covered, at least a small gap. */
+  margin-left: clamp(
+    calc(var(--card-w) * -0.62),
+    calc((100cqw - var(--n, 13) * var(--card-w)) / max(var(--n, 13) - 1, 1)),
+    6px
+  );
+}
+@media (min-aspect-ratio: 4/3) {
+  .app:has(.content.play) {
+    max-width: min(100%, 1400px);
+  }
+  .content.play .table {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+  .content.play .table .piles {
+    flex: none;
+  }
+  .content.play .table-melds {
+    flex: 1;
+    min-width: 0;
+  }
+  .content.play .table-melds .who:first-child {
+    margin-top: 0;
+  }
+}
+/* Low screens (phones in landscape): compact bars and gaps. */
+@media (max-height: 520px) {
+  .app:has(.content.play) .topbar {
+    min-height: calc(40px + env(safe-area-inset-top));
+    padding-block: 0.1rem;
+  }
+  .content.play {
+    gap: 0.4rem;
+    padding: 0.4rem max(1rem, env(safe-area-inset-left)) 0.6rem;
+  }
+  .content.play .table {
+    padding: 0.4rem 0.75rem;
+  }
+  /* Draw and discard pile as small cards: the hand gets the height. */
+  .content.play .piles .pc {
+    width: calc(var(--card-w) * 0.69);
+    height: calc(var(--card-h) * 0.69);
+  }
+  .content.play .hand {
+    padding-top: calc(var(--card-w) * 0.22);
+    padding-bottom: 2px;
+  }
+  .content.play .actions button {
+    min-height: 40px;
+    padding-block: 0.3rem;
+  }
+}
+
+/* Hint in portrait when the cards would have to overlap a lot – landscape gives them more room. */
+.landscape-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.landscape-hint span {
+  flex: 1;
+  min-width: 12rem;
+}

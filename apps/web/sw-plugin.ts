@@ -94,6 +94,7 @@ const TEXTS = {
     finished: (n) => 'Die Partie ist zu Ende (Tisch von ' + n + ')',
     warn: (n) => 'Nur noch 1 Stunde für deinen Zug (Tisch von ' + n + ')',
     invite: (n) => n + ' lädt dich an den Tisch ein',
+    match: () => 'Partie gefunden – jetzt annehmen',
   },
   en: {
     turn: (n) => "It's your turn (" + n + "'s table)",
@@ -101,6 +102,7 @@ const TEXTS = {
     finished: (n) => 'The game is over (' + n + "'s table)",
     warn: (n) => 'Only 1 hour left for your turn (' + n + "'s table)",
     invite: (n) => n + ' invites you to their table',
+    match: () => 'Game found – accept it now',
   },
 };
 

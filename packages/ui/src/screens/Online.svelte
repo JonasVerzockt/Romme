@@ -4,6 +4,7 @@
   import type { MessageKey } from '@romme/i18n';
   import { onDestroy, onMount } from 'svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import SearchPanel from '../components/SearchPanel.svelte';
   import Ping from '../components/Ping.svelte';
   import { MIN_LIVE_SERVER_VERSION } from '../compat';
   import TopBar from '../components/TopBar.svelte';
@@ -17,6 +18,8 @@
   let timer = $state(ONLINE_TIMER_DEFAULT);
   let opt = $state({ robberRummy: false, instantHandBonus: false, round8DoublePoints: false });
   let isPublic = $state(false);
+  let minValue = $state<number | null>(null);
+  let maxValue = $state<number | null>(null);
   let mode = $state<'live' | 'slow'>('live');
   let turnHours = $state<number>(SLOW_TURN_DEFAULT);
   let autoStart = $state<number | null>(null);
@@ -27,12 +30,15 @@
     app.startLive();
     // The public lobby comes live while this screen is open.
     app.liveSend({ t: 'lobby', on: true });
+    // Friends to invite into a search group (3.5).
+    app.liveSend({ t: 'friends', on: true });
     // Opened from a table link: join right away.
     if (initial && app.account) app.liveSend({ t: 'join', code: initial }, true);
   });
 
   onDestroy(() => {
     app.live?.send({ t: 'lobby', on: false });
+    app.live?.send({ t: 'friends', on: false });
     app.liveClosed = null;
   });
 
@@ -97,6 +103,8 @@
       </section>
     {/if}
 
+    <SearchPanel {app} />
+
     <section>
       <h2>{app.t('live.lobby')}</h2>
       {#if app.liveLobby === null}
@@ -117,6 +125,7 @@
                   {#if t.mode === 'slow'}<strong>{app.t('live.slowMark', { h: t.turnHours ?? 24 })}</strong>{:else}⏱ {t.timerSeconds} s{/if}
                   {#if t.autoStart}· {app.t('live.autoStartAt', { n: t.autoStart })}{/if}
                   {#if t.avgValue !== null}· {app.t('live.avgValue', { value: t.avgValue })}{/if}
+                  {#if t.minValue !== null || t.maxValue !== null}· {app.t('search.valueRange', { from: t.minValue ?? '–', to: t.maxValue ?? '–' })}{/if}
                   {#each optionNames(t.options) as o (o)}<br />{o}{/each}
                 </span>
               </div>
@@ -172,6 +181,19 @@
       <label class="switch"><input type="checkbox" bind:checked={opt.instantHandBonus} /><span>{app.t('setup.optInstantHand')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={opt.round8DoublePoints} /><span>{app.t('playSetup.opt911a')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={isPublic} /><span>{app.t('live.public')}</span></label>
+      {#if isPublic}
+        <div class="row wrap">
+          <label class="inline">
+            {app.t('search.valueFrom')}
+            <input type="number" inputmode="numeric" step="100" placeholder="–" bind:value={minValue} />
+          </label>
+          <label class="inline">
+            {app.t('search.valueTo')}
+            <input type="number" inputmode="numeric" step="100" placeholder="–" bind:value={maxValue} />
+          </label>
+        </div>
+        <p class="hint">{app.t('search.valueHint')}</p>
+      {/if}
       <label class="inline">
         {app.t('live.autoStart')}
         <select bind:value={autoStart}>
@@ -193,6 +215,7 @@
               options: { ...opt },
               public: isPublic,
               autoStart,
+              ...(isPublic ? { minValue: Number.isFinite(minValue) ? minValue : null, maxValue: Number.isFinite(maxValue) ? maxValue : null } : {}),
               mode,
               ...(mode === 'slow' ? { turnHours } : {}),
             },

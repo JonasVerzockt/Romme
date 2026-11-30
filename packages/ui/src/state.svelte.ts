@@ -38,6 +38,9 @@ export interface OnlineTable {
   autoStart?: number | null;
   mode?: 'live' | 'slow';
   turnHours?: number | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+  matched?: boolean;
   timerSeconds: number;
   options: Partial<import('@romme/core').RuleOptions>;
   deadline: string | null;
@@ -249,6 +252,7 @@ export class AppState {
     this.cardFaces = s.cardFaces ?? 'own';
     this.quickOff = s.quickOff ?? false;
     this.pushEndpoint = s.pushEndpoint ?? null;
+    this.landscapeHintOff = s.landscapeHintOff ?? false;
     this.handSort = s.handSort ?? 'suit';
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
@@ -360,8 +364,19 @@ export class AppState {
   liveFriends = $state.raw<import('@romme/api').FriendStatus[] | null>(null);
   /** Invitations to tables (3.4). */
   liveInvites = $state.raw<{ tableId: string; from: string }[]>([]);
+  /** Automatic search (3.5). */
+  liveSearch = $state.raw<import('@romme/api').SearchState>({ status: 'idle' });
+  liveParty = $state.raw<import('@romme/api').PartyState | null>(null);
+  livePartyInvites = $state.raw<{ partyId: string; from: string }[]>([]);
   /** Push endpoint registered on the server (notifications on). */
   pushEndpoint = $state<string | null>(null);
+  /** No landscape hint during games (3.4.0). */
+  landscapeHintOff = $state(false);
+
+  async setLandscapeHintOff(off: boolean): Promise<void> {
+    this.landscapeHintOff = off;
+    await this.updateSettings({ landscapeHintOff: off });
+  }
 
   /** Notifications on (3.4): Web Push or UnifiedPush, then tell the server. */
   async enablePush(): Promise<void> {
@@ -405,6 +420,12 @@ export class AppState {
   /** Opens a table from a tapped notification (or a link …/?open=ID). */
   openTableFromNotification(tableId: string | null | undefined) {
     if (!tableId || !this.account) return;
+    if (tableId === 'online') {
+      // "Game found" (3.5): accept it in online play.
+      this.startLive();
+      this.go({ name: 'online' });
+      return;
+    }
     this.startLive();
     this.live?.send({ t: 'open', tableId });
     this.go({ name: 'onlineTable', id: tableId });
@@ -471,6 +492,15 @@ export class AppState {
       this.liveTables = rest;
       this.liveClosed = m.reason;
       if (this.screen.name === 'onlineTable' && this.screen.id === m.tableId) this.replace({ name: 'online' });
+    } else if (m.t === 'search') {
+      this.liveSearch = m.state;
+    } else if (m.t === 'matched') {
+      this.live?.openTables.add(m.tableId);
+      this.go({ name: 'onlineTable', id: m.tableId });
+    } else if (m.t === 'party') {
+      this.liveParty = m.party;
+    } else if (m.t === 'partyInvited') {
+      this.livePartyInvites = [...this.livePartyInvites.filter((i) => i.partyId !== m.partyId), { partyId: m.partyId, from: m.from }];
     } else if (m.t === 'friends') {
       this.liveFriends = m.list;
     } else if (m.t === 'invited') {

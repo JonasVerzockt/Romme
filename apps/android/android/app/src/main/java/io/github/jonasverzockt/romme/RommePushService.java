@@ -75,6 +75,7 @@ public class RommePushService extends PushService {
             case "finished": return de ? "Die Partie ist zu Ende (Tisch von " + n + ")" : "The game is over (" + n + "'s table)";
             case "warn": return de ? "Nur noch 1 Stunde für deinen Zug (Tisch von " + n + ")" : "Only 1 hour left for your turn (" + n + "'s table)";
             case "invite": return de ? n + " lädt dich an den Tisch ein" : n + " invites you to their table";
+            case "match": return de ? "Partie gefunden – jetzt annehmen" : "Game found – accept it now";
             default: return null;
         }
     }

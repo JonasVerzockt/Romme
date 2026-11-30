@@ -3,7 +3,7 @@
  * Signs in with the first message (never a token in the address), reconnects
  * by itself after a dropout and reopens the tables the user sits at.
  */
-import { LIVE_PATH, type FriendStatus, type LiveClientMessage, type LobbyTable } from '@romme/api';
+import { LIVE_PATH, type FriendStatus, type LiveClientMessage, type LobbyTable, type PartyState, type SearchState } from '@romme/api';
 import { normalizeServerUrl } from './index';
 
 export type LiveServerMessage =
@@ -25,7 +25,12 @@ export type LiveServerMessage =
   /** Mutual friends' status (3.4). */
   | { t: 'friends'; list: FriendStatus[] }
   /** A friend invites this user to a table. */
-  | { t: 'invited'; tableId: string; from: string };
+  | { t: 'invited'; tableId: string; from: string }
+  /** Automatic search (3.5). */
+  | { t: 'search'; state: SearchState }
+  | { t: 'matched'; tableId: string }
+  | { t: 'party'; party: PartyState | null }
+  | { t: 'partyInvited'; partyId: string; from: string };
 
 export interface LiveOptions {
   serverUrl: string;

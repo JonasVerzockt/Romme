@@ -423,6 +423,8 @@ export interface LobbyTable {
   mode: 'live' | 'slow';
   /** Hours per turn for leisurely tables. */
   turnHours: number | null;
+  minValue: number | null;
+  maxValue: number | null;
   /** Average shown ranking value of the seated players in that list (all-time), null without ratings. */
   avgValue: number | null;
   createdAt: string;
@@ -433,7 +435,7 @@ export interface LobbyTable {
 // ---------------------------------------------------------------------------
 
 /** Kinds of notifications; each can be switched off. */
-export const NOTIFY_KINDS = ['turn', 'started', 'finished', 'warn', 'invite'] as const;
+export const NOTIFY_KINDS = ['turn', 'started', 'finished', 'warn', 'invite', 'match'] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 export type NotifySettings = Record<NotifyKind, boolean>;
 
@@ -460,6 +462,34 @@ export interface FollowEntry {
 export interface FollowsResponse {
   following: FollowEntry[];
   followers: FollowEntry[];
+}
+
+/** Live: seconds per turn to choose in the search; leisurely: SLOW_TURN_HOURS. */
+export const SEARCH_LIVE_TURNS = [30, 60, 90, 120] as const;
+
+/** One's own search state (3.5). */
+export interface SearchState {
+  status: 'idle' | 'searching' | 'found' | 'locked';
+  /** While searching: what and since when; the current value range (null = any). */
+  request?: { list: 'standard' | 'robber'; mode: 'live' | 'slow'; counts: number[]; turn: number; anyTime: boolean };
+  since?: string;
+  range?: number | null;
+  /** Found: accept until the deadline. */
+  match?: {
+    id: string;
+    deadline: string;
+    turn: number;
+    players: { userId: string; name: string; accepted: boolean }[];
+  };
+  lockedUntil?: string;
+}
+
+/** A group for the search (3.5). */
+export interface PartyState {
+  id: string;
+  founderId: string;
+  members: { userId: string; name: string }[];
+  invited: string[];
 }
 
 /** A mutual friend's status (live over the socket). */
@@ -531,7 +561,27 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     /** 'slow': hours or days per turn (3.4). */
     mode: z.enum(['live', 'slow']).optional(),
     turnHours: z.number().int().min(1).max(72).optional(),
+    /** Public tables (3.5): only players in this value range. */
+    minValue: z.number().int().min(-100000).max(100000).nullable().optional(),
+    maxValue: z.number().int().min(-100000).max(100000).nullable().optional(),
   }),
+  /** Automatic search (3.5): alone or as the founder of a group. */
+  z.object({
+    t: z.literal('search'),
+    list: z.enum(['standard', 'robber']),
+    mode: z.enum(['live', 'slow']),
+    counts: z.array(z.number().int().min(2).max(6)).min(1).max(5),
+    turn: z.number().int().min(1).max(300),
+    anyTime: z.boolean(),
+  }),
+  z.object({ t: z.literal('cancelSearch') }),
+  z.object({ t: z.literal('accept'), matchId: z.string().max(40) }),
+  z.object({ t: z.literal('decline'), matchId: z.string().max(40) }),
+  /** Groups for the search (3.5): up to 3 mutual friends. */
+  z.object({ t: z.literal('partyCreate') }),
+  z.object({ t: z.literal('partyInvite'), userId: z.string().min(1).max(40) }),
+  z.object({ t: z.literal('partyJoin'), partyId: z.string().max(40) }),
+  z.object({ t: z.literal('partyLeave') }),
   z.object({ t: z.literal('join'), code: z.string().min(1).max(20) }),
   /** Public lobby (3.3): receive the list of open tables live (on) or stop (off). */
   z.object({ t: z.literal('lobby'), on: z.boolean() }),
@@ -549,6 +599,8 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     tableId: TableId,
     public: z.boolean().optional(),
     autoStart: z.number().int().min(2).max(6).nullable().optional(),
+    minValue: z.number().int().min(-100000).max(100000).nullable().optional(),
+    maxValue: z.number().int().min(-100000).max(100000).nullable().optional(),
   }),
   z.object({ t: z.literal('open'), tableId: TableId }),
   z.object({ t: z.literal('start'), tableId: TableId }),
