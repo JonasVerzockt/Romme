@@ -100,6 +100,10 @@ services:
     ports:
       - "${NTFY_PORT:-7844}:443"
 
+networks:
+  default:
+    enable_ipv6: ${ROMME_DOCKER_IPV6:-false}
+
 volumes:
   db-data:
   ntfy-data:
