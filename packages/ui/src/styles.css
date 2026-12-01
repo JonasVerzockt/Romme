@@ -1600,3 +1600,120 @@ input[type='password'] {
   background: var(--accent);
   color: var(--accent-text, #fff);
 }
+
+/* One button for runs and sets: pick where a joker or ace goes (3.5.3). */
+.placement-list {
+  display: grid;
+  gap: 0.5rem;
+}
+.placement-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+}
+.placement-cards {
+  display: flex;
+  flex-wrap: wrap;
+  padding-left: 0.1rem;
+}
+.placement-cards .pc + .pc {
+  margin-left: -16px;
+}
+.placement-caption {
+  font-weight: 700;
+}
+
+/* Zoom mode at the table (3.5.3): one area in big cards. */
+.zoom-open {
+  align-self: flex-end;
+  margin-left: auto;
+  min-height: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+}
+.who .zoom-player {
+  min-height: 0;
+  padding: 0 0.35rem;
+  margin-left: 0.35rem;
+  color: inherit;
+  opacity: 0.85;
+  line-height: 1.4;
+}
+.zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--table);
+  color: var(--table-text);
+  --zw: 96px;
+}
+.zoom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: calc(0.5rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
+  background: rgba(0, 0, 0, 0.3);
+}
+.zoom-areas,
+.zoom-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.zoom-bar button {
+  min-height: 40px;
+}
+.zoom-bar button[aria-pressed='true'] {
+  outline: 3px solid var(--select);
+}
+.zoom-body {
+  flex: 1;
+  overflow: auto;
+  padding: 0.5rem max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+.zoom .pc,
+.zoom .pc.small {
+  width: var(--zw);
+  height: calc(var(--zw) * 1.4375);
+  border-radius: calc(var(--zw) * 0.11);
+}
+.zoom .meld .pc + .pc {
+  margin-left: calc(var(--zw) * -0.375);
+}
+.zoom .meld .pc.free-slot + .pc,
+.zoom .meld .pc + .pc.free-slot {
+  margin-left: calc(var(--zw) * 0.05);
+}
+.zoom .stands-for {
+  font-size: calc(var(--zw) * 0.2);
+  left: calc(var(--zw) * 0.03);
+  bottom: calc(var(--zw) * 0.05);
+}
+.zoom .pc.free-slot span {
+  font-size: calc(var(--zw) * 0.2);
+}
+.zoom .who {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 1rem 0 0.5rem;
+}
+.zoom .who:first-child {
+  margin-top: 0.25rem;
+}
+.zoom .melds {
+  gap: calc(var(--zw) * 0.2) calc(var(--zw) * 0.3);
+}
+.zoom-empty {
+  margin: 2rem 0;
+  text-align: center;
+  opacity: 0.85;
+}

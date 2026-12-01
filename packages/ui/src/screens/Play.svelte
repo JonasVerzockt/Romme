@@ -1,11 +1,14 @@
 <script lang="ts">
   import { meldSlots, slotColor, slotLabel } from '../meldSlots';
   import LandscapeHint from '../components/LandscapeHint.svelte';
-  import { play, type Suit } from '@romme/core';
+  import { play } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import PlacementPicker from '../components/PlacementPicker.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
+  import TableZoom from '../components/TableZoom.svelte';
   import TopBar from '../components/TopBar.svelte';
+  import { layoffItems, meldItems, type PlacementItem } from '../placement';
   import type { AppState } from '../state.svelte';
 
   let { app, id }: { app: AppState; id: string } = $props();
@@ -22,8 +25,10 @@
   let mode = $state<'normal' | 'layoff' | 'take'>('normal');
   let message = $state<{ ok: boolean; text: string } | null>(null);
   let askChallenger = $state(false);
-  let askJokerEnd = $state<play.CardId[] | null>(null);
-  let askJokerSuit = $state<{ cards: play.CardId[]; choices: Record<number, Suit>[] } | null>(null);
+  /** Asks where a joker or an ace goes: the possible arrangements and what to do with the chosen one. */
+  let placement = $state<{ items: PlacementItem[]; pick: (i: number) => void } | null>(null);
+  /** Zoom mode at the table: which area is shown enlarged (null: off). */
+  let zoom = $state<string | null>(null);
   let confirmDelete = $state(false);
   let askLeave = $state(false);
   let leaveWho = $state<string | null>(null);
@@ -163,8 +168,7 @@
     staged = [];
     selected = [];
     mode = 'normal';
-    askJokerEnd = null;
-    askJokerSuit = null;
+    placement = null;
   }
 
   function toggle(card: play.CardId) {
@@ -195,37 +199,31 @@
     }
   }
 
-  function layRun(spareAtStart?: boolean) {
-    const cards = askJokerEnd ?? selected;
-    askJokerEnd = null;
-    if (cards.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
-    const real = cards.filter((c) => !play.isJoker(c)).length;
-    const jokers = cards.length - real;
-    // Ask where a spare joker goes when it could be at either end.
-    if (spareAtStart === undefined && jokers > 0) {
-      const a = play.arrangeRun(cards, false);
-      const b = play.arrangeRun(cards, true);
-      if (a.join() !== b.join() && play.checkRun(a, { limitedRunLength: false }).ok) {
-        askJokerEnd = cards;
-        return;
-      }
+  /**
+   * One button for runs and sets: the cards decide which it is. Where a joker or an ace
+   * could go to more than one place (end of the run, ace low or high, suit of a joker in
+   * a set) the player is asked; the arrangement is shown with what each card stands for.
+   */
+  function lay() {
+    if (selected.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
+    const cards = [...selected];
+    const options = play.meldOptions(cards, rules);
+    const build = (o: play.MeldOption): play.TurnAction => ({
+      type: 'meld',
+      meld: { kind: o.kind, cards: o.cards, ...(o.jokerSuits ? { jokerSuits: o.jokerSuits } : {}) },
+    });
+    if (options.length === 0) {
+      // Not a valid combination: with automatic checking say so at once, otherwise lay it
+      // anyway – someone may challenge it (rulebook 4.1).
+      if (game?.options.autoValidation) return (message = { ok: false, text: app.t('play.noMeld') });
+      return stage(
+        play.guessKind(cards) === 'set'
+          ? { type: 'meld', meld: { kind: 'set', cards } }
+          : { type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(cards) } },
+      );
     }
-    stage({ type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(cards, spareAtStart ?? false) } });
-  }
-
-  function laySet(jokerSuits?: Record<number, Suit>) {
-    const cards = askJokerSuit?.cards ?? selected;
-    askJokerSuit = null;
-    if (cards.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
-    if (!jokerSuits) {
-      const choices = play.jokerSuitChoices(cards);
-      if (choices.length > 1) {
-        askJokerSuit = { cards, choices };
-        return;
-      }
-      jokerSuits = choices[0];
-    }
-    stage({ type: 'meld', meld: { kind: 'set', cards, jokerSuits } });
+    if (options.length === 1) return stage(build(options[0]!));
+    placement = { items: meldItems(app, options), pick: (i) => ((placement = null), stage(build(options[i]!))) };
   }
 
   function startLayoff() {
@@ -244,7 +242,18 @@
       );
       if (i >= 0) return stage({ type: 'swap', swap: { meldId: meld.id, joker: meld.cards[i]!, card: selected[0]! } });
     }
-    const rules = { limitedRunLength: game.options.limitedRunLength };
+    const options = play.layoffOptions(meld, selected, rules);
+    const build = (o: play.LayoffOption): play.TurnAction => ({
+      type: 'layoff',
+      layoff: { meldId: meld.id, cards: o.cards, ...(o.atStart ? { atStart: true } : {}), ...(o.jokerSuits ? { jokerSuits: o.jokerSuits } : {}) },
+    });
+    if (options.length === 1) return stage(build(options[0]!));
+    if (options.length > 1) {
+      placement = { items: layoffItems(app, meld, options), pick: (i) => ((placement = null), stage(build(options[i]!))) };
+      return;
+    }
+    // Does not fit: with automatic checking say so, otherwise lay it anyway (challenge).
+    if (game.options.autoValidation) return (message = { ok: false, text: app.t('play.noLayoff') });
     if (meld.kind === 'run') {
       const cards = play.arrangeRun(selected);
       const atEnd = play.layOff(meld, { meldId: meld.id, cards }, rules).check.ok;
@@ -437,10 +446,11 @@
             {/if}
             <span class="pilecount">{app.t('play.discardPile')}</span>
           </button>
+          <button class="secondary zoom-open" onclick={() => (zoom = 'all')}>🔍 {app.t('zoom.open')}</button>
         </div>
         <div class="table-melds">
         {#each owners as owner (owner.id)}
-          <div class="who">{owner.name}</div>
+          <div class="who">{owner.name}<button class="link zoom-player" aria-label={app.t('zoom.player', { name: owner.name })} onclick={() => (zoom = owner.id)}>🔍</button></div>
           <div class="melds">
             {#each melds.filter((m) => m.owner === owner.id) as meld (meld.id)}
               {#if mode === 'take'}
@@ -544,33 +554,9 @@
         <p class="hint">{app.t('play.firstTurnHint')}</p>
       {/if}
 
-      {#if askJokerEnd}
-        <div class="ask">
-          <p>{app.t('play.jokerWhere')}</p>
-          <div class="row wrap">
-            <button class="secondary" onclick={() => layRun(true)}>{app.t('play.jokerStart')}</button>
-            <button class="secondary" onclick={() => layRun(false)}>{app.t('play.jokerEnd')}</button>
-            <button class="link" onclick={() => (askJokerEnd = null)}>{app.t('play.cancel')}</button>
-          </div>
-        </div>
-      {:else if askJokerSuit}
-        <div class="ask">
-          <p>{app.t('play.jokerSuit')}</p>
-          <div class="row wrap">
-            {#each askJokerSuit.choices as choice, i (i)}
-              <button class="secondary" onclick={() => laySet(choice)}>
-                {Object.values(choice)
-                  .map((s) => ({ clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' })[s])
-                  .join(' ')}
-              </button>
-            {/each}
-            <button class="link" onclick={() => (askJokerSuit = null)}>{app.t('play.cancel')}</button>
-          </div>
-        </div>
-      {:else if round.phase === 'play'}
+      {#if round.phase === 'play'}
         <div class="actions row wrap">
-          <button class="secondary" onclick={() => layRun()}>{app.t('play.layRun')}</button>
-          <button class="secondary" onclick={() => laySet()}>{app.t('play.laySet')}</button>
+          <button class="secondary" onclick={lay}>{app.t('play.lay')}</button>
           <button class="secondary" class:active={mode === 'layoff'} onclick={startLayoff}>{app.t('play.layOff')}</button>
           {#if game.options.robberRummy}
             <button class="secondary" class:active={mode === 'take'} onclick={startTake}>{app.t('play.take')}</button>
@@ -613,6 +599,21 @@
       <button class="link delete-play" onclick={() => (confirmDelete = true)}>{app.t('play.delete')}</button>
     </div>
   </main>
+{/if}
+
+{#if placement}
+  <PlacementPicker {app} items={placement.items} onpick={(i) => placement?.pick(i)} oncancel={() => (placement = null)} />
+{/if}
+
+{#if zoom !== null && round}
+  <TableZoom
+    {app}
+    owners={game?.players.map((p) => ({ id: p.id, name: p.name })) ?? []}
+    {melds}
+    discardTop={round.discardPile.at(-1) ?? null}
+    bind:area={zoom}
+    onclose={() => (zoom = null)}
+  />
 {/if}
 
 {#if leaveWho}

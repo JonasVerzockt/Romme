@@ -1,15 +1,18 @@
 <script lang="ts">
   import { meldSlots, slotColor, slotLabel } from '../meldSlots';
   import { QUICK_EMOJIS, QUICK_MESSAGES } from '@romme/api';
-  import { defaultOptions, play, standardRounds, type Suit } from '@romme/core';
+  import { defaultOptions, play, standardRounds } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
   import FollowButton from '../components/FollowButton.svelte';
   import LandscapeHint from '../components/LandscapeHint.svelte';
   import Ping from '../components/Ping.svelte';
+  import PlacementPicker from '../components/PlacementPicker.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
   import QrCode from '../components/QrCode.svelte';
+  import TableZoom from '../components/TableZoom.svelte';
   import TopBar from '../components/TopBar.svelte';
+  import { layoffItems, meldItems, type PlacementItem } from '../placement';
   import type { AppState, OnlineTable } from '../state.svelte';
 
   let { app, id }: { app: AppState; id: string } = $props();
@@ -40,7 +43,11 @@
   let selected = $state<number[]>([]);
   let mode = $state<'normal' | 'layoff' | 'take'>('normal');
   let message = $state<{ ok: boolean; text: string } | null>(null);
-  let askJokerSuit = $state<{ cards: number[]; choices: Record<number, Suit>[] } | null>(null);
+  /** Asks where a joker or an ace goes: the possible arrangements and what to do with the chosen one. */
+  let placement = $state<{ items: PlacementItem[]; pick: (i: number) => void } | null>(null);
+  /** Zoom mode at the table: which area is shown enlarged (null: off). */
+  let zoom = $state<string | null>(null);
+  const rules = $derived({ limitedRunLength: !!table?.options.limitedRunLength });
   let quickOpen = $state(false);
   let confirmLeave = $state(false);
   let askKick = $state<{ userId: string; name: string } | null>(null);
@@ -69,6 +76,7 @@
       staged = [];
       selected = [];
       mode = 'normal';
+      placement = null;
     }
   });
 
@@ -167,20 +175,21 @@
       message = { ok: false, text: app.t('play.notAllowed', { reason: e instanceof play.TurnError ? e.code : String(e) }) };
     }
   }
-  function layRun() {
+  /**
+   * One button for runs and sets: the cards decide which it is. Where a joker or an ace
+   * could go to more than one place (end of the run, ace low or high, suit of a joker in
+   * a set) the player is asked; the arrangement is shown with what each card stands for.
+   */
+  function lay() {
     if (!selected.length) return (message = { ok: false, text: app.t('play.selectCards') });
-    stage({ type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(selected) } });
-  }
-  function laySet(jokerSuits?: Record<number, Suit>) {
-    const cards = askJokerSuit?.cards ?? selected;
-    askJokerSuit = null;
-    if (!cards.length) return (message = { ok: false, text: app.t('play.selectCards') });
-    if (!jokerSuits) {
-      const choices = play.jokerSuitChoices(cards);
-      if (choices.length > 1) return (askJokerSuit = { cards, choices });
-      jokerSuits = choices[0];
-    }
-    stage({ type: 'meld', meld: { kind: 'set', cards, jokerSuits } });
+    const options = play.meldOptions(selected, rules);
+    if (options.length === 0) return (message = { ok: false, text: app.t('play.noMeld') });
+    const build = (o: play.MeldOption): play.TurnAction => ({
+      type: 'meld',
+      meld: { kind: o.kind, cards: o.cards, ...(o.jokerSuits ? { jokerSuits: o.jokerSuits } : {}) },
+    });
+    if (options.length === 1) return stage(build(options[0]!));
+    placement = { items: meldItems(app, options), pick: (i) => ((placement = null), stage(build(options[i]!))) };
   }
   function pickMeld(meld: play.Meld) {
     if (mode !== 'layoff' || !table) return;
@@ -189,15 +198,15 @@
       const i = meld.cards.findIndex((c, k) => play.isJoker(c) && meld.faces[k]?.rank === card.rank && meld.faces[k]?.suit === card.suit);
       if (i >= 0) return stage({ type: 'swap', swap: { meldId: meld.id, joker: meld.cards[i]!, card: selected[0]! } });
     }
-    const rules = { limitedRunLength: !!table.options.limitedRunLength };
-    if (meld.kind === 'run') {
-      const end = play.arrangeRun(selected);
-      const start = play.arrangeRun(selected, true);
-      const atStart = !play.layOff(meld, { meldId: meld.id, cards: end }, rules).check.ok &&
-        play.layOff(meld, { meldId: meld.id, cards: start, atStart: true }, rules).check.ok;
-      return stage({ type: 'layoff', layoff: { meldId: meld.id, cards: atStart ? start : end, atStart } });
-    }
-    stage({ type: 'layoff', layoff: { meldId: meld.id, cards: [...selected] } });
+    if (!selected.length) return (message = { ok: false, text: app.t('play.selectCards') });
+    const options = play.layoffOptions(meld, selected, rules);
+    if (options.length === 0) return (message = { ok: false, text: app.t('play.noLayoff') });
+    const build = (o: play.LayoffOption): play.TurnAction => ({
+      type: 'layoff',
+      layoff: { meldId: meld.id, cards: o.cards, ...(o.atStart ? { atStart: true } : {}), ...(o.jokerSuits ? { jokerSuits: o.jokerSuits } : {}) },
+    });
+    if (options.length === 1) return stage(build(options[0]!));
+    placement = { items: layoffItems(app, meld, options), pick: (i) => ((placement = null), stage(build(options[i]!))) };
   }
   function discard() {
     if (bench.length) return (message = { ok: false, text: app.t('play.benchNotEmpty') });
@@ -416,10 +425,11 @@
             {/if}
             <span class="pilecount">{app.t('play.discardPile')}</span>
           </button>
+          <button class="secondary zoom-open" onclick={() => (zoom = 'all')}>🔍 {app.t('zoom.open')}</button>
         </div>
         <div class="table-melds">
         {#each owners as owner (owner.userId)}
-          <div class="who">{owner.name}</div>
+          <div class="who">{owner.name}<button class="link zoom-player" aria-label={app.t('zoom.player', { name: owner.name })} onclick={() => (zoom = owner.userId)}>🔍</button></div>
           <div class="melds">
             {#each melds.filter((m) => m.owner === owner.userId) as meld (meld.id)}
               {#if mode === 'take'}
@@ -483,22 +493,9 @@
         <p class="hint">{app.t('play.drawHint')}</p>
       {/if}
 
-      {#if askJokerSuit}
-        <div class="ask">
-          <p>{app.t('play.jokerSuit')}</p>
-          <div class="row wrap">
-            {#each askJokerSuit.choices as choice, i (i)}
-              <button class="secondary" onclick={() => laySet(choice)}>
-                {Object.values(choice).map((s) => ({ clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' })[s]).join(' ')}
-              </button>
-            {/each}
-            <button class="link" onclick={() => (askJokerSuit = null)}>{app.t('play.cancel')}</button>
-          </div>
-        </div>
-      {:else if myTurn && g.phase === 'play'}
+      {#if myTurn && g.phase === 'play'}
         <div class="actions row wrap">
-          <button class="secondary" onclick={layRun}>{app.t('play.layRun')}</button>
-          <button class="secondary" onclick={() => laySet()}>{app.t('play.laySet')}</button>
+          <button class="secondary" onclick={lay}>{app.t('play.lay')}</button>
           <button class="secondary" class:active={mode === 'layoff'} onclick={() => (mode = mode === 'layoff' ? 'normal' : 'layoff')}>{app.t('play.layOff')}</button>
           {#if table.options.robberRummy}
             <button class="secondary" class:active={mode === 'take'} onclick={() => (mode = mode === 'take' ? 'normal' : 'take')}>{app.t('play.take')}</button>
@@ -543,6 +540,21 @@
     {/if}
   {/if}
 </main>
+
+{#if placement}
+  <PlacementPicker {app} items={placement.items} onpick={(i) => placement?.pick(i)} oncancel={() => (placement = null)} />
+{/if}
+
+{#if zoom !== null && table}
+  <TableZoom
+    {app}
+    owners={table.seats.map((x) => ({ id: x.userId, name: app.playerLabel(id, x.userId, x.name) }))}
+    {melds}
+    discardTop={g?.discardTop ?? null}
+    bind:area={zoom}
+    onclose={() => (zoom = null)}
+  />
+{/if}
 
 {#if askKick}
   <Confirm
