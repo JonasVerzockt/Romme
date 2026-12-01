@@ -90,6 +90,19 @@ export class Notifier {
     await this.send(userId, payload);
   }
 
+  /** Sends a diagnostic push directly, bypassing notification preferences and night rest. */
+  async sendTestPush(userId: string): Promise<number> {
+    const subscriptions = await this.db
+      .selectFrom('push_subscriptions')
+      .select('endpoint')
+      .where('user_id', '=', userId)
+      .execute();
+    if (!subscriptions.length) return 0;
+    await this.send(userId, { kind: 'started', tableId: 'online', name: 'Push-Test' });
+    return subscriptions.length;
+  }
+
+
   async flushQueue(now: number): Promise<void> {
     const due = await this.db.selectFrom('push_queue').selectAll().where('due_at', '<=', new Date(now)).execute();
     for (const row of due) {

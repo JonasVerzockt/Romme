@@ -12,11 +12,13 @@ import { findOwner, nameConflicts } from './owner';
 import { hashSecret } from './secrets';
 import { deleteAllSessions } from './sessions';
 import { generateTemporaryPassword } from './temporary-password';
+import { Notifier } from './push';
 
 const HELP = `romme-admin – Rommé server administration
 
 Usage:
   romme-admin reset-password <account-id>   set a temporary password and sign out everywhere
+  romme-admin test-push <account-id>        send a diagnostic push (ignores notification settings)
   romme-admin set-owner <account-id>        mark the account as the server's owner (badge "Betreiber");
                                             its display name is then reserved for it
   romme-admin set-owner <account-id> --replace
@@ -46,6 +48,18 @@ export async function runAdmin(
 ): Promise<AdminResult> {
   const [command, ...rest] = args;
   switch (command) {
+    case 'test-push': {
+      const id = AccountId.safeParse(rest[0] ?? '');
+      if (!id.success) return { exitCode: 2, output: 'Please give a valid account ID, e.g. bako-tiru-57.' };
+      const user = await db.selectFrom('users').select('id').where('id', '=', id.data).executeTakeFirst();
+      if (!user) return { exitCode: 1, output: `No account with ID ${id.data}.` };
+      const count = await db.selectFrom('push_subscriptions').select('endpoint').where('user_id', '=', user.id).execute();
+      if (!count.length) return { exitCode: 1, output: `No push subscriptions for ${user.id}. Open the app and enable push notifications first.` };
+      const notifier = new Notifier(db, console as never);
+      const sentTo = await notifier.sendTestPush(user.id);
+      return { exitCode: 0, output: `Test push attempted for ${user.id} (${sentTo} subscription${sentTo === 1 ? '' : 's'}).
+The existing app displays it as a game-start notification with the table name “Push-Test”.` };
+    }
     case 'reset-password': {
       const id = AccountId.safeParse(rest[0] ?? '');
       if (!id.success) return { exitCode: 2, output: 'Please give a valid account ID, e.g. bako-tiru-57.' };
