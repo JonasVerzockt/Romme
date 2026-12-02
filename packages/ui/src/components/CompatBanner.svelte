@@ -40,4 +40,9 @@
       <button class="link" onclick={() => (dismissed = true)}>{app.t('update.later')}</button>
     </div>
   </section>
+{:else if c && c.serverOlder && !dismissed}
+  <section class="banner warn" role="status">
+    <p>{app.t('compat.serverOlder', { server: c.serverVersion, version: app.config.version })}</p>
+    <button class="link" onclick={() => (dismissed = true)}>{app.t('update.later')}</button>
+  </section>
 {/if}

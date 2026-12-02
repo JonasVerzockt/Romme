@@ -903,7 +903,9 @@ input[type='password'] {
 .pc.free-slot {
   display: flex;
   align-items: center;
-  justify-content: center;
+  /* Label at the left edge, vertically centred: stays visible when cards overlap. */
+  justify-content: flex-start;
+  padding-left: 2px;
   background: rgba(255, 255, 255, 0.18);
   box-shadow: none;
   border: 2px dashed rgba(255, 255, 255, 0.75);
@@ -1100,6 +1102,47 @@ input[type='password'] {
 }
 .timer.urgent {
   color: var(--accent);
+  animation: pulse 1s ease-in-out infinite;
+}
+.card-count {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--muted, #888);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.card-count.low {
+  background: #e69f00;
+  color: #000;
+}
+.card-count.last {
+  background: #d55e00;
+  color: #fff;
+  animation: pulse 1.2s ease-in-out 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-count.last { animation: none; }
+}
+.your-turn {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font-weight: 700;
+  text-align: center;
+  animation: pulse 1.6s ease-in-out 3;
+}
+@keyframes pulse {
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .timer.urgent,
+  .your-turn { animation: none; }
 }
 
 /*
@@ -1205,8 +1248,10 @@ input[type='password'] {
 .swatch.fits::after {
   content: '';
   position: absolute;
-  top: 4px;
-  right: 4px;
+  /* Left edge, vertically centred: in the hand only the left strip of a card is visible. */
+  top: 50%;
+  left: 3px;
+  transform: translateY(-50%);
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 50%;

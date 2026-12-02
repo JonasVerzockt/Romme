@@ -21,7 +21,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'musicDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -167,6 +167,22 @@ export function buildApp({
     });
   });
 
+  // Background music for download (3.5.5), if present (Docker image: /app/music).
+  if (config.musicDir && existsSync(`${config.musicDir}/manifest.json`)) {
+    const musicDir = config.musicDir;
+    app.register(async (scope) => {
+      await scope.register(fastifyStatic, {
+        root: musicDir,
+        prefix: '/music/',
+        decorateReply: false,
+        index: false,
+        setHeaders(res, path) {
+          res.header('Cache-Control', path.endsWith('.json') ? 'no-cache' : 'public, max-age=604800');
+        },
+      });
+    });
+  }
+
   // The web app (PWA) at /, if the build is present (Docker image: /app/public).
   if (config.webDir && existsSync(`${config.webDir}/index.html`)) {
     const webDir = config.webDir;
@@ -181,6 +197,8 @@ export function buildApp({
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data:",
+            // Music: built-in track and downloaded tracks played from the device cache (blob:).
+            "media-src 'self' blob:",
             // The app may talk to another Rommé server chosen in the settings.
             // wss: for tables on other servers (crossplay, 3.6).
             "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*",

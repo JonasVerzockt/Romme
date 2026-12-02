@@ -5,8 +5,16 @@
   import { compareCompat } from '../compat';
   import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
+  import type { MessageKey } from '@romme/i18n';
+  import { BUILTIN_TRACK, MUSIC_LICENSE } from '../music';
 
   let { app }: { app: AppState } = $props();
+
+  // Size of the background music on the own server (hint before downloading).
+  let musicMb = $state<number | null>(null);
+  $effect(() => {
+    void app.musicSize().then((b) => (musicMb = b === null ? null : Math.round(b / 1e6)));
+  });
 
   // svelte-ignore state_referenced_locally
   let input = $state(app.serverUrl);
@@ -168,6 +176,49 @@
       <span>{app.t('settings.quickOff')}</span>
     </label>
     <p class="hint">{app.t('settings.quickOffHint')}</p>
+    <label class="switch">
+      <input type="checkbox" checked={app.alertVibrate} onchange={(e) => app.setAlertVibrate((e.currentTarget as HTMLInputElement).checked)} />
+      <span>{app.t('settings.alertVibrate')}</span>
+    </label>
+    <label class="switch">
+      <input type="checkbox" checked={app.alertSound} onchange={(e) => app.setAlertSound((e.currentTarget as HTMLInputElement).checked)} />
+      <span>{app.t('settings.alertSound')}</span>
+    </label>
+    <p class="hint">{app.t('settings.alertHint')}</p>
+  </section>
+
+  <section>
+    <h2>{app.t('settings.music')}</h2>
+    <label class="switch">
+      <input type="checkbox" checked={app.musicWaiting} onchange={(e) => app.setMusicWaiting((e.currentTarget as HTMLInputElement).checked)} />
+      <span>{app.t('settings.musicWaiting')}</span>
+    </label>
+    <p class="hint">{app.t('settings.musicWaitingHint')}</p>
+    <label class="switch">
+      <input
+        type="checkbox"
+        checked={app.musicBackground}
+        disabled={!!app.musicDownload && !app.musicDownload.error}
+        onchange={(e) => app.setMusicBackground((e.currentTarget as HTMLInputElement).checked)}
+      />
+      <span>{app.t('settings.musicBackground')}</span>
+    </label>
+    <p class="hint">{app.t('settings.musicBackgroundHint', { mb: musicMb ?? '…' })}</p>
+    {#if app.musicDownload && !app.musicDownload.error}
+      <progress max="1" value={app.musicDownload.progress}></progress>
+      <p class="hint">{app.t('settings.musicLoading', { pct: Math.round(app.musicDownload.progress * 100) })}</p>
+    {:else if app.musicDownload?.error}
+      <p class="error" role="alert">{app.t(app.musicDownload.error as MessageKey)}</p>
+    {/if}
+    <details>
+      <summary>{app.t('settings.musicCredits')}</summary>
+      <p class="hint">{app.t('settings.musicCreditsHint')} <a href={MUSIC_LICENSE.url} target="_blank" rel="noopener">{MUSIC_LICENSE.name}</a></p>
+      <ul class="credits">
+        {#each [BUILTIN_TRACK, ...app.musicTracks.filter((t) => t.file !== BUILTIN_TRACK.file)] as t (t.file)}
+          <li><a href={t.page} target="_blank" rel="noopener">„{t.title}“</a> – {t.artist}</li>
+        {/each}
+      </ul>
+    </details>
     <NotifySettings {app} />
   </section>
 

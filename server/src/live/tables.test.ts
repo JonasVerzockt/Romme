@@ -37,7 +37,9 @@ describe('online tables (3.1)', () => {
     const { m } = setup();
     const t = m.create('anna', 'Anna', T0, { robberRummy: true, autoValidation: false, practiceMode: true });
     expect(t.code).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
-    expect(t.options).toMatchObject({ robberRummy: true, autoValidation: true, practiceMode: false, turnTimerSeconds: 60 });
+    expect(t.options).toMatchObject({ robberRummy: true, autoValidation: true, practiceMode: true, turnTimerSeconds: 60 });
+    // Practice hints only at private tables.
+    expect(m.create('zoe', 'Zoe', T0, { practiceMode: true }, undefined, { public: true }).options.practiceMode).toBe(false);
     expect(() => m.start(t.id, 'anna', T0)).toThrow('too_few_players');
     m.join(t.code.toLowerCase(), 'ben', 'Ben');
     expect(() => m.start(t.id, 'ben', T0)).toThrow('not_host');

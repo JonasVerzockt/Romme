@@ -26,6 +26,9 @@ COPY --from=build /src/server/dist ./dist
 # The web app (PWA), served at / by the server.
 COPY --from=build /src/apps/web/dist ./public
 COPY server/LICENSE ./LICENSE
+# Background music for download (3.5.5, CC BY 4.0, see music/ATTRIBUTION.md).
+COPY server/music ./music
+ENV ROMME_MUSIC_DIR=/app/music
 # Operator command: docker compose exec server romme-admin help
 RUN printf '#!/bin/sh\nexec node /app/dist/admin.js "$@"\n' > /usr/local/bin/romme-admin \
  && chmod 755 /usr/local/bin/romme-admin

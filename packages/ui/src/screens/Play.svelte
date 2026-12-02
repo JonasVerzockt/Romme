@@ -4,6 +4,8 @@
   import { play } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import { turnErrorText } from '../turnText';
+  import CardCount from '../components/CardCount.svelte';
   import PlacementPicker from '../components/PlacementPicker.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
   import TableZoom from '../components/TableZoom.svelte';
@@ -45,18 +47,7 @@
   }
 
   const name = (pid: string | null | undefined) => game?.players.find((p) => p.id === pid)?.name ?? '';
-  const KNOWN_ERRORS = new Set([
-    'table_cards_left',
-    'card_not_in_hand',
-    'no_card_to_discard',
-    'discard_pile_empty',
-    'discard_draw_not_allowed',
-    'joker_pickup_not_allowed',
-  ]);
-  const turnText = (code: string) =>
-    app.t('play.notAllowed', {
-      reason: KNOWN_ERRORS.has(code) ? app.t(`turnError.${code}` as MessageKey) : app.t('turnError.other', { code }),
-    });
+  const turnText = (code: string) => turnErrorText(app, code);
   const violationText = (v: play.Violation[]) =>
     v.map((x) => app.t(`violation.${x.code}` as MessageKey)).join('; ');
 
@@ -144,6 +135,12 @@
     return () => clearInterval(timer);
   });
   const secondsLeft = $derived(deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000)));
+  let alertedTimer = false;
+  $effect(() => {
+    const low = secondsLeft !== null && secondsLeft <= 10 && secondsLeft > 0;
+    if (low && !alertedTimer) app.notifyAlert('timer');
+    alertedTimer = low;
+  });
 
   async function timeout() {
     if (!game || !current) return;
@@ -384,7 +381,7 @@
           {#if p.leftInRound !== undefined}
             {app.t('play.hasLeft')}
           {:else}
-            {app.t('play.cards', { n: (p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0 })}{round
+            <CardCount {app} n={(p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0} />{round
               .cameOut[p.id]
               ? ` · ${app.t('play.out')}`
               : ''}

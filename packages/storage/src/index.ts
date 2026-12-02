@@ -32,6 +32,14 @@ export interface Settings {
   cardFaces?: 'own' | 'classic';
   /** Hide all quick messages in online games. */
   quickOff?: boolean;
+  /** Vibrate on "your turn" and the turn-timer warning (default on). */
+  alertVibrate?: boolean;
+  /** Play a tone on "your turn" and the turn-timer warning (default on). */
+  alertSound?: boolean;
+  /** Waiting music in the lobby, search and waiting room (built-in track; default off). */
+  musicWaiting?: boolean;
+  /** Background music: all tracks, downloaded to the device (default off). */
+  musicBackground?: boolean;
   /** Do not suggest landscape during games (3.4.0). */
   landscapeHintOff?: boolean;
   /** Push endpoint registered on the server (3.4), to remove it again. */

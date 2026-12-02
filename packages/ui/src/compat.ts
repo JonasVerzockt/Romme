@@ -20,7 +20,12 @@ export interface Compat {
   serverTooOld: boolean;
   /** Online play needs a newer server (MIN_LIVE_SERVER_VERSION). */
   liveServerTooOld: boolean;
+  /** The server has an older major or minor version than this app: rules and display may differ. */
+  serverOlder: boolean;
 }
+
+/** "3.5.4" -> "3.5.0": compares only major and minor. */
+const minorOf = (v: string) => v.split('.').slice(0, 2).join('.') + '.0';
 
 export function compareCompat(appVersion: string, serverUrl: string, info: InfoResponse): Compat {
   const min = info.minAppVersion ?? null;
@@ -35,5 +40,6 @@ export function compareCompat(appVersion: string, serverUrl: string, info: InfoR
     updateRecommended: !appTooOld && rec !== null && compareVersions(appVersion, rec) < 0,
     serverTooOld: compareVersions(info.version, MIN_SERVER_VERSION) < 0,
     liveServerTooOld: compareVersions(info.version, MIN_LIVE_SERVER_VERSION) < 0,
+    serverOlder: compareVersions(minorOf(info.version), minorOf(appVersion)) < 0,
   };
 }

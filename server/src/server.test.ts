@@ -388,6 +388,28 @@ describe('web app (PWA) at /', () => {
     rm(dir, { recursive: true, force: true });
   });
 
+  it('serves the background music with CORS, together with the web app', async () => {
+    const { mkdtempSync, writeFileSync: w, rmSync: rm } = await import('node:fs');
+    const web = mkdtempSync(join(tmpdir(), 'romme-web-'));
+    w(join(web, 'index.html'), '<!doctype html><title>Rommé</title>');
+    const dir = mkdtempSync(join(tmpdir(), 'romme-music-'));
+    w(join(dir, 'manifest.json'), JSON.stringify({ license: 'CC BY 4.0', tracks: [] }));
+    w(join(dir, 'a--b.mp3'), 'ID3');
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent', webDir: web, musicDir: dir }, db, tls: null });
+    const m = await app.inject({ url: '/music/manifest.json', headers: { origin: 'https://localhost' } });
+    expect(m.statusCode).toBe(200);
+    expect(m.json().license).toBe('CC BY 4.0');
+    expect(m.headers['access-control-allow-origin']).toBe('*');
+    expect((await app.inject('/music/a--b.mp3')).statusCode).toBe(200);
+    expect((await app.inject('/music/../index.html')).body).not.toContain('ID3');
+    expect(String((await app.inject('/')).headers['content-security-policy'])).toContain("media-src 'self' blob:");
+    await app.close();
+    await db.destroy();
+    rm(web, { recursive: true, force: true });
+    rm(dir, { recursive: true, force: true });
+  });
+
   it('serves only the API when no web build is configured', async () => {
     const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
     const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });

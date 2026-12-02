@@ -1,3 +1,5 @@
+import { alert as alertNow, type AlertKind } from './alerts';
+import { deleteMusic, downloadMusic, fetchManifest, music, storedManifest, type MusicTrack } from './music';
 import { play, type RoundDef, type ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
 import { ApiError, LiveConnection, RommeClient, type LiveServerMessage } from '@romme/client';
@@ -259,6 +261,11 @@ export class AppState {
     applyColorMode(this.cardColors);
     this.cardFaces = s.cardFaces ?? 'own';
     this.quickOff = s.quickOff ?? false;
+    this.alertVibrate = s.alertVibrate ?? true;
+    this.alertSound = s.alertSound ?? true;
+    this.musicWaiting = s.musicWaiting ?? false;
+    this.musicBackground = s.musicBackground ?? false;
+    void this.applyMusic();
     this.pushEndpoint = s.pushEndpoint ?? null;
     this.landscapeHintOff = s.landscapeHintOff ?? false;
     this.handSort = s.handSort ?? 'suit';
@@ -442,6 +449,13 @@ export class AppState {
   /** Players muted in this session; with the setting all quick messages are hidden. */
   mutedPlayers = $state.raw<string[]>([]);
   quickOff = $state(false);
+  alertVibrate = $state(true);
+  alertSound = $state(true);
+  musicWaiting = $state(false);
+  musicBackground = $state(false);
+  /** Download of the background music: progress 0…1, or an error key. */
+  musicDownload = $state<{ progress: number; error: string | null } | null>(null);
+  musicTracks = $state<MusicTrack[]>([]);
   /** Table to open as soon as it is created or joined. */
   private openNext = false;
 
@@ -713,6 +727,68 @@ export class AppState {
   async setQuickOff(off: boolean): Promise<void> {
     this.quickOff = off;
     await this.updateSettings({ quickOff: off });
+  }
+
+  async setAlertVibrate(on: boolean): Promise<void> {
+    this.alertVibrate = on;
+    await this.updateSettings({ alertVibrate: on });
+  }
+
+  async setAlertSound(on: boolean): Promise<void> {
+    this.alertSound = on;
+    await this.updateSettings({ alertSound: on });
+  }
+
+  /** "Your turn" or timer warning, as the settings allow. */
+  notifyAlert(kind: AlertKind): void {
+    if (this.alertSound) music.duck();
+    alertNow(kind, { vibrate: this.alertVibrate, sound: this.alertSound });
+  }
+
+  private async applyMusic(): Promise<void> {
+    const m = this.musicBackground ? await storedManifest().catch(() => null) : null;
+    this.musicTracks = m?.tracks ?? [];
+    music.configure({ waiting: this.musicWaiting, background: this.musicBackground && !!m, tracks: this.musicTracks });
+  }
+
+  async setMusicWaiting(on: boolean): Promise<void> {
+    this.musicWaiting = on;
+    await this.updateSettings({ musicWaiting: on });
+    await this.applyMusic();
+  }
+
+  /** On: download all tracks from the own server first. Off: delete them from the device. */
+  async setMusicBackground(on: boolean): Promise<void> {
+    if (!on) {
+      this.musicBackground = false;
+      this.musicDownload = null;
+      await this.updateSettings({ musicBackground: false });
+      await deleteMusic().catch(() => undefined);
+      await this.applyMusic();
+      return;
+    }
+    this.musicDownload = { progress: 0, error: null };
+    const manifest = await fetchManifest(this.serverUrl);
+    if (!manifest) {
+      this.musicDownload = { progress: 0, error: 'settings.musicUnavailable' };
+      return;
+    }
+    try {
+      await downloadMusic(this.serverUrl, manifest, (p) => (this.musicDownload = { progress: p, error: null }));
+    } catch {
+      this.musicDownload = { progress: 0, error: 'settings.musicFailed' };
+      return;
+    }
+    this.musicDownload = null;
+    this.musicBackground = true;
+    await this.updateSettings({ musicBackground: true });
+    await this.applyMusic();
+  }
+
+  /** Size of the background music on the own server, for the hint before downloading. */
+  async musicSize(): Promise<number | null> {
+    const m = await fetchManifest(this.serverUrl);
+    return m ? m.tracks.reduce((s, t) => s + t.bytes, 0) : null;
   }
 
   async setHandSort(sort: 'suit' | 'rank'): Promise<void> {

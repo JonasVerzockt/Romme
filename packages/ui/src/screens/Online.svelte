@@ -4,6 +4,7 @@
   import type { MessageKey } from '@romme/i18n';
   import { onDestroy, onMount } from 'svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import { music } from '../music';
   import SearchPanel from '../components/SearchPanel.svelte';
   import Ping from '../components/Ping.svelte';
   import { MIN_LIVE_SERVER_VERSION } from '../compat';
@@ -16,7 +17,7 @@
   // svelte-ignore state_referenced_locally
   let code = $state(initial);
   let timer = $state(ONLINE_TIMER_DEFAULT);
-  let opt = $state({ robberRummy: false, instantHandBonus: false, round8DoublePoints: false });
+  let opt = $state({ robberRummy: false, instantHandBonus: false, round8DoublePoints: false, practiceMode: false });
   let isPublic = $state(false);
   let minValue = $state<number | null>(null);
   let maxValue = $state<number | null>(null);
@@ -24,6 +25,9 @@
   let turnHours = $state<number>(SLOW_TURN_DEFAULT);
   let autoStart = $state<number | null>(null);
 
+  // Waiting music (3.5.5): in the lobby and while searching.
+  onMount(() => music.setScene('lobby'));
+  onDestroy(() => music.setScene('other'));
   onMount(() => {
     // Knows the server version (online play needs server 3.3.0).
     void app.checkServer();
@@ -47,6 +51,7 @@
       o.robberRummy ? app.t('ranking.list.robber') : null,
       o.instantHandBonus ? app.t('setup.optInstantHand') : null,
       o.round8DoublePoints ? app.t('playSetup.opt911a') : null,
+      o.practiceMode ? app.t('live.practice') : null,
     ].filter(Boolean);
 
   const myTables = $derived(Object.values(app.liveTables).filter((t) => t.status !== 'finished'));
@@ -181,6 +186,10 @@
       <label class="switch"><input type="checkbox" bind:checked={opt.instantHandBonus} /><span>{app.t('setup.optInstantHand')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={opt.round8DoublePoints} /><span>{app.t('playSetup.opt911a')}</span></label>
       <label class="switch"><input type="checkbox" bind:checked={isPublic} /><span>{app.t('live.public')}</span></label>
+      {#if !isPublic}
+        <label class="switch"><input type="checkbox" bind:checked={opt.practiceMode} /><span>{app.t('live.practice')}</span></label>
+        <p class="hint">{app.t('live.practiceHint')}</p>
+      {/if}
       {#if isPublic}
         <div class="row wrap">
           <label class="inline">
@@ -212,7 +221,7 @@
             {
               t: 'create',
               timerSeconds: Math.min(300, Math.max(15, Math.floor(timer))),
-              options: { ...opt },
+              options: { ...opt, practiceMode: opt.practiceMode && !isPublic },
               public: isPublic,
               autoStart,
               ...(isPublic ? { minValue: Number.isFinite(minValue) ? minValue : null, maxValue: Number.isFinite(maxValue) ? maxValue : null } : {}),

@@ -316,6 +316,19 @@ describe('turns, coming out and challenges', () => {
     expect(checkTurn(g, 'b', { actions: [], discard: top }).map((v) => v.code)).toEqual(['discard_drawn_card']);
   });
 
+  it('remembers the card just drawn (pile or discard) until the turn ends', () => {
+    let g = setup({ a: filler(13), b: filler(12, 'spades'), c: filler(12, 'diamonds') });
+    expect(g.round!.lastDrawn ?? null).toBeNull();
+    g = passTurns(g, 1);
+    g = draw(g, 'b', 'pile', rng);
+    const drawn = g.round!.hands.b!.at(-1)!;
+    expect(g.round!.lastDrawn).toBe(drawn);
+    g = playTurn(g, 'b', { actions: [], discard: drawn });
+    expect(g.round!.lastDrawn).toBeNull();
+    g = draw(g, 'c', 'discard', rng);
+    expect(g.round!.lastDrawn).toBe(drawn);
+  });
+
   it('going out ends the round; scoring counts the cards left (joker 50, ace 11)', () => {
     let g = setup({
       a: [...runCards, c('2', 'clubs')],

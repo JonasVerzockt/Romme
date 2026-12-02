@@ -33,7 +33,7 @@ docs/              Regelwerk und Plan (de, en)
 
 ### Bauen und testen
 ```bash
-npm install
+npm install           # Node.js ≥ 24.7 nötig: ältere Versionen haben kein eingebautes Argon2, dann schlägt der Passwort-Test des Servers fehl
 npm test              # Unit-Tests
 npm run check         # Typprüfung (svelte-check)
 npm run dev           # im Browser starten
@@ -115,7 +115,7 @@ docs/              rulebook and plan (de, en)
 
 ### Build and test
 ```bash
-npm install
+npm install           # needs Node.js ≥ 24.7: older versions lack built-in Argon2 and the server password test fails
 npm test              # unit tests
 npm run check         # type check (svelte-check)
 npm run dev           # run in the browser

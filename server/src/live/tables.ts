@@ -269,7 +269,8 @@ export class TableManager {
       this.checkSeatLimit(userId, mode);
       if (extra.public) this.checkPublicLimit(userId);
     }
-    // Only real rule options; checking is always on online, practice mode is not offered.
+    // Only real rule options; checking is always on online. Practice hints only at private tables
+    // the host opened (not public, not from the search); such games are not stored or rated.
     const base = defaultOptions();
     const opts: RuleOptions = { ...base };
     for (const k of Object.keys(base) as (keyof RuleOptions)[]) {
@@ -277,7 +278,7 @@ export class TableManager {
       if (v !== undefined && typeof v === typeof base[k]) (opts as unknown as Record<string, unknown>)[k] = v;
     }
     opts.autoValidation = true;
-    opts.practiceMode = false;
+    opts.practiceMode = options.practiceMode === true && !extra.public && !extra.matched;
     opts.customRounds = false;
     opts.turnTimerSeconds = timerSeconds;
     const table: Table = {
@@ -377,6 +378,7 @@ export class TableManager {
     const wasPublic = table.public;
     if (s.public === true && !table.public) this.checkPublicLimit(userId, table);
     if (s.public !== undefined) table.public = s.public;
+    if (table.public) table.options = { ...table.options, practiceMode: false };
     if (s.autoStart !== undefined) table.autoStart = s.autoStart;
     if (s.minValue !== undefined) table.minValue = s.minValue;
     if (s.maxValue !== undefined) table.maxValue = s.maxValue;

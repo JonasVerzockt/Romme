@@ -7,6 +7,9 @@
   import FollowButton from '../components/FollowButton.svelte';
   import LandscapeHint from '../components/LandscapeHint.svelte';
   import Ping from '../components/Ping.svelte';
+  import { turnErrorText } from '../turnText';
+  import { music } from '../music';
+  import CardCount from '../components/CardCount.svelte';
   import PlacementPicker from '../components/PlacementPicker.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
   import QrCode from '../components/QrCode.svelte';
@@ -159,6 +162,31 @@
   let invitedNow = $state<string[]>([]);
   const owners = $derived(table ? table.seats.filter((s) => melds.some((m) => m.owner === s.userId)) : []);
 
+  // Practice hints (private tables, set by the host): only about the player's own hand.
+  const practice = $derived(!!table?.options.practiceMode);
+  const combos = $derived(practice ? play.cardsInCombinations(hand, rules) : new Set<number>());
+  const jokerCombos = $derived(practice ? play.cardsInJokerCombinations(hand, rules) : new Set<number>());
+  const fitsTable = $derived.by(() => {
+    if (!practice || !g || !(g.cameOut[me] || staged.some((a) => a.type === 'meld'))) return new Set<number>();
+    return new Set(hand.filter((c) => play.layoffTargets(melds, [c], rules).length > 0));
+  });
+  // Waiting music (3.5.5): in the waiting room, until the game starts.
+  $effect(() => {
+    music.setScene(table?.status === 'waiting' ? 'lobby' : 'other');
+    return () => music.setScene('other');
+  });
+  // Alerts: once when the turn comes to me, once when 10 seconds are left.
+  let alertedTurn = false;
+  let alertedTimer = false;
+  $effect(() => {
+    if (myTurn && !alertedTurn) app.notifyAlert('turn');
+    alertedTurn = myTurn;
+  });
+  $effect(() => {
+    const low = myTurn && secondsLeft !== null && secondsLeft <= 10 && secondsLeft > 0;
+    if (low && !alertedTimer) app.notifyAlert('timer');
+    alertedTimer = low;
+  });
   /** The card just drawn stays raised until it is tapped once. */
   let drawnSeen = $state<number | null>(null);
   const drawnCard = $derived(myTurn && g?.phase === 'play' && g.lastDrawn != null && g.lastDrawn !== drawnSeen ? g.lastDrawn : null);
@@ -176,7 +204,7 @@
       mode = action.type === 'take' ? 'take' : 'normal';
       message = null;
     } catch (e) {
-      message = { ok: false, text: app.t('play.notAllowed', { reason: e instanceof play.TurnError ? e.code : String(e) }) };
+      message = { ok: false, text: turnErrorText(app, e instanceof play.TurnError ? e.code : String(e)) };
     }
   }
   /**
@@ -379,7 +407,7 @@
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
           <b>{app.playerLabel(id, s.userId, s.name)}</b>
-          {#if s.left}{app.t('play.hasLeft')}{:else}{app.t('play.cards', { n: g.handSizes[s.userId] ?? 0 })}{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}
+          {#if s.left}{app.t('play.hasLeft')}{:else}<CardCount {app} n={g.handSizes[s.userId] ?? 0} />{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}
           {#if !s.left && bubble(s.userId)}<span class="bubble" role="status">{bubble(s.userId)}</span>{/if}
         </span>
       {/each}
@@ -485,12 +513,22 @@
       </div>
       <div class="hand" style:--n={hand.length}>
         {#each hand as c (c)}
-          <button class="pc" class:sel={selected.includes(c)} class:drawn={c === drawnCard && !selected.includes(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
+          <button class="pc" class:sel={selected.includes(c)} class:drawn={c === drawnCard && !selected.includes(c)} class:combo={combos.has(c)} class:combo-joker={jokerCombos.has(c)} class:fits={fitsTable.has(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>
         {/each}
       </div>
+      {#if practice && (combos.size || jokerCombos.size || fitsTable.size)}
+        <ul class="legend" aria-label={app.t('hint.legend')}>
+          {#if combos.size}<li><span class="swatch combo" aria-hidden="true"></span>{app.t('hint.combos')}</li>{/if}
+          {#if jokerCombos.size}<li><span class="swatch combo-joker" aria-hidden="true"></span>{app.t('hint.combosJoker')}</li>{/if}
+          {#if fitsTable.size}<li><span class="swatch fits" aria-hidden="true"></span>{app.t('hint.fitsTable')}</li>{/if}
+        </ul>
+      {/if}
 
+      {#if myTurn && g.phase !== 'over'}
+        <p class="your-turn" role="status">{app.t('live.yourTurn')}</p>
+      {/if}
       {#if !myTurn}
         <p class="hint">{app.t('live.waitTurn', { name: name(g.current) })}</p>
       {:else if g.phase === 'draw'}
