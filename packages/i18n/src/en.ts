@@ -368,6 +368,7 @@ export const en = {
   'hint.firstLap': 'First lap: coming out is only allowed from your next turn.',
   'play.handOf': 'Hand of {name} – to play ({n})',
   'hint.combos': 'Dashed frame: these cards already form a combination (without jokers).',
+  'hint.combosJoker': 'Yellow stripes: can be laid with your joker.',
   'hint.discard': 'Dotted frame: discard tip – this card helps you least.',
   'hint.targets': 'Combinations on the table with a blue frame: your selection fits there (appears once you tap cards).',
   'violation.joker_moved': 'a joker may not be moved and must keep its card',

@@ -57,6 +57,8 @@ export interface OnlineTable {
     melds: play.Meld[];
     discardTop: number | null;
     drawPileSize: number;
+    /** The card this player just drew (only during their own turn). */
+    lastDrawn?: number | null;
     results: { winnerId: string | null; points: Record<string, number> }[];
     standings: play.PlayStanding[];
     lastRound: { winnerId: string | null; instantHand: boolean; points: Record<string, number> } | null;

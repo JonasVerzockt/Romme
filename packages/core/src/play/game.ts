@@ -134,6 +134,8 @@ export interface RoundState {
   cameOut: Record<string, boolean>;
   /** Card taken from the discard pile in the current turn (rulebook 4, options 9.7). */
   drawnFromDiscard: CardId | null;
+  /** The card drawn in the current turn (pile or discard), shown raised in the hand. */
+  lastDrawn?: CardId | null;
   pileEmptied: number;
   /** The draw pile ran out for good: the round ends after the current turn. */
   endAfterTurn: boolean;
@@ -362,6 +364,7 @@ export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard
     if (round.drawPile.length === 0) refillDrawPile(round, rng);
   }
   round.hands[playerId]!.push(card);
+  round.lastDrawn = card;
   round.phase = 'play';
   round.lastTurn = null;
   return { ...game, round };
@@ -630,6 +633,7 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
   round.lastTurn = { player: playerId, before, violations: sim.violations, challenged: false };
   round.turns[playerId]! += 1;
   round.drawnFromDiscard = null;
+  round.lastDrawn = null;
   round.log.push({ type: 'turn', player: playerId, cameOut: sim.cameOut, wentOut: sim.wentOut });
   const st = round.stats?.[playerId];
   if (st) {
@@ -757,6 +761,7 @@ export function leaveGame(game: PlayGame, playerId: string, now?: string): PlayG
     round.current = nextActive(next, seat);
     round.phase = 'draw';
     round.drawnFromDiscard = null;
+    round.lastDrawn = null;
     // Nobody can draw from an empty discard pile; the draw pile is always there.
   }
   return { ...next, round };

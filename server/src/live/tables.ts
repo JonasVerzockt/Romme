@@ -126,6 +126,8 @@ export interface PlayerView {
   melds: play.Meld[];
   discardTop: number | null;
   drawPileSize: number;
+  /** The card this player just drew (only during their own turn). */
+  lastDrawn?: number | null;
   /** Points per round so far (by user id). */
   results: { winnerId: string | null; points: Record<string, number> }[];
   standings: play.PlayStanding[];
@@ -770,6 +772,7 @@ function playerView(g: PlayGame, userId: string): PlayerView {
     melds: r.melds,
     discardTop: r.discardPile.at(-1) ?? null,
     drawPileSize: r.drawPile.length,
+    lastDrawn: r.phase === 'play' && g.players[r.current]?.id === userId ? (r.lastDrawn ?? null) : null,
     results,
     standings,
     lastRound: over ? { winnerId: over.winnerId, instantHand: over.instantHand, points: over.points } : null,

@@ -81,6 +81,7 @@
 
   // ---- Practice mode hints (9.14) ----
   const combos = $derived(practice && preview ? play.cardsInCombinations(preview.hand, rules) : new Set<number>());
+  const jokerCombos = $derived(practice && preview ? play.cardsInJokerCombinations(preview.hand, rules) : new Set<number>());
   const targets = $derived(practice && selected.length ? new Set(play.layoffTargets(melds, selected, rules)) : new Set<string>());
   const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null, rules, melds) : null);
   /** Cards of the hand that fit the table now (lay off or joker swap); only after coming out. */
@@ -171,7 +172,11 @@
     placement = null;
   }
 
+  /** The card just drawn stays raised until it is tapped once. */
+  let drawnSeen = $state<play.CardId | null>(null);
+  const drawnCard = $derived(round?.phase === 'play' && round.lastDrawn != null && round.lastDrawn !== drawnSeen ? round.lastDrawn : null);
   function toggle(card: play.CardId) {
+    if (card === drawnCard) drawnSeen = card;
     message = null;
     selected = selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card];
   }
@@ -523,6 +528,8 @@
             class="pc"
             class:sel={selected.includes(c)}
             class:combo={combos.has(c)}
+            class:combo-joker={jokerCombos.has(c)}
+            class:drawn={c === drawnCard && !selected.includes(c)}
             class:tip={tip === c}
             class:fits={fitsTable.has(c)}
             aria-pressed={selected.includes(c)}
@@ -539,6 +546,7 @@
           {#if contractHint}<p>💡 {contractHint}</p>{/if}
           <ul class="legend" aria-label={app.t('hint.legend')}>
             {#if combos.size}<li><span class="swatch combo" aria-hidden="true"></span>{app.t('hint.combos')}</li>{/if}
+            {#if jokerCombos.size}<li><span class="swatch combo-joker" aria-hidden="true"></span>{app.t('hint.combosJoker')}</li>{/if}
             {#if tip !== null}<li><span class="swatch tip" aria-hidden="true"></span>{app.t('hint.discard')}</li>{/if}
             {#if fitsTable.size}<li><span class="swatch fits" aria-hidden="true"></span>{app.t('hint.fitsTable')}</li>{/if}
             {#if selected.length}<li><span class="swatch sel" aria-hidden="true"></span>{app.t('hint.selected')}</li>{/if}

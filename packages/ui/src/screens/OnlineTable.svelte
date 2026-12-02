@@ -159,7 +159,11 @@
   let invitedNow = $state<string[]>([]);
   const owners = $derived(table ? table.seats.filter((s) => melds.some((m) => m.owner === s.userId)) : []);
 
+  /** The card just drawn stays raised until it is tapped once. */
+  let drawnSeen = $state<number | null>(null);
+  const drawnCard = $derived(myTurn && g?.phase === 'play' && g.lastDrawn != null && g.lastDrawn !== drawnSeen ? g.lastDrawn : null);
   function toggle(card: number) {
+    if (card === drawnCard) drawnSeen = card;
     message = null;
     selected = selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card];
   }
@@ -481,7 +485,7 @@
       </div>
       <div class="hand" style:--n={hand.length}>
         {#each hand as c (c)}
-          <button class="pc" class:sel={selected.includes(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
+          <button class="pc" class:sel={selected.includes(c)} class:drawn={c === drawnCard && !selected.includes(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>
         {/each}

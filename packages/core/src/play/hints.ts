@@ -90,6 +90,26 @@ export function cardsInCombinations(hand: readonly CardId[], rules: MeldRules): 
   return set;
 }
 
+/**
+ * Cards that form a combination only with the jokers in the hand (practice hint):
+ * the real cards of such a combination plus the jokers themselves. Cards that already
+ * form a combination without a joker are left out (see cardsInCombinations).
+ */
+export function cardsInJokerCombinations(hand: readonly CardId[], rules: MeldRules): Set<CardId> {
+  const jokers = hand.filter(isJoker);
+  const out = new Set<CardId>();
+  if (jokers.length === 0) return out;
+  const plain = cardsInCombinations(hand, rules);
+  for (const cand of candidates(hand, rules)) {
+    if (cand.jokers === 0 || cand.jokers > jokers.length) continue;
+    const fresh = cand.cards.filter((c) => !plain.has(c));
+    if (fresh.length === 0) continue;
+    fresh.forEach((c) => out.add(c));
+  }
+  if (out.size) jokers.forEach((j) => out.add(j));
+  return out;
+}
+
 export interface ContractStatus {
   /** The contract can be laid from this hand now. */
   canComeOut: boolean;

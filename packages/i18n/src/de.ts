@@ -370,6 +370,7 @@ export const de: Messages = {
   'hint.firstLap': 'Erster Umlauf: Rauskommen ist erst ab deinem nächsten Zug erlaubt.',
   'play.handOf': 'Hand von {name} – am Zug ({n})',
   'hint.combos': 'Gestrichelter Rahmen: diese Karten bilden schon eine Kombination (ohne Joker).',
+  'hint.combosJoker': 'Gelb gestreift: mit deinem Joker legbar.',
   'hint.discard': 'Gepunkteter Rahmen: Abwurf-Tipp – diese Karte nützt dir am wenigsten.',
   'hint.targets': 'Blau umrandete Kombinationen auf dem Tisch: dort passt deine Auswahl (erscheint, sobald du Karten antippst).',
   'violation.joker_moved': 'ein Joker darf nicht bewegt werden und muss seine Karte behalten',
