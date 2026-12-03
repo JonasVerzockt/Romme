@@ -1,7 +1,7 @@
 # Rommé – Regelwerk
 
 > Sprache: Deutsch · English version: [rules.en.md](rules.en.md)
-> Status: Entwurf v0.5 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
+> Status: Entwurf v0.6 – Hausregeln, festgelegt vom Projektinhaber. Keine „offiziellen“ Regeln.
 
 ## 1. Material und Spieler
 
@@ -124,7 +124,7 @@ Läuft der Timer (Option 9.3) ab, führt die App den Zug automatisch zu Ende:
 **Beim Spielen in der App (lokal und Multiplayer):**
 - Verlassen gilt als unfaires Spiel.
 - Der Spieler erhält am Ende der Partie **500 Punkte mehr als die Gesamtpunktzahl des schlechtesten noch mitspielenden Spielers** und landet damit auf dem letzten Platz.
-- Das Verlassen wird im Konto des Spielers gespeichert. **Mehr als 6 Mal in den letzten 3 Monaten** → sichtbare Markierung am Konto, sonst keine Folgen.
+- Das Verlassen wird im Konto des Spielers gespeichert. **Mehr als 6 verlassene Online-Partien in den letzten 3 Monaten** → sichtbare Markierung (⚠ neben dem Namen), sonst keine Folgen. Es zählt nur Online-Spiel, weil der Server das Verlassen dort selbst feststellt (selbst verlassen, 5 Minuten weg, 3 verpasste Züge); lokale Partien werden gespeichert, zählen aber nicht für die Markierung.
 - Die übrigen Spieler spielen weiter. Bleibt **nur noch ein Spieler** übrig, endet die Partie sofort.
 - Gastspieler: keine Speicherung auf dem Server.
 

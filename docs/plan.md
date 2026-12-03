@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.19 · App: 2.4.0 (Phase 2 abgeschlossen) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.24 · App: 4.0.0 (erste stabile Version, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -32,7 +32,7 @@
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
 | **4 – Store- und Desktop-Apps** | Android ggf. in Stores (vorerst nicht geplant), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computergegner** | KI-Gegner, ganz am Ende aller Phasen. | ja |
+| **5 – Computergegner** | Computergegner: lokal ab **3.8.0** (auch ohne Konto), an Online-Tischen und in der Suche ab **3.9.0**; stärkeres „schwer“, Einspruch, Übernahme lokaler Partien und Auffüllen im Crossplay ab **4.0.0**. | nein (lokal) |
 
 ## Phase 1a – Funktionsumfang Zähler
 
@@ -220,6 +220,155 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Klassische Karten | zusätzlich umschaltbar (ab 2.1.0): gemeinfreie *Vector-Playing-Cards* (Byron Knoll; Public Domain bzw. WTFPL), Quelle: https://github.com/notpeter/Vector-Playing-Cards – beim Bau einmalig als kleine PNGs gerendert (`scripts/classic-cards.cjs`, zusammen ~0,8 MB statt 8 MB), erst bei Bedarf geladen |
 | Darstellung der Hand | überlappend in einer wischbaren Reihe; Entwurf wird vor dem Ausbau abgestimmt |
 
+## Phase 3 – Entscheidungen (online spielen)
+
+| Thema | Entscheidung |
+|---|---|
+| Spielweise | primär **live** mit Zug-Timer; als Option später **gemütlich über Stunden/Tage** (braucht Benachrichtigungen) |
+| Technik | WebSockets (`@fastify/websocket`, MIT); der **Server ist die einzige Wahrheit**: mischt, verteilt, prüft jeden Zug; jeder sieht nur seine Karten |
+| Mitspieler finden | zuerst **private Tische** (Link/Code), dann **öffentliche Lobby**, zuletzt **automatische Suche** nach Wertung |
+| Melden | entfällt online – der Server prüft jeden Zug (9.9 immer an) |
+| Verbindungsabbruch | bis **5 Minuten** Rückkehr möglich, solange spielt der Timer automatisch (4.1); nach **5 Minuten oder 3 verpassten Zügen** gilt der Spieler als „hat verlassen“ (8.1) |
+| Lokal + online gemischt | nein – online hat jeder sein eigenes Gerät |
+| Kommunikation | **feste Kurznachrichten/Emojis**, kein freier Chat. Übertragen wird nur eine Kennung, jeder liest sie in seiner Sprache; Sprechblase am Spieler (~4 s). 18 Kurznachrichten: Hallo!, Viel Glück!, Gut gespielt!, Glückwunsch!, Danke!, Sorry!, Moment bitte …, Bin gleich zurück, Oh nein!, Knapp!, Noch eine Partie?, Tschüss!, Der Joker gehört mir!, Das war meine Karte!, Gleich bin ich draußen …, Starker Zug!, Glück gehabt!, Heute ist nicht mein Tag. 12 Emojis des Geräts: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Jederzeit sendbar, höchstens 1 je 3 s und 10 je Minute; einzelne Spieler oder alle stummschaltbar, Einstellung „Kurznachrichten aus“; nicht gespeichert (nur live weitergeleitet); nur online |
+| Zuschauer | keine |
+| Tischgröße online | **2–6 Spieler** |
+| Ranking | OpenSkill wie geplant; nur fertig gespielte Online-Partien mit mindestens 2 Konten |
+| Crossplay | Weg A (Server-Föderation) mit öffentlicher Serverliste, siehe „Offene Fragen“ |
+
+### Schritte Phase 3
+
+| Schritt | Inhalt | Version |
+|---|---|---|
+| **3.1** | Online-Grundlage: WebSocket-Verbindung, **private Tische** (anlegen, Code/Link, Warteraum, Start durch den Gastgeber), Server spielt mit der Spiel-Logik und prüft jeden Zug, jeder sieht nur seine Karten, Zug-Timer auf dem Server, Verbindungsabbruch (5 Minuten / 3 verpasste Züge), Kurznachrichten; Online-Partien zählen in der Statistik | 3.0.0 |
+| **3.2** | Ranking mit OpenSkill: ewig und je Quartal, Standardregeln und je Regelsatz, Ranglisten-Bildschirm, Abmelden, Saison-Abzeichen; dazu **Ping** zum Server für jeden am Tisch (alle 5 s vom Server gemessen) | 3.1.0 |
+| **3.3** | Öffentliche Lobby mit offenen Tischen | 3.2.0 |
+| **3.4** | Gemütlich über Stunden/Tage, Benachrichtigungen | 3.3.0 |
+| **3.5** | Automatische Suche nach Wertung | 3.4.0 |
+| **3.6** | Crossplay (Föderation) und öffentliche Serverliste | 3.5.0 |
+
+#### Entscheidungen zu 3.3 (öffentliche Lobby)
+
+| Thema | Entscheidung |
+|---|---|
+| Öffentlich | Schalter beim Eröffnen (Standard: privat); der Gastgeber kann einen Tisch im Warteraum auch nachträglich öffentlich machen |
+| Anzeige je Tisch | Gastgeber (mit Betreiber-Abzeichen), Plätze (z. B. 2/6), Rangliste, Timer, Optionen, Durchschnittswert der Spieler in dieser Liste; sortiert: fast volle Tische zuerst, dann die ältesten |
+| Start | Gastgeber startet, sobald **alle „bereit“** sind; optional **automatisch**, wenn die gewählte Spielerzahl erreicht ist und alle bereit sind; ist der Gastgeber **2 Minuten** ohne Verbindung, wird der nächste Spieler Gastgeber |
+| Wertgrenzen | vorerst keine (später mit der automatischen Suche) |
+| Verfall | Warteraum ohne Start nach **30 Minuten** weg; Gastgeber allein und offline: nach **5 Minuten** |
+| Grenzen | höchstens **1 eigener öffentlicher Tisch**, Plätze an höchstens **3 Tischen** zugleich |
+| Rauswerfen | nur vor dem Start; wer rausgeworfen wurde, kann diesem Tisch nicht wieder beitreten |
+| Blockieren | wer jemanden blockiert, sitzt nie mit ihm am selben öffentlichen Tisch; Liste gespeichert, im Datenexport, mit dem Konto gelöscht |
+| Aktualisierung | live über die bestehende Verbindung |
+| Sprache | kein Filter, alle sehen alle Tische |
+
+#### Entscheidungen zu 3.4 (gemütlich über Stunden/Tage, Benachrichtigungen)
+
+| Thema | Entscheidung |
+|---|---|
+| Zugzeit | beim Eröffnen wählbar: 1 h, 8 h, 24 h (Standard) oder 72 h; Live oder gemütlich wird beim Eröffnen festgelegt und bleibt so |
+| Zeit abgelaufen | der Server zieht und wirft automatisch ab (wie live); nach 3 verpassten Zügen gilt man als „hat verlassen“; die 5-Minuten-Regel für Verbindungsabbrüche gilt nicht |
+| Speichern | **alle** Tische (live und gemütlich) in der Datenbank – auch ein Server-Update beendet dann keine Partie mehr |
+| Benachrichtigungen | **Web Push** (RFC 8030, VAPID RFC 8292; npm `web-push`, MPL-2.0) für Browser/Web-App und **UnifiedPush** (z. B. mit ntfy) für die Android-App; kein Firebase; Linux-App nur Hinweis, solange sie läuft |
+| Anlässe | „Du bist am Zug“, „Partie hat begonnen“, „Partie ist zu Ende“, „Nur noch 1 Stunde für deinen Zug“ – einzeln abschaltbar |
+| Inhalt | so wenig wie möglich (z. B. „Rommé: Du bist am Zug (Tisch von Anna)“), keine Karten, keine Punkte |
+| Nachtruhe | 22–8 Uhr in der Zeitzone des Spielers am Zug: Benachrichtigungen werden zurückgehalten **und** die Zugzeit hält an |
+| Grenzen | höchstens 3 Live-Tische und zusätzlich 10 gemütliche Tische |
+| Wertung | in denselben Ranglisten wie live |
+| Lobby | gemütliche Tische stehen mit in den offenen Tischen, markiert mit ihrer Zugzeit |
+| Kurznachrichten | bleiben ungespeichert (nur live weitergeleitet) |
+| Version | 3.3.0 |
+| Folgen (Zusatz) | folgen am Tisch (Warteraum und Spiel), in der Rangliste und per Konto-ID in der Freundesliste; der andere sieht „Folgt dir“ und kann zurückfolgen; **erst bei gegenseitigem Folgen** sieht man: online/offline, „sitzt im Warteraum“/„spielt gerade“ und kann sich an den Tisch setzen (wenn öffentlich oder eingeladen); Einladung an den eigenen Tisch (Benachrichtigung/Push); Einstellung „Online-Status niemandem zeigen“; Blockieren beendet das Folgen in beide Richtungen; höchstens 200 gefolgte Konten; im Datenexport, mit dem Konto gelöscht |
+
+#### Entscheidungen zu 3.5 (automatische Suche nach Wertung)
+
+| Thema | Entscheidung |
+|---|---|
+| Auswahl | Rangliste (nur **Standard** oder **Räuber-Rommé** – Hausregeln nicht in der Suche), live oder gemütlich, Spielerzahl als Mehrfachauswahl 2–6 (Standard 2–4) |
+| Zugzeit | wählbar (live z. B. 30/60/90/120 s, gemütlich 1/8/24/72 h); nur Gegner mit derselben Zeit – mit Schalter **„Zugzeit egal“** auch andere, gespielt wird dann die häufigste Wahl (bei Gleichstand die längere) |
+| Wertbereich | zuerst ±300, alle 30 s um 100 weiter, nach 3 Minuten ohne Grenze; gemütlich weitet sich der Bereich stündlich; vorläufige Spieler zählen mit ihrem aktuellen Wert |
+| Gefunden | alle bekommen „Partie gefunden – annehmen?“ mit **20 s** Zeit; los geht es erst, wenn alle angenommen haben |
+| Ablehnen | wer ablehnt oder nicht reagiert, fliegt aus der Suche, die anderen suchen weiter; nach 3 Ablehnungen in 10 Minuten 5 Minuten Suchsperre |
+| Verbindung weg | live: sofort raus; gemütlich: Suche bleibt bis zu 24 h, bei Fund Benachrichtigung und 30 Minuten zum Annehmen |
+| Gruppe | mit bis zu 3 gegenseitigen Freunden zusammen suchen; der Gründer wählt Liste, Zeit und Spielerzahl (die anderen sehen sie vor dem Annehmen); gezählt wird der Durchschnittswert der Gruppe; lehnt einer ab, fliegt die ganze Gruppe raus (Sperrregel für den Ablehnenden) |
+| Wertgrenzen | öffentliche Tische: der Gastgeber kann „Wert von … bis …“ einstellen; wer außerhalb liegt, sieht den Tisch nicht |
+| Sonstiges | Blockierte kommen nie zusammen; Freunde werden nicht bevorzugt; nur auf dem eigenen Server (gemeinsame Suche erst mit Crossplay) |
+| Version | 3.4.0 |
+| Speichern | Suchen und Gruppen liegen nur im Arbeitsspeicher (ein Server-Neustart beendet sie, nicht aber laufende Partien); gefundene Partien sind normale, gespeicherte Tische |
+
+#### Entscheidungen zu 3.6 (Crossplay und öffentliche Serverliste)
+
+| Thema | Entscheidung |
+|---|---|
+| Grundlage | jeder Server hat ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht mit Protokollversion unter `/.well-known/romme` (RFC 8615); Konten heißen `konto-id@server`; Server-zu-Server-Anfragen signiert (RFC 9421) |
+| An fremden Tisch | **direkte Verbindung mit Passierschein:** der Heimatserver stellt einen kurzlebigen, signierten Ausweis aus; die App verbindet sich damit direkt zum fremden Server, der die Signatur prüft |
+| Umfang | private Tische per Code/Link (Link enthält den Server) · öffentliche Tische vertrauter Server in der Lobby · **automatische Suche** über vertraute Server (jeder Server tauscht seine Suchliste signiert mit den Partnern aus; den Tisch legt der Server des am längsten Wartenden an) · **Freunde** über `konto-id@server` (Online-Status, Einladungen über signierte Anfragen zwischen vertrauten Servern) |
+| Wertung | serverübergreifende Partien zählen in der **Statistik**, **nicht** in der Rangliste |
+| Vertrauen | Partner trägt der Betreiber selbst ein (Standard: keine); zusätzlich Schalter „Allen Servern der öffentlichen Liste vertrauen“ |
+| Serverliste | `servers.json` im Repo: Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt, optional Datenschutz-Link; Einträge per Pull Request, Prüfung durch den Projektinhaber; die App zeigt die Liste bei Server-Adresse und Registrierung und prüft den Schlüssel; ohne GitHub geht die Eingabe von Hand weiter |
+| Fremde Namen | Anzeigename mit Server-Kürzel (z. B. „Anna · romme.example.de“); Betreiber-Abzeichen nur für den eigenen Server |
+| Blockieren | über die volle Kennung `konto-id@server`, auch für fremde Spieler |
+| Versionen | Server reden nur bei passender Protokollversion miteinander; sonst „Dieser Server ist nicht kompatibel“ |
+| Datenschutz | der fremde Server erfährt Konto-ID, Anzeigename, Heimatserver, Ping; Partie gespeichert, solange der Tisch besteht |
+| Version | 3.5.0 |
+
+Umsetzung in Stufen: **3.5.0** – Grundlage (Schlüssel, `/.well-known/romme`, Passierschein, signierte Ergebnisse an die Heimatserver), private Tische per Code/Link, Blockieren über `konto-id@server`, Partnerverwaltung mit `romme-admin trust-add/-remove/-list/show-identity`, öffentliche Liste in den Einstellungen (über den eigenen Server abgerufen). **Später:** öffentliche Tische der Partner in der Lobby, automatische Suche über Server hinweg, Freunde über `konto-id@server`.
+
+#### Entscheidungen zu 3.6, Stufe 2 (Version 3.6.0)
+
+| Thema | Entscheidung |
+|---|---|
+| Umfang | Lobby, Freunde und automatische Suche über Server hinweg zusammen in **3.6.0** |
+| Lobby | der eigene Server holt die öffentlichen Tische der Partner (signiert, etwa alle 15 s, zwischengespeichert) und zeigt sie gemischt mit den eigenen; fremde Tische mit Server-Kürzel, Filter „nur mein Server“ |
+| Wertgrenzen | gelten für Gäste anderer Server nicht; der Tisch zeigt für sie „ohne Wertung“ |
+| Freunde | folgen über `konto-id@server`; Online-Status, Tisch und Einladungen über signierte Anfragen zwischen den beiden Servern, nur bei gegenseitigem Folgen; Grenzen und „Online-Status verbergen“ gelten gemeinsam für eigene und fremde Konten |
+| Suche | Schalter „auch auf Partnerservern suchen“ (Standard: aus); Suchlisten signiert zwischen Partnern ausgetauscht, den Tisch legt der Server des am längsten Wartenden an |
+| Fremde Links im Browser | der fremde Server zeigt einen Hinweis: Link in der eigenen App bzw. auf dem eigenen Server unter „Partie beitreten“ öffnen, mit Kopier-Knopf |
+| Serverliste beim Start | ohne eingestellten Server zeigt der Startbildschirm die öffentliche Liste, direkt von GitHub geladen (Hinweis im Datenschutz-Text der App) |
+| Partner sichtbar | Server-Info zeigt die Partnerserver (Name und Adresse) |
+| Protokoll | neue Server-zu-Server-Anfragen als Protokoll 2; mit Partnern auf Protokoll 1 weiter Stufe 1, ohne die neuen Funktionen |
+
+Umgesetzt in **3.6.0**: signierte Endpunkte `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` meldet zusätzlich `protocolMax: 2`. In **3.6.1**: Einladungen von Freunden auf Partner-Servern kommen auch als Push (Antippen zeigt die Einladung zum Annehmen oder Ablehnen). Außerdem in 3.6.0: **Karten selbst sortieren** (ziehen, Modus „Eigene“, neue Karten rechts, Reihenfolge nur auf dem Gerät).
+
+#### Geräte-Sync (umgesetzt in 3.7.0)
+
+| Thema | Entscheidung |
+|---|---|
+| Umfang | alles Lokale: Punktezähler-Spiele, lokale Partien nach Regeln, Einstellungen, lokale Statistik |
+| Weg | über das eigene Konto, **Ende-zu-Ende-verschlüsselt** (der Server kann die Daten nicht lesen, der Schlüssel liegt nur auf den Geräten) |
+| Konflikte | je Eintrag gewinnt der neueste Stand |
+| Schlüssel | eigene **Sync-Passphrase** (nicht das Login-Passwort): erstes Gerät wählt sie, jedes weitere gibt dieselbe ein; PBKDF2-HMAC-SHA256 mit 600.000 Iterationen (OWASP), AES-256-GCM, Kennungen per HMAC-SHA256 – alles mit der Web Crypto API, ohne neues Paket |
+| Ablauf | immer im Hintergrund, in beide Richtungen: nach jeder Änderung (2 s), beim Start, beim Zurückkehren in die App und jede Minute; zusätzlich Knopf „Jetzt synchronisieren“ |
+| Löschen | wird mit übertragen (Lösch-Markierung, das Neueste gewinnt) |
+| Passphrase vergessen | „Sync neu beginnen“: Daten auf dem Server werden gelöscht und vom Gerät neu hochgeladen; andere Geräte behalten ihre Daten und brauchen die neue Passphrase |
+| Nicht synchronisiert | Server-Adresse, Anmeldung, Push, Update-Prüfung, Hintergrundmusik (Download je Gerät), eigene Kartenreihenfolge |
+
+Umgesetzt in **3.7.0**: `GET/PUT/DELETE /api/v1/me/sync` (Passphrasen-Parameter), `GET/PUT /api/v1/me/sync/items` (verschlüsselte Einträge, je Konto höchstens 10.000); im Datenexport enthalten, mit dem Konto gelöscht.
+
+Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
+
+## Phase 5 – Computergegner
+
+Umgesetzt **lokal in 3.8.0**, an Online-Tischen und in der Suche in **3.9.0**, erweitert in **4.0.0**.
+
+- **Namen:** feste Namen aus einer Liste (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) mit 🤖 und sichtbarer Stufe, z. B. „🤖 Lotte (mittel)“.
+- **Tempo:** fest, etwa **2 Sekunden** je Schritt (erst ziehen, dann auslegen und abwerfen).
+- **Stärke** je Computergegner wählbar:
+  - **leicht:** legt aus, sobald es geht, wirft eher zufällig ab, nimmt selten von der Ablage.
+  - **mittel:** plant Kombinationen, tauscht Joker, wirft die unnützeste Karte ab.
+  - **schwer:** zusätzlich merkt er sich, was die anderen von der Ablage nehmen und abwerfen, und gibt ihnen ungern passende Karten; baut beim Räuber-Rommé (9.1) den Tisch um; wartet mit Sofort-Hand-Bonus (9.2) auf ein Handrommé, solange niemand kurz vor dem Ausmachen ist.
+- **Ohne Konto und offline** spielbar (dann mindestens ein Computergegner); die Statistik bleibt dann auf dem Gerät. Mit Konto wird die Partie wie jede andere hochgeladen.
+- **Mischen:** beliebig viele Menschen und Computergegner an einem Gerät, 2–8 Spieler (empfohlen bis 6). Mit nur einem Menschen entfällt die Geräteübergabe.
+- **Alle Regeloptionen** werden unterstützt. Jeder Zug eines Computergegners wird vor dem Spielen gegen die Regeln geprüft; er macht keine falschen Züge.
+- **Statistik:** Partien gegen Computer zählen in der persönlichen Statistik, sind in der Zusammenfassung markiert und filterbar („alle Partien“, „nur gegen Menschen“, „gegen Computer“).
+- **Fairness:** Ein Computergegner sieht nur, was ein Mensch an seinem Platz sähe: eigene Hand, Tisch, Ablage und was die anderen genommen oder abgeworfen haben – nie den Stapel oder fremde Hände.
+- **Online (3.9.0):** Gastgeber füllen freie Plätze im Warteraum mit Computergegnern (Stufe wählbar, jederzeit wieder entfernbar); der Server spielt ihre Züge und prüft jeden. In der Suche gibt es den Schalter „Mit Computergegnern auffüllen“: Kommt nach 1 Minute (gemütlich: 2 Stunden) kein voller Tisch zustande, füllen Computergegner bis zur größten gewählten Spielerzahl auf; andere Suchende mit demselben Schalter kommen mit an den Tisch. Verlässt der letzte Mensch die Partie, endet sie.
+- **4.0.0 – stärkeres „schwer“:** zählt Karten (wie viele Karten, die ein Paar ergänzen, noch ungesehen sind) und denkt voraus: Es verteilt die ungesehenen Karten viele Male zufällig auf die anderen Hände und den Stapel (Karten, die jemand sichtbar von der Ablage nahm, bleiben bei ihm), spielt für jeden der besten Abwürfe und für „Stapel oder Ablage“ die nächsten Runden mit „mittel“ durch und wählt, was im Schnitt am besten endet („Determinisierung“, Monte-Carlo; vgl. Cowling, Powley, Whitehouse 2012, *Information Set Monte Carlo Tree Search*, IEEE TCIAIG 4(2)). Bedenkzeit je Entscheidung höchstens 250 ms in der App, 80 ms auf dem Server (er spielt die Bots aller Tische).
+- **4.0.0 – Einspruch:** Ohne automatische Prüfung legen Computergegner Einspruch gegen falsche Züge von Menschen ein (leicht mit 30 %, mittel mit 70 %, schwer immer), nie gegen richtige Züge. Online gibt es keinen Einspruch (der Server prüft jeden Zug).
+- **4.0.0 – Übernahme:** Nach Registrierung oder Anmeldung fragt die App, ob die ohne Konto gespielten Partien ins Konto übernommen werden; sie zählen dann in der Statistik (nicht in der Rangliste).
+- **4.0.0 – Crossplay:** Suchen von Partner-Servern mit eingeschaltetem Auffüllen kommen mit an den Tisch; ihn öffnet der Server der am längsten Wartenden mit Auffüllen, er spielt auch die Computergegner. Partner-Server vor 4.0.0 kennen das Auffüllen nicht; ihre Suchen kommen dann nicht an solche Tische.
+- **Rangliste:** Es zählt nur die Platzierung der Menschen untereinander (Computergegner werden herausgerechnet); die bisherigen Regeln (mindestens 2 Konten, höchstens 5 gewertete Partien pro Tag und Besetzung) bleiben.
+
 ## Konten und Statistik (Server)
 
 ### Betreiber-Konto (ab 1.5.0)
@@ -236,7 +385,7 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 - **Gastspieler:** Ein Konto pro Gerät, dazu beliebig viele Gäste. Gast-Statistiken bleiben **nur lokal** auf dem Gerät.
 - Statistiken beider Modi werden auf dem Server im Docker-Container gespeichert (Spiele, Platzierungen, Punkte, Verlassen von Spielen, Fehlmeldungen).
 - **Offline-Spiel:** wird lokal zwischengespeichert und beim nächsten Kontakt mit dem Server synchronisiert.
-- **Verlassen von Spielen** (nur beim Spielen in der App) wird pro Konto gezählt: **mehr als 6 Mal in den letzten 3 Monaten** → sichtbare Markierung, sonst keine Folgen.
+- **Verlassen von Spielen** (nur beim Spielen in der App) wird pro Konto gezählt: **mehr als 6 verlassene Online-Partien in den letzten 3 Monaten** → sichtbare Markierung, sonst keine Folgen. Umgesetzt in **3.7.1**: nur Online-Partien zählen (lokal ließe sich „Spieler hat verlassen“ gegen andere nutzen); ⚠ neben dem Namen am Tisch, im Warteraum, beim Gastgeber in der Lobby und in der Freundesliste, Antippen zeigt die Erklärung (ohne Zahl); die eigene Zahl steht auf der Kontoseite.
 - Spiele im Übungsmodus (9.14) zählen nicht in die Statistik.
 - Hinweis: Konten und Statistiken sind personenbezogene Daten; bei Nutzern in der EU gilt die DSGVO
   (Quelle: https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679). Datenschutzerklärung und Löschfunktion einplanen.
@@ -270,6 +419,23 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 - **Ewige Rangliste und Saison-Rangliste** parallel. Eine Saison dauert **ein Quartal** und beginnt für alle **bei null**; die ewige Wertung läuft weiter.
 - Je Server eine Rangliste; dort steht nur der Anzeigename. **Sichtbarkeit:** Jeder erscheint automatisch und kann sich in den Kontoeinstellungen jederzeit abmelden (dann ohne Platz in den Ranglisten, die eigene Wertung läuft weiter).
 - Wertung, Ranglisten und Statistik sind Teil des Datenexports und werden mit dem Konto gelöscht.
+
+#### Entscheidungen zu 3.2 (Ranking)
+
+| Thema | Entscheidung |
+|---|---|
+| Ranglisten | **Standard** (ohne Optionen) · **Räuber-Rommé** (mit 9.1, egal welche weiteren Optionen) · **Hausregeln** (ohne 9.1, mit Hand-Rommé-Bonus und/oder doppelten Punkten in Runde 8). Der Timer zählt nicht als Regel. Jede Liste ewig und je Saison |
+| Gewertet wird | nur die **Platzierung** am Ende der Partie (Gleichstand = gleicher Platz), nicht der Punkteabstand |
+| Verlassen | wer verlässt (selbst, 5 Minuten weg, 3 verpasste Züge), wird als **Letzter** gewertet; die Partie wird **immer** gewertet, auch wenn nur ein Spieler übrig bleibt |
+| Anzeige | (μ − 3σ) × 100, gerundet; Start bei 0. Paket `openskill` 5.0.1 (MIT; Abhängigkeiten ramda, sort-unwind: MIT; @stdlib: Apache-2.0) |
+| Vorläufig | in der ewigen Liste ab **10** gewerteten Partien, in der Saison ab **3**; vorher sieht man den eigenen Wert mit „vorläufig“ |
+| Saison | Kalenderquartale (1.1., 1.4., 1.7., 1.10.), Wechsel um Mitternacht **Europe/Berlin** (MEZ/MESZ) |
+| Saison-Abzeichen | am Quartalsende je Liste: Platz 1 und Platz 1–3, nur nicht vorläufige Spieler, nicht bei Abmeldung; bei Gleichstand bekommen es alle Betroffenen |
+| Bildschirm | Platz, Anzeigename (mit Betreiber-Abzeichen), Wert, Partien, Abzeichen; die besten 100 und die eigene Position; Umschalten ewig/Saison, Liste, vergangene Saisons |
+| Inaktiv | nach 6 Monaten ohne gewertete Partie aus der ewigen Liste ausgeblendet; Wert bleibt, mit der nächsten Partie wieder sichtbar |
+| Absprachen | höchstens **5 gewertete Partien pro Tag** mit derselben Besetzung; weitere zählen nur in der Statistik |
+| Gelöschte Konten | verschwinden aus allen Listen; die Werte der anderen werden nicht neu berechnet |
+| Sichtbar für | nur angemeldete Konten auf diesem Server |
 
 ### Abzeichen und Erfolge
 
@@ -357,7 +523,7 @@ Grundsatz: **Regeln sind Daten**, nicht fest im UI verdrahtet. Das core-Modul wi
 
 ## Offene Fragen
 
-Idee für Phase 3 – **serverübergreifendes Spielen (Crossplay):** Jeder Server bekommt eine eigene ID und ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht unter `/.well-known/romme` (RFC 8615); Konten heißen dann `konto-id@server`. Server reden direkt miteinander, Anfragen signiert nach RFC 9421 (HTTP Message Signatures); jeder Betreiber führt eine Liste vertrauter Partner-Server (Opt-in). Kein zentraler Server. **Öffentliche Serverliste ohne Kosten:** eine Datei `servers.json` im GitHub-Repo (Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt), Einträge per Pull Request und Prüfung durch den Projektinhaber; die App zeigt sie in den Einstellungen zur Auswahl und prüft den Schlüssel über `/.well-known/romme`; Betreiber können allen gelisteten Servern vertrauen (Opt-in). Ist GitHub nicht erreichbar, funktioniert alles andere weiter.
+Idee für Phase 3 (entschieden, siehe „Entscheidungen zu 3.6“) – **serverübergreifendes Spielen (Crossplay):** Jeder Server bekommt eine eigene ID und ein Schlüsselpaar (Ed25519, RFC 8032), veröffentlicht unter `/.well-known/romme` (RFC 8615); Konten heißen dann `konto-id@server`. Server reden direkt miteinander, Anfragen signiert nach RFC 9421 (HTTP Message Signatures); jeder Betreiber führt eine Liste vertrauter Partner-Server (Opt-in). Kein zentraler Server. **Öffentliche Serverliste ohne Kosten:** eine Datei `servers.json` im GitHub-Repo (Name, Adresse, Schlüssel-Fingerabdruck, Sprache/Region, Kontakt), Einträge per Pull Request und Prüfung durch den Projektinhaber; die App zeigt sie in den Einstellungen zur Auswahl und prüft den Schlüssel über `/.well-known/romme`; Betreiber können allen gelisteten Servern vertrauen (Opt-in). Ist GitHub nicht erreichbar, funktioniert alles andere weiter.
 
 Derzeit keine (Entscheidungen zu Phase 1b sowie zu Statistik und Ranking siehe oben).
 

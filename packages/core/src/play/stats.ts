@@ -7,11 +7,15 @@ import { cardOf } from './cards';
 import type { GameSummary } from './summary';
 
 export type Period = 'all' | 'year' | '3months';
+export type Opponents = 'all' | 'humans' | 'bots';
+export const OPPONENT_FILTERS: readonly Opponents[] = ['all', 'humans', 'bots'];
 
 export interface StatsFilter {
   period: Period;
   /** 'all' or a rule set key ('standard', …). */
   ruleSet: string;
+  /** Games against computer opponents (3.8.0): all, only without bots, only with bots. */
+  opponents?: Opponents;
   /** Reference time (ISO), default now. */
   now?: string;
 }
@@ -107,6 +111,10 @@ export function gamesOf(summaries: readonly GameSummary[], accountId: string, fi
   return summaries
     .filter((g) => g.players.some((p) => p.accountId === accountId))
     .filter((g) => !filter || filter.ruleSet === 'all' || g.ruleSet === filter.ruleSet)
+    .filter((g) => {
+      const o = filter?.opponents ?? 'all';
+      return o === 'all' || g.players.some((p) => p.bot) === (o === 'bots');
+    })
     .filter((g) => Date.parse(g.finishedAt) >= from)
     .sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
 }
@@ -263,7 +271,12 @@ const TIERS: Record<BadgeId, number[]> = {
 };
 
 /** All badges with progress (all time, all rule sets). */
-export function computeBadges(summaries: readonly GameSummary[], accountId: string): Badge[] {
+export function computeBadges(
+  summaries: readonly GameSummary[],
+  accountId: string,
+  /** Season places from the server's rankings (phase 3.2); without them the badges come later. */
+  season?: { winner: number; podium: number },
+): Badge[] {
   const all = computeStats(summaries, accountId, { period: 'all', ruleSet: 'all' });
   const games = gamesOf(summaries, accountId);
   const me = (g: GameSummary) => g.players.findIndex((p) => p.accountId === accountId);
@@ -291,8 +304,8 @@ export function computeBadges(summaries: readonly GameSummary[], accountId: stri
     complete: wentOutIn.size,
     cleanGame: cleanGames,
     fairPlay: longestFair,
-    seasonWinner: 0,
-    seasonPodium: 0,
+    seasonWinner: season?.winner ?? 0,
+    seasonPodium: season?.podium ?? 0,
   };
   return (Object.keys(TIERS) as BadgeId[]).map((id) => {
     const tiers = TIERS[id];
@@ -301,7 +314,7 @@ export function computeBadges(summaries: readonly GameSummary[], accountId: stri
       tiers,
       value: values[id],
       reached: tiers.filter((t) => values[id] >= t).length,
-      ...(id === 'seasonWinner' || id === 'seasonPodium' ? { later: true } : {}),
+      ...(!season && (id === 'seasonWinner' || id === 'seasonPodium') ? { later: true } : {}),
     };
   });
 }

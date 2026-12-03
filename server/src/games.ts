@@ -9,12 +9,43 @@ import type { FastifyInstance, RouteShorthandOptions } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { Database } from './db';
 import { joinedGameOf } from './joins';
+import { seasonBadgeCounts } from './ranking';
 
 type GameSummary = play.GameSummary;
 
 export async function loadSummaries(db: Kysely<Database>, userId: string): Promise<GameSummary[]> {
   const rows = await db.selectFrom('games').select(['summary']).where('user_id', '=', userId).orderBy('finished_at').execute();
   return rows.map((r) => (typeof r.summary === 'string' ? JSON.parse(r.summary) : r.summary) as GameSummary);
+}
+
+/** Stores a finished game for each of `accounts` (once each) and records leaving (8.1). */
+export async function storeGame(
+  db: Kysely<Database>,
+  summary: GameSummary,
+  accounts: readonly string[],
+  uploadedBy: string | null,
+): Promise<void> {
+  const finished = new Date(summary.finishedAt);
+  for (const userId of accounts) {
+    await db
+      .insertInto('games')
+      .values({
+        user_id: userId,
+        client_game_id: summary.gameId,
+        finished_at: finished,
+        rule_set: summary.ruleSet,
+        summary: JSON.stringify(summary),
+        uploaded_by: uploadedBy,
+      })
+      .onConflict((oc) => oc.columns(['user_id', 'client_game_id']).doNothing())
+      .execute();
+  }
+  for (const p of summary.players) {
+    if (p.left && p.accountId && accounts.includes(p.accountId)) {
+      // Online: the server saw the player leave (counts for the leave mark).
+      await db.insertInto('leave_events').values({ user_id: p.accountId, game_id: summary.gameId, left_at: finished, online: true }).execute();
+    }
+  }
 }
 
 export async function gameRoutes(app: FastifyInstance, db: Kysely<Database>, authed: RouteShorthandOptions) {
@@ -109,12 +140,13 @@ export async function gameRoutes(app: FastifyInstance, db: Kysely<Database>, aut
   });
 
   app.get(`${API_PREFIX}/me/stats`, authed, async (req) => {
-    const q = req.query as { period?: string; ruleSet?: string };
+    const q = req.query as { period?: string; ruleSet?: string; opponents?: string };
     const period = StatsPeriod.catch('all').parse(q.period);
     const ruleSet = typeof q.ruleSet === 'string' && q.ruleSet.length <= 300 ? q.ruleSet : 'all';
     const userId = req.userId!;
     const summaries = await loadSummaries(db, userId);
-    const stats = play.computeStats(summaries, userId, { period, ruleSet });
+    const opponents = play.OPPONENT_FILTERS.find((o) => o === q.opponents) ?? 'all';
+    const stats = play.computeStats(summaries, userId, { period, ruleSet, opponents });
     // Names of other accounts in the statistics (head-to-head).
     const ids = stats.opponents.map((o) => o.accountId);
     const names = ids.length
@@ -124,7 +156,7 @@ export async function gameRoutes(app: FastifyInstance, db: Kysely<Database>, aut
       : {};
     return {
       stats,
-      badges: play.computeBadges(summaries, userId),
+      badges: play.computeBadges(summaries, userId, await seasonBadgeCounts(db, userId)),
       ruleSets: [...new Set(summaries.map((s) => s.ruleSet))].sort(),
       names,
     };

@@ -13,6 +13,7 @@
     faces = 'own',
     lang = 'de',
     label,
+    standsFor = null,
   }: {
     card: play.CardId | null;
     faceDown?: boolean;
@@ -21,6 +22,8 @@
     faces?: 'own' | 'classic';
     lang?: string;
     label?: string;
+    /** On the table: the card a joker stands for, shown on it (e.g. "7♥"). */
+    standsFor?: { suit: Suit; rank: string } | null;
   } = $props();
 
   const SUIT_LETTER: Record<Suit, string> = { clubs: 'C', spades: 'S', hearts: 'H', diamonds: 'D' };
@@ -48,6 +51,17 @@
   });
   const index = $derived(c && !c.joker ? (lang === 'de' ? (FACE_DE[c.rank!] ?? c.rank!) : c.rank!) : '');
   const symbol = $derived(c && !c.joker ? SYMBOL[c.suit!] : '★');
+  const stands = $derived.by(() => {
+    if (!c?.joker || !standsFor) return null;
+    const idx = lang === 'de' ? (FACE_DE[standsFor.rank] ?? standsFor.rank) : standsFor.rank;
+    const col =
+      colors === 'four'
+        ? FOUR[standsFor.suit]
+        : standsFor.suit === 'hearts' || standsFor.suit === 'diamonds'
+          ? 'var(--card-red)'
+          : 'var(--card-black)';
+    return { text: `${idx}${SYMBOL[standsFor.suit]}`, color: col };
+  });
   const isFace = $derived(!!c && !c.joker && ['J', 'Q', 'K'].includes(c.rank!));
 </script>
 
@@ -79,4 +93,7 @@
     {/if}
   {/if}
 </svg>
+{/if}
+{#if stands}
+  <span class="stands-for" style:color={stands.color} title={stands.text}>{stands.text}</span>
 {/if}

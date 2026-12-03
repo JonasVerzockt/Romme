@@ -1,10 +1,20 @@
 <script lang="ts">
-  import { play, type Suit } from '@romme/core';
+  import { meldSlots, slotColor, slotLabel } from '../meldSlots';
+  import LandscapeHint from '../components/LandscapeHint.svelte';
+  import { play } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import Confirm from '../components/Confirm.svelte';
+  import { turnErrorText } from '../turnText';
+  import CardCount from '../components/CardCount.svelte';
+  import PlacementPicker from '../components/PlacementPicker.svelte';
   import PlayingCard from '../components/PlayingCard.svelte';
+  import TableZoom from '../components/TableZoom.svelte';
   import TopBar from '../components/TopBar.svelte';
+  import { layoffItems, meldItems, type PlacementItem } from '../placement';
   import type { AppState } from '../state.svelte';
+  import { tick } from 'svelte';
+  import HandSortBar from '../components/HandSortBar.svelte';
+  import { dragSort } from '../dragSort';
 
   let { app, id }: { app: AppState; id: string } = $props();
 
@@ -20,8 +30,10 @@
   let mode = $state<'normal' | 'layoff' | 'take'>('normal');
   let message = $state<{ ok: boolean; text: string } | null>(null);
   let askChallenger = $state(false);
-  let askJokerEnd = $state<play.CardId[] | null>(null);
-  let askJokerSuit = $state<{ cards: play.CardId[]; choices: Record<number, Suit>[] } | null>(null);
+  /** Asks where a joker or an ace goes: the possible arrangements and what to do with the chosen one. */
+  let placement = $state<{ items: PlacementItem[]; pick: (i: number) => void } | null>(null);
+  /** Zoom mode at the table: which area is shown enlarged (null: off). */
+  let zoom = $state<string | null>(null);
   let confirmDelete = $state(false);
   let askLeave = $state(false);
   let leaveWho = $state<string | null>(null);
@@ -38,34 +50,53 @@
   }
 
   const name = (pid: string | null | undefined) => game?.players.find((p) => p.id === pid)?.name ?? '';
-  const KNOWN_ERRORS = new Set([
-    'table_cards_left',
-    'card_not_in_hand',
-    'no_card_to_discard',
-    'discard_pile_empty',
-    'discard_draw_not_allowed',
-    'joker_pickup_not_allowed',
-  ]);
-  const turnText = (code: string) =>
-    app.t('play.notAllowed', {
-      reason: KNOWN_ERRORS.has(code) ? app.t(`turnError.${code}` as MessageKey) : app.t('turnError.other', { code }),
-    });
+  const turnText = (code: string) => turnErrorText(app, code);
   const violationText = (v: play.Violation[]) =>
     v.map((x) => app.t(`violation.${x.code}` as MessageKey)).join('; ');
 
+  // ---- Computer opponents (3.8.0) ----
+  /** A bot is playing: the app makes its moves, people only watch. */
+  const botTurnNow = $derived(!!current?.bot && !!round && round.phase !== 'over');
+  const humans = $derived(game ? play.activePlayers(game).filter((p) => !p.bot) : []);
+  /** The only person on this device (with bots): no hand-over needed, the hand stays visible. */
+  const soloHuman = $derived(humans.length === 1 ? humans[0]! : null);
+  /** Whose hand is shown: the current player, or while a bot plays the only person at the device. */
+  const viewer = $derived(botTurnNow ? soloHuman : current);
+
   const preview = $derived.by(() => {
-    if (!game || !round || !current || round.phase !== 'play') return null;
+    if (!game || !round || !current || round.phase !== 'play' || botTurnNow) return null;
     try {
       return play.previewActions(game, current.id, staged);
     } catch {
       return null;
     }
   });
+  /** Own hand order is kept per game, round and player (3.6.0). */
+  const keyOf = (playerId: string) => `play:${id}:${round?.index ?? 0}:${playerId}`;
+  const handKey = $derived(viewer ? keyOf(viewer.id) : '');
   const hand = $derived.by(() => {
-    if (!round || !current) return [];
-    const cards = preview?.hand ?? round.hands[current.id] ?? [];
-    return play.sortHand(cards, app.handSort);
+    if (!round || !viewer) return [];
+    const cards = (viewer.id === current?.id ? preview?.hand : undefined) ?? round.hands[viewer.id] ?? [];
+    return app.arrangeHand(cards, handKey);
   });
+  // ---- Own hand order (3.6.0) ----
+  let focusedCard = $state<number | null>(null);
+  async function moveHand(from: number, to: number) {
+    const card = hand[from];
+    // Moving the button in the page loses its focus: give it back (keyboard use).
+    const hadFocus = !!handEl && handEl.contains(document.activeElement);
+    await app.moveHandCard(handKey, hand, from, to);
+    await tick();
+    if (card !== undefined && hadFocus) handEl?.querySelector<HTMLElement>(`[data-card="${card}"]`)?.focus();
+  }
+  function arrowMove(dir: -1 | 1) {
+    if (focusedCard === null) return;
+    const from = hand.indexOf(focusedCard);
+    const to = from + dir;
+    if (from >= 0 && to >= 0 && to < hand.length) void app.moveHandCard(handKey, hand, from, to);
+  }
+  let handEl = $state<HTMLElement | null>(null);
+
   const melds = $derived(preview?.melds ?? round?.melds ?? []);
   /** Robber rummy: cards taken from the table this turn, still to be laid again. */
   const bench = $derived(preview?.bench ?? []);
@@ -74,16 +105,29 @@
 
   // ---- Practice mode hints (9.14) ----
   const combos = $derived(practice && preview ? play.cardsInCombinations(preview.hand, rules) : new Set<number>());
+  const jokerCombos = $derived(practice && preview ? play.cardsInJokerCombinations(preview.hand, rules) : new Set<number>());
   const targets = $derived(practice && selected.length ? new Set(play.layoffTargets(melds, selected, rules)) : new Set<string>());
-  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null) : null);
+  const tip = $derived(practice && preview ? play.discardTip(preview.hand, round?.drawnFromDiscard ?? null, rules, melds) : null);
+  /** Cards of the hand that fit the table now (lay off or joker swap); only after coming out. */
+  const fitsTable = $derived.by(() => {
+    if (!practice || !preview || !round || !current || !(round.cameOut[current.id] || staged.some((a) => a.type === 'meld'))) return new Set<number>();
+    return new Set(preview.hand.filter((c) => play.layoffTargets(melds, [c], rules).length > 0));
+  });
   const contractHint = $derived.by(() => {
     if (!practice || !game || !round || !current || !preview || round.cameOut[current.id]) return null;
     const def = game.rounds[round.index]!;
     const req = play.requirementsOf(def);
     if (req === null) {
+      if (play.firstLapBlocksComeOut(game, round, current.id)) {
+        return play.canLayAllButOne(preview.hand, rules) ? app.t('hint.canComeOutLater') : app.t('hint.firstLap');
+      }
       return play.canLayAllButOne(preview.hand, rules) ? app.t('hint.canComeOut') : app.t('hint.handRoundNotYet');
     }
     const st = play.contractStatus(preview.hand, req, rules, game.options.exactContractLength);
+    // Rulebook 5: no coming out in the first lap (unless 9.12).
+    if (play.firstLapBlocksComeOut(game, round, current.id)) {
+      return st.canComeOut ? app.t('hint.canComeOutLater') : app.t('hint.firstLap');
+    }
     if (st.canComeOut) return app.t('hint.canComeOut');
     return app.t('hint.missing', {
       parts: req
@@ -91,10 +135,14 @@
         .join(', '),
     });
   });
+  /** Several people play on this device: name whose hand is shown instead of "your hand". */
+  const sharedDevice = $derived(humans.length > 1);
   const owners = $derived(game ? game.players.filter((p) => melds.some((m) => m.owner === p.id)) : []);
   // Practice mode: open cards, no hiding between turns.
   const showHand = $derived(
-    !!current && (revealedFor === current.id || !!game?.options.practiceMode) && round?.phase !== 'over',
+    !!current &&
+      (botTurnNow || revealedFor === current.id || !!game?.options.practiceMode || soloHuman?.id === current.id) &&
+      round?.phase !== 'over',
   );
 
   // Turn timer (9.3): runs while the hand is shown; on expiry the app plays the turn (4.1).
@@ -103,7 +151,7 @@
   const timerSecs = $derived(game?.options.turnTimerSeconds ?? 0);
   /** Changes only when a new turn starts (not on the draw), so the timer is not reset mid-turn. */
   const turnKey = $derived(
-    showHand && current && round ? `${round.index}:${current.id}:${round.turns[current.id]}:${round.log.length}` : null,
+    showHand && !botTurnNow && current && round ? `${round.index}:${current.id}:${round.turns[current.id]}:${round.log.length}` : null,
   );
   $effect(() => {
     const secs = timerSecs;
@@ -122,6 +170,12 @@
     return () => clearInterval(timer);
   });
   const secondsLeft = $derived(deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000)));
+  let alertedTimer = false;
+  $effect(() => {
+    const low = secondsLeft !== null && secondsLeft <= 10 && secondsLeft > 0;
+    if (low && !alertedTimer) app.notifyAlert('timer');
+    alertedTimer = low;
+  });
 
   async function timeout() {
     if (!game || !current) return;
@@ -137,6 +191,48 @@
   }
 
 
+  // The bot moves after BOT_STEP_MS: first the draw, then laying down and discarding.
+  const botKey = $derived(
+    botTurnNow && round && current && !askChallenger && !askLeave && !leaveWho
+      ? `${round.index}:${current.id}:${round.phase}:${round.log.length}:${round.turns[current.id]}`
+      : null,
+  );
+  let botBusy = false;
+  $effect(() => {
+    if (botKey === null) return;
+    const timer = setTimeout(() => void botStep(), play.BOT_STEP_MS);
+    return () => clearTimeout(timer);
+  });
+  async function botStep() {
+    const g = app.playGame(id);
+    if (botBusy || !g?.round || g.finished) return;
+    const p = g.players[g.round.current]!;
+    if (!p.bot || g.round.phase === 'over') return;
+    // A wrong turn before: the bots decide about a challenge before the next one draws.
+    if (challengeKey !== null && challengeKey !== challengeDecided && (await botChallenge(challengeKey))) return;
+    botBusy = true;
+    try {
+      if (g.round.phase === 'draw') await save(play.draw(g, p.id, play.botDraw(g, p.id, play.secureRandom), play.secureRandom));
+      else await save(play.playTurn(g, p.id, play.botTurn(g, p.id, play.secureRandom), new Date().toISOString()));
+      message = null;
+    } catch {
+      // Should not happen (every bot turn is checked); play on like the turn timer does.
+      try {
+        await save(play.autoTurn(g, p.id, play.secureRandom));
+      } catch {
+        // nothing more to do
+      }
+    } finally {
+      botBusy = false;
+    }
+  }
+  const botStatus = $derived.by(() => {
+    if (!botTurnNow || !current || !round) return '';
+    if (round.phase === 'play' && round.drawnFromDiscard !== null) return app.t('bot.tookDiscard', { name: current.name });
+    if (round.phase === 'play' && round.lastDrawn != null) return app.t('bot.drew', { name: current.name });
+    return app.t('bot.turn', { name: current.name });
+  });
+
   async function save(next: play.PlayGame) {
     await app.savePlay({ ...next, updatedAt: new Date().toISOString() });
     // A finished game goes to the statistics on the server (or waits for a connection).
@@ -147,11 +243,14 @@
     staged = [];
     selected = [];
     mode = 'normal';
-    askJokerEnd = null;
-    askJokerSuit = null;
+    placement = null;
   }
 
+  /** The card just drawn stays raised until it is tapped once. */
+  let drawnSeen = $state<play.CardId | null>(null);
+  const drawnCard = $derived(round?.phase === 'play' && round.lastDrawn != null && round.lastDrawn !== drawnSeen ? round.lastDrawn : null);
   function toggle(card: play.CardId) {
+    if (card === drawnCard) drawnSeen = card;
     message = null;
     selected = selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card];
   }
@@ -179,37 +278,31 @@
     }
   }
 
-  function layRun(spareAtStart?: boolean) {
-    const cards = askJokerEnd ?? selected;
-    askJokerEnd = null;
-    if (cards.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
-    const real = cards.filter((c) => !play.isJoker(c)).length;
-    const jokers = cards.length - real;
-    // Ask where a spare joker goes when it could be at either end.
-    if (spareAtStart === undefined && jokers > 0) {
-      const a = play.arrangeRun(cards, false);
-      const b = play.arrangeRun(cards, true);
-      if (a.join() !== b.join() && play.checkRun(a, { limitedRunLength: false }).ok) {
-        askJokerEnd = cards;
-        return;
-      }
+  /**
+   * One button for runs and sets: the cards decide which it is. Where a joker or an ace
+   * could go to more than one place (end of the run, ace low or high, suit of a joker in
+   * a set) the player is asked; the arrangement is shown with what each card stands for.
+   */
+  function lay() {
+    if (selected.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
+    const cards = [...selected];
+    const options = play.meldOptions(cards, rules);
+    const build = (o: play.MeldOption): play.TurnAction => ({
+      type: 'meld',
+      meld: { kind: o.kind, cards: o.cards, ...(o.jokerSuits ? { jokerSuits: o.jokerSuits } : {}) },
+    });
+    if (options.length === 0) {
+      // Not a valid combination: with automatic checking say so at once, otherwise lay it
+      // anyway – someone may challenge it (rulebook 4.1).
+      if (game?.options.autoValidation) return (message = { ok: false, text: app.t('play.noMeld') });
+      return stage(
+        play.guessKind(cards) === 'set'
+          ? { type: 'meld', meld: { kind: 'set', cards } }
+          : { type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(cards) } },
+      );
     }
-    stage({ type: 'meld', meld: { kind: 'run', cards: play.arrangeRun(cards, spareAtStart ?? false) } });
-  }
-
-  function laySet(jokerSuits?: Record<number, Suit>) {
-    const cards = askJokerSuit?.cards ?? selected;
-    askJokerSuit = null;
-    if (cards.length === 0) return (message = { ok: false, text: app.t('play.selectCards') });
-    if (!jokerSuits) {
-      const choices = play.jokerSuitChoices(cards);
-      if (choices.length > 1) {
-        askJokerSuit = { cards, choices };
-        return;
-      }
-      jokerSuits = choices[0];
-    }
-    stage({ type: 'meld', meld: { kind: 'set', cards, jokerSuits } });
+    if (options.length === 1) return stage(build(options[0]!));
+    placement = { items: meldItems(app, options), pick: (i) => ((placement = null), stage(build(options[i]!))) };
   }
 
   function startLayoff() {
@@ -228,7 +321,18 @@
       );
       if (i >= 0) return stage({ type: 'swap', swap: { meldId: meld.id, joker: meld.cards[i]!, card: selected[0]! } });
     }
-    const rules = { limitedRunLength: game.options.limitedRunLength };
+    const options = play.layoffOptions(meld, selected, rules);
+    const build = (o: play.LayoffOption): play.TurnAction => ({
+      type: 'layoff',
+      layoff: { meldId: meld.id, cards: o.cards, ...(o.atStart ? { atStart: true } : {}), ...(o.jokerSuits ? { jokerSuits: o.jokerSuits } : {}) },
+    });
+    if (options.length === 1) return stage(build(options[0]!));
+    if (options.length > 1) {
+      placement = { items: layoffItems(app, meld, options), pick: (i) => ((placement = null), stage(build(options[i]!))) };
+      return;
+    }
+    // Does not fit: with automatic checking say so, otherwise lay it anyway (challenge).
+    if (game.options.autoValidation) return (message = { ok: false, text: app.t('play.noLayoff') });
     if (meld.kind === 'run') {
       const cards = play.arrangeRun(selected);
       const atEnd = play.layOff(meld, { meldId: meld.id, cards }, rules).check.ok;
@@ -278,6 +382,31 @@
 
   const canChallenge = $derived(!!round?.lastTurn && !round.lastTurn.challenged && !game?.options.autoValidation);
 
+  // 4.0.0: computer opponents challenge wrong turns of people (only without automatic checking).
+  const challengeKey = $derived(
+    round?.lastTurn && canChallenge && round.lastTurn.violations.length > 0 && game?.players.some((p) => p.bot)
+      ? `${round.index}:${round.log.length}:${round.lastTurn.player}`
+      : null,
+  );
+  let challengeDecided = '';
+  $effect(() => {
+    const key = challengeKey;
+    if (key === null || key === challengeDecided) return;
+    const timer = setTimeout(() => void botChallenge(key), play.BOT_STEP_MS / 2);
+    return () => clearTimeout(timer);
+  });
+  /** Decides once per turn whether a bot challenges it; true if one did. */
+  async function botChallenge(key: string): Promise<boolean> {
+    if (challengeDecided === key) return false;
+    challengeDecided = key;
+    const g = app.playGame(id);
+    if (!g) return false;
+    const who = play.botChallenger(g, play.secureRandom);
+    if (!who) return false;
+    await doChallenge(who);
+    return true;
+  }
+
   async function doChallenge(challenger: string) {
     if (!game || !round?.lastTurn) return;
     askChallenger = false;
@@ -286,9 +415,10 @@
     await save(next);
     revealedFor = null;
     resetTurnUi();
+    const byBot = game.players.find((p) => p.id === challenger)?.bot ? `${app.t('bot.challenges', { name: name(challenger) })} ` : '';
     message = result.wrong
-      ? { ok: false, text: `${app.t('play.challengeWrong', { name: name(player) })} (${violationText(result.violations)})` }
-      : { ok: true, text: app.t('play.challengeRight', { name: name(player) }) };
+      ? { ok: false, text: `${byBot}${app.t('play.challengeWrong', { name: name(player) })} (${violationText(result.violations)})` }
+      : { ok: true, text: `${byBot}${app.t('play.challengeRight', { name: name(player) })}` };
   }
 
   async function nextRound() {
@@ -345,7 +475,11 @@
     {#if message}
       <p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>
     {/if}
+    {#if botStatus}
+      <p class="banner ok bot-status" role="status">{botStatus}</p>
+    {/if}
 
+    <LandscapeHint {app} cards={hand.length} />
     <div class="others">
       {#each game.players as p, i (p.id)}
         <span class:current={i === round.current} class:left={p.leftInRound !== undefined}>
@@ -353,7 +487,7 @@
           {#if p.leftInRound !== undefined}
             {app.t('play.hasLeft')}
           {:else}
-            {app.t('play.cards', { n: (p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0 })}{round
+            <CardCount {app} n={(p.id === current.id && preview ? preview.hand.length : round.hands[p.id]?.length) ?? 0} />{round
               .cameOut[p.id]
               ? ` · ${app.t('play.out')}`
               : ''}
@@ -403,13 +537,13 @@
     {:else}
       <section class="table" aria-label={app.t('play.drawPile')}>
         <div class="piles">
-          <button class="pile" disabled={round.phase !== 'draw'} onclick={() => doDraw('pile')} aria-label={app.t('play.drawPile')}>
+          <button class="pile" disabled={round.phase !== 'draw' || botTurnNow} onclick={() => doDraw('pile')} aria-label={app.t('play.drawPile')}>
             <div class="pc"><PlayingCard card={null} faceDown /></div>
             <span class="pilecount">{round.drawPile.length}</span>
           </button>
           <button
             class="pile"
-            disabled={round.phase !== 'draw' || round.discardPile.length === 0}
+            disabled={round.phase !== 'draw' || botTurnNow || round.discardPile.length === 0}
             onclick={() => doDraw('discard')}
             aria-label={app.t('play.discardPile')}
           >
@@ -420,16 +554,18 @@
             {/if}
             <span class="pilecount">{app.t('play.discardPile')}</span>
           </button>
+          <button class="secondary zoom-open" onclick={() => (zoom = 'all')}>🔍 {app.t('zoom.open')}</button>
         </div>
+        <div class="table-melds">
         {#each owners as owner (owner.id)}
-          <div class="who">{owner.name}</div>
+          <div class="who">{owner.name}<button class="link zoom-player" aria-label={app.t('zoom.player', { name: owner.name })} onclick={() => (zoom = owner.id)}>🔍</button></div>
           <div class="melds">
             {#each melds.filter((m) => m.owner === owner.id) as meld (meld.id)}
               {#if mode === 'take'}
                 <div class="meld takeable">
-                  {#each meld.cards as c (c)}
+                  {#each meld.cards as c, i (c)}
                     <button class="pc small" onclick={() => takeCard(meld, c)} aria-label={app.t('play.takeCard')}>
-                      <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
+                      <PlayingCard card={c} standsFor={meld.faces[i] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
                     </button>
                   {/each}
                 </div>
@@ -441,19 +577,26 @@
                   disabled={mode !== 'layoff'}
                   onclick={() => pickMeld(meld)}
                 >
-                  {#each meld.cards as c (c)}
-                    <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                  {#each meldSlots(meld) as slot ('free' in slot ? `free-${slot.free}` : slot.card)}
+                    {#if 'free' in slot}
+                      <div class="pc small free-slot" aria-label={app.t('play.freeSlot', { card: slotLabel(slot, app.lang) })}>
+                        <span style:color={slotColor(slot.free, app.cardColors)}>{slotLabel(slot, app.lang)}</span>
+                      </div>
+                    {:else}
+                      <div class="pc small"><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                    {/if}
                   {/each}
                 </button>
               {/if}
             {/each}
           </div>
         {/each}
+        </div>
       </section>
 
       {#if bench.length}
         <div class="handbar"><span>{app.t('play.bench', { n: bench.length })}</span></div>
-        <div class="hand bench">
+        <div class="hand bench" style:--n={bench.length}>
           {#each bench as c (c)}
             <button class="pc" class:sel={selected.includes(c)} aria-pressed={selected.includes(c)} onclick={() => toggle(c)}>
               <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
@@ -463,83 +606,69 @@
       {/if}
 
       {#if practice}
-        {#each play.activePlayers(game).filter((p) => p.id !== current.id) as p (p.id)}
+        {#each play.activePlayers(game).filter((p) => p.id !== viewer?.id) as p (p.id)}
           <div class="handbar"><span>{app.t('play.openHand', { name: p.name })}</span></div>
           <div class="hand open-hand">
-            {#each play.sortHand(round.hands[p.id] ?? [], app.handSort) as c (c)}
+            {#each app.arrangeHand(round.hands[p.id] ?? [], keyOf(p.id)) as c (c)}
               <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
             {/each}
           </div>
         {/each}
       {/if}
 
+      {#if viewer}
       <div class="handbar">
-        <span>{app.t('play.yourHand', { n: hand.length })}</span>
-        <span>
-          {app.t('play.sort')}:
-          <button class="link" aria-pressed={app.handSort === 'suit'} onclick={() => app.setHandSort('suit')}>{app.t('play.sortSuit')}</button>
-          ·
-          <button class="link" aria-pressed={app.handSort === 'rank'} onclick={() => app.setHandSort('rank')}>{app.t('play.sortRank')}</button>
-        </span>
+        <span>{sharedDevice ? app.t('play.handOf', { name: viewer.name, n: hand.length }) : app.t('play.yourHand', { n: hand.length })}</span>
+        <HandSortBar {app} canMove={focusedCard !== null && hand.includes(focusedCard)} onArrow={arrowMove} />
       </div>
-      <div class="hand">
+      <div class="hand" style:--n={hand.length} bind:this={handEl} use:dragSort={{ onMove: moveHand }}>
         {#each hand as c (c)}
           <button
             class="pc"
+            data-card={c}
+            onfocus={() => (focusedCard = c)}
             class:sel={selected.includes(c)}
             class:combo={combos.has(c)}
+            class:combo-joker={jokerCombos.has(c)}
+            class:drawn={c === drawnCard && !selected.includes(c)}
             class:tip={tip === c}
+            class:fits={fitsTable.has(c)}
             aria-pressed={selected.includes(c)}
-            disabled={round.phase !== 'play'}
-            onclick={() => toggle(c)}
+            aria-disabled={round.phase !== 'play' || botTurnNow}
+            onclick={() => round.phase === 'play' && !botTurnNow && toggle(c)}
           >
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>
         {/each}
       </div>
+      {/if}
 
-      {#if practice && round.phase === 'play'}
+      {#if practice && round.phase === 'play' && !botTurnNow}
         <div class="practice-hints">
           {#if contractHint}<p>💡 {contractHint}</p>{/if}
-          {#if combos.size}<p>💡 {app.t('hint.combos')}</p>{/if}
-          {#if tip !== null}<p>💡 {app.t('hint.discard')}</p>{/if}
-          {#if selected.length && targets.size}<p>💡 {app.t('hint.targets')}</p>{/if}
+          <ul class="legend" aria-label={app.t('hint.legend')}>
+            {#if combos.size}<li><span class="swatch combo" aria-hidden="true"></span>{app.t('hint.combos')}</li>{/if}
+            {#if jokerCombos.size}<li><span class="swatch combo-joker" aria-hidden="true"></span>{app.t('hint.combosJoker')}</li>{/if}
+            {#if tip !== null}<li><span class="swatch tip" aria-hidden="true"></span>{app.t('hint.discard')}</li>{/if}
+            {#if fitsTable.size}<li><span class="swatch fits" aria-hidden="true"></span>{app.t('hint.fitsTable')}</li>{/if}
+            {#if selected.length}<li><span class="swatch sel" aria-hidden="true"></span>{app.t('hint.selected')}</li>{/if}
+            {#if selected.length && targets.size}<li><span class="swatch target" aria-hidden="true"></span>{app.t('hint.targets')}</li>{/if}
+            {#if mode === 'layoff' || mode === 'take'}<li><span class="swatch pick" aria-hidden="true"></span>{app.t(mode === 'take' ? 'hint.takeable' : 'hint.pickable')}</li>{/if}
+          </ul>
         </div>
       {/if}
 
-      {#if round.phase === 'draw'}
+      {#if botTurnNow}
+        <!-- the bot plays -->
+      {:else if round.phase === 'draw'}
         <p class="hint">{app.t('play.drawHint')}</p>
       {:else if round.turns[current.id] === 0 && round.discardPile.length === 0}
         <p class="hint">{app.t('play.firstTurnHint')}</p>
       {/if}
 
-      {#if askJokerEnd}
-        <div class="ask">
-          <p>{app.t('play.jokerWhere')}</p>
-          <div class="row wrap">
-            <button class="secondary" onclick={() => layRun(true)}>{app.t('play.jokerStart')}</button>
-            <button class="secondary" onclick={() => layRun(false)}>{app.t('play.jokerEnd')}</button>
-            <button class="link" onclick={() => (askJokerEnd = null)}>{app.t('play.cancel')}</button>
-          </div>
-        </div>
-      {:else if askJokerSuit}
-        <div class="ask">
-          <p>{app.t('play.jokerSuit')}</p>
-          <div class="row wrap">
-            {#each askJokerSuit.choices as choice, i (i)}
-              <button class="secondary" onclick={() => laySet(choice)}>
-                {Object.values(choice)
-                  .map((s) => ({ clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' })[s])
-                  .join(' ')}
-              </button>
-            {/each}
-            <button class="link" onclick={() => (askJokerSuit = null)}>{app.t('play.cancel')}</button>
-          </div>
-        </div>
-      {:else if round.phase === 'play'}
+      {#if round.phase === 'play' && !botTurnNow}
         <div class="actions row wrap">
-          <button class="secondary" onclick={() => layRun()}>{app.t('play.layRun')}</button>
-          <button class="secondary" onclick={() => laySet()}>{app.t('play.laySet')}</button>
+          <button class="secondary" onclick={lay}>{app.t('play.lay')}</button>
           <button class="secondary" class:active={mode === 'layoff'} onclick={startLayoff}>{app.t('play.layOff')}</button>
           {#if game.options.robberRummy}
             <button class="secondary" class:active={mode === 'take'} onclick={startTake}>{app.t('play.take')}</button>
@@ -582,6 +711,21 @@
       <button class="link delete-play" onclick={() => (confirmDelete = true)}>{app.t('play.delete')}</button>
     </div>
   </main>
+{/if}
+
+{#if placement}
+  <PlacementPicker {app} items={placement.items} onpick={(i) => placement?.pick(i)} oncancel={() => (placement = null)} />
+{/if}
+
+{#if zoom !== null && round}
+  <TableZoom
+    {app}
+    owners={game?.players.map((p) => ({ id: p.id, name: p.name })) ?? []}
+    {melds}
+    discardTop={round.discardPile.at(-1) ?? null}
+    bind:area={zoom}
+    onclose={() => (zoom = null)}
+  />
 {/if}
 
 {#if leaveWho}

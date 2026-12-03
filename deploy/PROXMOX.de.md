@@ -56,6 +56,7 @@ BASE=https://raw.githubusercontent.com/JonasVerzockt/Romme/beta/deploy
 curl -fsSLO $BASE/docker-compose.yml
 curl -fsSL  $BASE/.env.example -o .env
 curl -fsSLO $BASE/backup.sh && chmod 700 backup.sh
+curl -fsSLO $BASE/update.sh && chmod 700 update.sh
 nano .env
 ```
 
@@ -107,16 +108,78 @@ Erwartet: `{"status":"ok","database":"ok"}`. Wer `http://` statt `https://` eint
 
 - **DNS:** `romme.jonasverzocktserver.de` zeigt auf deine öffentliche IP.
 - **Router/Firewall:** Port **7843/TCP** an die IP des Containers weiterleiten.
+- **Benachrichtigungen (ab 3.3.0):** Der Server schickt sie per HTTPS (ausgehend) an die Push-Dienste der Browser bzw. an die UnifiedPush-Server der Spieler (z. B. ntfy.sh). Ausgehendes HTTPS muss also erlaubt sein – eingehend ist nichts zusätzlich nötig.
+
+### IPv6
+
+1. **Proxmox:** Container → **Network → net0 → Edit** → IPv6 „Static“, Adresse mit Präfix
+   (z. B. `2a01:db8::248/64`) und IPv6-Gateway eintragen, Container neu starten
+   (`ip6=`/`gw6=` in der [pct-Doku](https://pve.proxmox.com/pve-docs/pct.1.html)).
+   Die Netzwerkeinstellungen des Containers verwaltet Proxmox – nicht von Hand in
+   `/etc/network/interfaces` eintragen.
+   **Wichtig:** IPv4 dann ebenfalls **statisch** setzen (nicht „DHCP“). Mit IPv4 per
+   DHCP und IPv6 statisch fasst ifupdown2 (Debian 13) beide Einträge zusammen,
+   behandelt die Schnittstelle als DHCP und setzt die IPv6-Adresse nicht –
+   im Log steht dann `dhclient -6 … failed`
+   ([Quellcode ifupdown2, address.py/dhcp.py](https://sources.debian.org/src/ifupdown2/3.0.0-1.3/ifupdown2/addons/)).
+2. Prüfen: `ip -6 addr show eth0`, `ping -6 -c 3 one.one.one.one`.
+3. **Docker:** nichts zu tun. Ohne Host-IP im Port-Eintrag nimmt Docker auch
+   Verbindungen auf `[::]:7843` an und leitet sie an den (IPv4-)Container weiter
+   ([Docker-Doku](https://docs.docker.com/engine/network/port-publishing/)).
+   Prüfen: `ss -ltnp | grep 7843` zeigt auch `[::]:7843`.
+4. **DNS:** AAAA-Eintrag für die Domain auf die IPv6-Adresse.
+5. **Firewall:** Bei IPv6 gibt es keine Portweiterleitung – eingehendes TCP 7843 zur
+   IPv6-Adresse in Router/Provider- und ggf. Proxmox-Firewall freigeben.
+6. Test von außen: `curl -6 https://romme.jonasverzocktserver.de:7843/health`
+
+In den Apps und im Browser ist nichts einzustellen: Sobald es den AAAA-Eintrag gibt,
+nehmen sie von selbst IPv6, wenn es funktioniert, sonst IPv4 („Happy Eyeballs“,
+[RFC 8305](https://www.rfc-editor.org/rfc/rfc8305)).
+
+### Benachrichtigungen und eigener ntfy-Server (optional, ab 3.3.0)
+
+- **Kontakt für die Push-Dienste:** In `.env` `ROMME_PUSH_CONTACT=mailto:deine@adresse`
+  (oder ein `https://`-Link) setzen. Browser-Push-Dienste verlangen eine Kontaktangabe
+  ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)). Leer: deine `ROMME_PRIVACY_URL`,
+  sonst die Projektseite.
+- **Android-App:** Benachrichtigungen kommen über **UnifiedPush**, ohne Google. Die
+  Spieler brauchen dafür eine Verteiler-App wie **ntfy**; ohne eigene Einstellung nutzt
+  sie den öffentlichen Server ntfy.sh – dafür musst du nichts tun.
+- **Eigener ntfy-Server** (dann laufen auch die Benachrichtigungen über deinen Server):
+  ntfy ([Doku](https://docs.ntfy.sh/), Apache-2.0) steht als optionaler Dienst in der
+  `docker-compose.yml` und nutzt dasselbe Zertifikat auf einem zweiten Port.
+  1. In `.env`: `NTFY_BASE_URL=https://romme.jonasverzocktserver.de:7844`
+     (optional `NTFY_PORT=7844`).
+  2. Starten: `docker compose --profile ntfy up -d`
+  3. Router/Firewall: Port **7844/TCP** wie 7843 freigeben (IPv4-Weiterleitung, IPv6).
+  4. Prüfen: `curl https://romme.jonasverzocktserver.de:7844/v1/health` (Health-Check-Adresse aus der ntfy-Doku).
+  5. Auf dem Handy in der ntfy-App deinen Server als eigenen Server eintragen – laut
+     [ntfy-Doku](https://docs.ntfy.sh/subscribe/phone/) kann man für UnifiedPush den eigenen
+     Server wählen.
+  Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
+  Ein erneuertes Zertifikat übernimmt ntfy von selbst: Der Dienst prüft die Zertifikatsdatei
+  alle 5 Sekunden und startet ntfy bei einer Änderung im Container kurz neu (ntfy selbst liest
+  das Zertifikat nur beim Start).
 
 ## 7. Updates (bewusst, nicht automatisch)
 
 ```bash
-cd /opt/romme
-./backup.sh                          # vorher sichern
-docker compose pull
-docker compose up -d
-docker compose logs --tail 50 server # Migrationen laufen beim Start automatisch
+/opt/romme/update.sh
 ```
+
+Das Skript (`deploy/update.sh`) erledigt alles der Reihe nach und bricht beim ersten Fehler ab:
+
+1. Datenbank sichern (`backup.sh`).
+2. Die zu `ROMME_VERSION` passende `docker-compose.yml` holen – `beta` → Branch `beta`,
+   `latest` → Branch `main`, feste Version wie `3.4.0` → Tag `v3.4.0`; die alte bleibt als
+   `docker-compose.yml.alt`.
+3. Konfiguration prüfen; passt sie nicht zu deiner `.env`, wird die alte Datei zurückgelegt.
+4. Neue Images holen und starten – mit ntfy, wenn `NTFY_BASE_URL` gesetzt ist.
+5. Bis zu 60 Sekunden warten, bis Server (und ntfy) antworten; Migrationen laufen beim Start automatisch.
+6. Status und Logs zeigen, am Ende „Done“ oder „WARNING“.
+
+Ohne Skript, von Hand: `./backup.sh`, dann `docker compose --profile ntfy pull` und
+`docker compose --profile ntfy up -d` (ohne ntfy jeweils ohne `--profile ntfy`).
 
 Neue Versionen und Änderungen: GitHub-Releases des Projekts.
 
@@ -172,6 +235,50 @@ docker compose exec server romme-admin set-owner bako-tiru-57
   `show-owner`, entfernen: `remove-owner`.
 - Haben andere Konten den Namen schon vorher benutzt, listet der Befehl sie auf; sie
   behalten ihn, bis sie ihn ändern. Das Abzeichen unterscheidet dich trotzdem.
+
+### Crossplay: mit anderen Rommé-Servern spielen (optional, ab 3.5.0)
+
+Spieler deines Servers können sich mit ihrem eigenen Konto an Tische **anderer**
+Rommé-Server setzen – und umgekehrt. Das geht nur zwischen Servern, die sich gegenseitig
+vertrauen. Ohne `ROMME_PUBLIC_URL` ist Crossplay aus.
+
+1. In `/opt/romme/.env` die öffentliche Adresse deines Servers eintragen (genau so, wie
+   die Apps ihn erreichen) und neu starten:
+
+   ```bash
+   ROMME_PUBLIC_URL=https://romme.example.de:7843
+   ```
+
+   ```bash
+   docker compose up -d
+   docker compose exec server romme-admin show-identity
+   ```
+
+   `show-identity` zeigt die Kennung (`romme.example.de:7843`) und den **Fingerabdruck**
+   des Server-Schlüssels. Der Schlüssel wird beim ersten Start erzeugt und in der Datenbank
+   gespeichert (also im Backup enthalten).
+2. Partnerserver eintragen – **beide** Betreiber machen das für den jeweils anderen:
+
+   ```bash
+   docker compose exec server romme-admin trust-add romme.partner.de:7843
+   docker compose exec server romme-admin trust-list
+   docker compose exec server romme-admin trust-remove romme.partner.de:7843
+   ```
+
+   `trust-add` ruft den Schlüssel des Partners ab und zeigt dessen Fingerabdruck.
+   **Vergleiche ihn auf einem anderen Weg** (Telefon, Messenger) mit dem, was der andere
+   Betreiber bei `show-identity` sieht.
+3. Optional allen Servern der öffentlichen Liste
+   [`servers.json`](../servers.json) vertrauen: `ROMME_TRUST_PUBLIC_LIST=true`. Der Server
+   prüft dabei den Fingerabdruck jedes Eintrags. In die Liste kommt man per Pull-Request
+   auf GitHub (Name, Adresse, Fingerabdruck, optional Sprache und Region).
+
+So funktioniert es: Dein Server stellt seinen Spielern einen kurzlebigen (5 Minuten),
+signierten Ausweis nur für Partnerserver aus. Der andere Server prüft ihn mit deinem
+öffentlichen Schlüssel (`/.well-known/romme`). Nach der Partie schickt er das Ergebnis
+signiert (RFC 9421) an die Heimserver der Spieler – es zählt für Statistik und Abzeichen,
+aber **nicht** für die Ranglisten. Tische eröffnen, suchen und Freunde bleiben auf dem
+eigenen Server. Ergänze die Datenschutzerklärung um den Crossplay-Abschnitt der Vorlage.
 
 ## 10. Fehlersuche
 

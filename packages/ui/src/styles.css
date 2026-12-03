@@ -26,6 +26,8 @@
   --table: #2f6b4f;
   --table-text: #ffffff;
   --select: #e0a400;
+  /* Practice hint: where the selection fits on the table (Okabe-Ito sky blue). */
+  --target: #56b4e9;
   color-scheme: light dark;
 }
 
@@ -897,6 +899,47 @@ input[type='password'] {
   width: 44px;
   height: 63px;
 }
+/* Free place in a set: where the missing suit can be laid off. */
+.pc.free-slot {
+  display: flex;
+  align-items: center;
+  /* Label at the left edge, vertically centred: stays visible when cards overlap. */
+  justify-content: flex-start;
+  padding-left: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+  border: 2px dashed rgba(255, 255, 255, 0.75);
+}
+.pc.free-slot span {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--card-face, #fff);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.meld .pc.free-slot + .pc,
+.meld .pc + .pc.free-slot {
+  margin-left: 3px;
+}
+/* A joker on the table shows the card it stands for (e.g. the missing ♥ of a set). */
+.pc {
+  position: relative;
+}
+.stands-for {
+  position: absolute;
+  left: 2px;
+  bottom: 3px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--card-face, #fff);
+  border: 1.5px solid currentColor;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.15;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 2;
+}
 .pc.empty {
   box-shadow: none;
   border: 2px dashed rgba(255, 255, 255, 0.5);
@@ -1059,6 +1102,47 @@ input[type='password'] {
 }
 .timer.urgent {
   color: var(--accent);
+  animation: pulse 1s ease-in-out infinite;
+}
+.card-count {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--muted, #888);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.card-count.low {
+  background: #e69f00;
+  color: #000;
+}
+.card-count.last {
+  background: #d55e00;
+  color: #fff;
+  animation: pulse 1.2s ease-in-out 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-count.last { animation: none; }
+}
+.your-turn {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font-weight: 700;
+  text-align: center;
+  animation: pulse 1.6s ease-in-out 3;
+}
+@keyframes pulse {
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .timer.urgent,
+  .your-turn { animation: none; }
 }
 
 /*
@@ -1125,7 +1209,7 @@ input[type='password'] {
   margin-left: -24px;
 }
 .meld.hint {
-  outline: 3px solid var(--select);
+  outline: 3px solid var(--target);
   outline-offset: 3px;
 }
 .hand.bench {
@@ -1138,6 +1222,16 @@ input[type='password'] {
 .hand.open-hand .pc + .pc {
   margin-left: -26px;
 }
+/* The card just drawn: raised by a fifth of its height until it is tapped. */
+.hand .pc.drawn {
+  transform: translateY(-20%);
+}
+.pc.combo-joker,
+.swatch.combo-joker {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(255, 200, 0, 0.18) 6px 12px);
+}
 .pc.combo {
   outline: 2px dashed var(--primary);
   outline-offset: 2px;
@@ -1146,9 +1240,72 @@ input[type='password'] {
   outline: 3px dotted var(--accent);
   outline-offset: 2px;
 }
+/* Practice hint: this card fits a combination on the table (blue dot, like the target frame). */
+.pc.fits {
+  position: relative;
+}
+.pc.fits::after,
+.swatch.fits::after {
+  content: '';
+  position: absolute;
+  /* Left edge, vertically centred: in the hand only the left strip of a card is visible. */
+  top: 50%;
+  left: 3px;
+  transform: translateY(-50%);
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--target);
+  box-shadow: 0 0 0 2px #fff;
+}
+.swatch.fits {
+  position: relative;
+  outline: 1px solid var(--muted);
+}
 .practice-hints p {
   margin: 0.2rem 0;
   font-size: 0.9rem;
+}
+/* Legend: each frame of the practice hints with its meaning. */
+.practice-hints .legend {
+  list-style: none;
+  padding: 0;
+  margin: 0.2rem 0;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.practice-hints .legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.swatch {
+  flex: none;
+  width: 1.1rem;
+  height: 1.5rem;
+  border-radius: 3px;
+  background: #fff;
+}
+.swatch.combo {
+  outline: 2px dashed var(--primary);
+  outline-offset: 2px;
+}
+.swatch.tip {
+  outline: 3px dotted var(--accent);
+  outline-offset: 2px;
+}
+.swatch.sel {
+  box-shadow: 0 0 0 3px var(--select);
+}
+.swatch.pick {
+  outline: 3px dashed var(--select);
+  outline-offset: 2px;
+}
+.swatch.target {
+  outline: 3px solid var(--target);
+  outline-offset: 3px;
+  background: transparent;
 }
 
 /* ---- Statistics ---- */
@@ -1262,4 +1419,422 @@ input[type='password'] {
   border-radius: var(--radius);
   background: #000;
   object-fit: cover;
+}
+
+/* Online play (3.0) */
+.seats {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.8rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.others > span {
+  position: relative;
+}
+.bubble {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 5;
+  white-space: nowrap;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.8rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  font-size: 0.9rem;
+  animation: bubble-in 0.2s ease-out;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: 0.8rem;
+  top: -0.35rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  background: inherit;
+  border-left: inherit;
+  border-top: inherit;
+  transform: rotate(45deg);
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.3rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}
+.quick-menu .emoji {
+  font-size: 1.3rem;
+  min-width: 2.8rem;
+}
+
+/* Rankings (3.2) */
+.ranking tr.me td {
+  font-weight: 700;
+  background: var(--surface-2);
+}
+.ping {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ping.slow {
+  color: var(--warn-text);
+}
+.ping.bad {
+  color: var(--error-text);
+  font-weight: 700;
+}
+.lobby .card > button {
+  margin-right: 0.7rem;
+}
+.seats li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+.seats .ready-mark {
+  font-weight: 700;
+}
+.seats .seat-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.6rem;
+}
+
+/* Friends (3.4) */
+.friend-status {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.friend-status.online,
+.friend-status.waiting,
+.friend-status.playing {
+  color: var(--primary);
+  font-weight: 700;
+}
+.friend-status.online::before,
+.friend-status.waiting::before,
+.friend-status.playing::before {
+  content: '● ';
+}
+
+/* Automatic search (3.5) */
+.counts {
+  border: 0;
+  padding: 0;
+  margin: 0.4rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+}
+.counts legend {
+  margin-bottom: 0.3rem;
+}
+.ask.found {
+  border: 2px solid var(--primary);
+}
+
+/*
+ * Game screens adapt to every screen (3.4.0):
+ * - the card size follows width and height (clamp), bigger on tablets, smaller on low landscape phones;
+ * - the hand overlaps only as much as needed (number of cards --n against the hand's own width, cqw);
+ * - wide screens (wider than 4:3) use the full width with the piles beside the melds.
+ */
+.content.play {
+  --card-w: clamp(40px, min(15vw, 15dvh), 96px);
+  --card-h: calc(var(--card-w) * 1.4375);
+}
+.content.play .pc {
+  width: var(--card-w);
+  height: var(--card-h);
+}
+.content.play .pc.small {
+  width: calc(var(--card-w) * 0.69);
+  height: calc(var(--card-h) * 0.69);
+}
+.content.play .meld .pc + .pc {
+  margin-left: calc(var(--card-w) * -0.375);
+}
+.content.play .hand {
+  container-type: inline-size;
+  /* Room for the drawn card, raised by a fifth of its height (the row scrolls sideways, so
+     anything above its padding would be cut off). */
+  padding-top: calc(var(--card-h) * 0.2 + 6px);
+}
+.content.play .hand:not(.open-hand) .pc + .pc {
+  /* Spread the cards over the width; at most ~62 % covered, at least a small gap. */
+  margin-left: clamp(
+    calc(var(--card-w) * -0.62),
+    calc((100cqw - var(--n, 13) * var(--card-w)) / max(var(--n, 13) - 1, 1)),
+    6px
+  );
+}
+@media (min-aspect-ratio: 4/3) {
+  .app:has(.content.play) {
+    max-width: min(100%, 1400px);
+  }
+  .content.play .table {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+  .content.play .table .piles {
+    flex: none;
+  }
+  .content.play .table-melds {
+    flex: 1;
+    min-width: 0;
+  }
+  .content.play .table-melds .who:first-child {
+    margin-top: 0;
+  }
+}
+/* Low screens (phones in landscape): compact bars and gaps. */
+@media (max-height: 520px) {
+  .app:has(.content.play) .topbar {
+    min-height: calc(40px + env(safe-area-inset-top));
+    padding-block: 0.1rem;
+  }
+  .content.play {
+    gap: 0.4rem;
+    padding: 0.4rem max(1rem, env(safe-area-inset-left)) 0.6rem;
+  }
+  .content.play .table {
+    padding: 0.4rem 0.75rem;
+  }
+  /* Draw and discard pile as small cards: the hand gets the height. */
+  .content.play .piles .pc {
+    width: calc(var(--card-w) * 0.69);
+    height: calc(var(--card-h) * 0.69);
+  }
+  .content.play .hand {
+    padding-top: calc(var(--card-h) * 0.2 + 4px);
+    padding-bottom: 2px;
+  }
+  .content.play .actions button {
+    min-height: 40px;
+    padding-block: 0.3rem;
+  }
+}
+
+/* Hint in portrait when the cards would have to overlap a lot – landscape gives them more room. */
+.landscape-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.landscape-hint span {
+  flex: 1;
+  min-width: 12rem;
+}
+
+/* Public server list in the settings (3.6). */
+.server-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.server-list li {
+  justify-content: space-between;
+  align-items: center;
+}
+.server-list .badge {
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 0.6rem;
+  font-size: 0.8em;
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+}
+
+/* One button for runs and sets: pick where a joker or ace goes (3.5.3). */
+.placement-list {
+  display: grid;
+  gap: 0.5rem;
+}
+.placement-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+}
+.placement-cards {
+  display: flex;
+  flex-wrap: wrap;
+  padding-left: 0.1rem;
+}
+.placement-cards .pc + .pc {
+  margin-left: -16px;
+}
+.placement-caption {
+  font-weight: 700;
+}
+
+/* Zoom mode at the table (3.5.3): one area in big cards. */
+.zoom-open {
+  align-self: flex-end;
+  margin-left: auto;
+  min-height: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+}
+.who .zoom-player {
+  min-height: 0;
+  padding: 0 0.35rem;
+  margin-left: 0.35rem;
+  color: inherit;
+  opacity: 0.85;
+  line-height: 1.4;
+}
+.zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--table);
+  color: var(--table-text);
+  --zw: 96px;
+}
+.zoom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: calc(0.5rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
+  background: rgba(0, 0, 0, 0.3);
+}
+.zoom-areas,
+.zoom-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.zoom-bar button {
+  min-height: 40px;
+}
+.zoom-bar button[aria-pressed='true'] {
+  outline: 3px solid var(--select);
+}
+.zoom-body {
+  flex: 1;
+  overflow: auto;
+  padding: 0.5rem max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+.zoom .pc,
+.zoom .pc.small {
+  width: var(--zw);
+  height: calc(var(--zw) * 1.4375);
+  border-radius: calc(var(--zw) * 0.11);
+}
+.zoom .meld .pc + .pc {
+  margin-left: calc(var(--zw) * -0.375);
+}
+.zoom .meld .pc.free-slot + .pc,
+.zoom .meld .pc + .pc.free-slot {
+  margin-left: calc(var(--zw) * 0.05);
+}
+.zoom .stands-for {
+  font-size: calc(var(--zw) * 0.2);
+  left: calc(var(--zw) * 0.03);
+  bottom: calc(var(--zw) * 0.05);
+}
+.zoom .pc.free-slot span {
+  font-size: calc(var(--zw) * 0.2);
+}
+.zoom .who {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 1rem 0 0.5rem;
+}
+.zoom .who:first-child {
+  margin-top: 0.25rem;
+}
+.zoom .melds {
+  gap: calc(var(--zw) * 0.2) calc(var(--zw) * 0.3);
+}
+.zoom-empty {
+  margin: 2rem 0;
+  text-align: center;
+  opacity: 0.85;
+}
+
+/* Own hand order (3.6.0): dragging a card. */
+.content.play .hand .pc {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.hand .pc[aria-disabled='true'] {
+  cursor: default;
+}
+.hand .pc.dragging {
+  transform: translate(var(--drag-x, 0px), -20%); /* as high as the drawn card: more would be cut off */
+  z-index: 5;
+  transition: none;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+.hand.sorting {
+  cursor: grabbing;
+}
+.hand .pc.drop-before {
+  box-shadow: -4px 0 0 0 var(--accent);
+}
+.hand .pc.drop-after {
+  box-shadow: 4px 0 0 0 var(--accent);
+}
+.sortbar .arrow {
+  margin-left: 0.35rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand .pc.dragging {
+    box-shadow: none;
+  }
+}
+
+/* Crossplay (3.6): tables of partner servers in the lobby. */
+.server-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--target);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.server-list .badge.warn {
+  background: var(--danger, #b3261e);
+}
+
+/* Leave mark (3.7.1) */
+.leaver-mark {
+  border: none;
+  background: none;
+  padding: 0 0.2em;
+  min-height: 0;
+  font: inherit;
+  color: var(--warn-text);
+  cursor: help;
+}
+.leaver-text {
+  font-size: 0.85em;
+  color: var(--warn-text);
+  margin-left: 0.2em;
 }

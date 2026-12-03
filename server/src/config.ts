@@ -21,8 +21,16 @@ export interface ServerConfig {
   privacyUrl: string | null;
   /** Directory with the built web app (served at /), or null to serve only the API. */
   webDir: string | null;
+  /** Downloadable background music (3.5.5), served at /music/ if present (Docker image: /app/music). */
+  musicDir: string | null;
   /** Send Strict-Transport-Security (only with TLS). */
   hsts: boolean;
+  /** Contact for push services (VAPID, RFC 8292): mailto: or https:, null = project page. */
+  pushContact: string | null;
+  /** Public address, e.g. https://romme.example.de:7843 – needed for crossplay (null = crossplay off). */
+  publicUrl: string | null;
+  /** Trust every server of the public list servers.json (besides the operator's own partners). */
+  trustPublicList: boolean;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 }
 
@@ -63,6 +71,22 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const privacy = env.ROMME_PRIVACY_URL?.trim();
   if (privacy && !/^https:\/\/\S+$/.test(privacy)) problems.push('ROMME_PRIVACY_URL must be an https:// link');
 
+  const pushContact = env.ROMME_PUSH_CONTACT?.trim() || null;
+  if (pushContact && !/^(mailto:\S+@\S+|https:\/\/\S+)$/.test(pushContact)) {
+    problems.push('ROMME_PUSH_CONTACT must be mailto:address or an https:// link');
+  }
+
+  let publicUrl: string | null = env.ROMME_PUBLIC_URL?.trim() || null;
+  if (publicUrl) {
+    try {
+      const u = new URL(publicUrl);
+      if (u.protocol !== 'https:' || u.pathname.replace(/\/$/, '') !== '' || u.search || u.hash) throw new Error();
+      publicUrl = u.origin;
+    } catch {
+      problems.push('ROMME_PUBLIC_URL must be the https:// address of this server, e.g. https://romme.example.de:7843');
+    }
+  }
+
   const logLevel = (env.ROMME_LOG_LEVEL ?? 'info') as ServerConfig['logLevel'];
   if (!LOG_LEVELS.includes(logLevel)) problems.push(`ROMME_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
 
@@ -76,7 +100,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: env.ROMME_TRUST_PROXY === 'true',
     privacyUrl: env.ROMME_PRIVACY_URL?.trim() || null,
     webDir: env.ROMME_WEB_DIR?.trim() || null,
+    musicDir: env.ROMME_MUSIC_DIR?.trim() || null,
     hsts: env.ROMME_HSTS !== 'false',
+    pushContact,
+    publicUrl,
+    trustPublicList: env.ROMME_TRUST_PUBLIC_LIST === 'true',
     logLevel,
   };
 }

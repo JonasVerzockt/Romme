@@ -25,10 +25,20 @@ Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur
 | Wiederherstellungscode – nur als Argon2id-Hash | Passwort zurücksetzen | bis zur Löschung oder Erneuerung |
 | Sitzungen (Hash des Anmelde-Tokens, Erstellungs-, Nutzungs- und Ablaufzeitpunkt) | angemeldet bleiben | bis 90 Tage nach der letzten Nutzung oder bis zur Abmeldung |
 | Zusammenfassungen fertig gespielter Partien (ab App 2.3.0): Datum und Dauer, Regelsatz, Plätze und Punkte, je Runde Züge, Ziehquelle, Joker-Nutzung, gelegte Kombinationen und Restkarten; Mitspieler mit Konto über ihre Konto-ID, Gäste ohne Namen | persönliche Statistik und Abzeichen | bis zur Löschung des Kontos |
+| Wertung für die Ranglisten (ab App 3.1.0): je Liste und Saison Stärke, Unsicherheit, Zahl der Partien und Zeitpunkt der letzten Partie; Saison-Plätze 1–3; Einstellung „nicht in Ranglisten anzeigen“; je Online-Partie Tag und Besetzung (Konto-IDs) für die Grenze von 5 gewerteten Partien pro Tag | Ranglisten und Saison-Abzeichen; in den Ranglisten sehen andere angemeldete Konten Anzeigename, Wert und Zahl der Partien | bis zur Löschung des Kontos |
+| Blockierte Spieler (ab App 3.2.0): Konto-ID des Blockierten und Zeitpunkt | nie am selben öffentlichen Tisch | bis zum Aufheben oder zur Löschung eines der beiden Konten |
+| Folgen (ab App 3.3.0): Konto-IDs, denen man folgt, und Zeitpunkt; Einstellung „Online-Status niemandem zeigen“ | Freundesliste: wer sich gegenseitig folgt, sieht online/offline und den Tisch des anderen | bis zum Entfolgen, Blockieren oder zur Löschung eines der beiden Konten |
+| Zeitzone des Geräts (ab App 3.3.0) | Nachtruhe 22–8 Uhr bei gemütlichen Partien | bis zur Löschung des Kontos (wird bei jeder Anmeldung aktualisiert) |
+| Benachrichtigungen (ab App 3.3.0): Push-Adresse des Browsers bzw. der UnifiedPush-App, deren öffentliche Schlüssel, gewählte Benachrichtigungsarten; zurückgehaltene Benachrichtigungen bis 8 Uhr | Benachrichtigungen zu Online-Partien; Inhalt nur Art, Tisch und Anzeigename des Gastgebers bzw. Einladenden, verschlüsselt (RFC 8291) | bis zum Ausschalten, zur Abmeldung des Geräts (auch „überall abmelden“, Passwortänderung, Ablauf der Anmeldung), bis der Push-Dienst die Adresse für ungültig erklärt, oder zur Löschung des Kontos |
+| Online-Tische mit Spielstand (ab App 3.3.0) | Partien überstehen Server-Neustarts | bis zum Ende der Partie (beendete Tische werden nach 10 Minuten entfernt) |
+| Crossplay (ab App 3.5.0, nur wenn eingeschaltet): Partnerserver (Adresse, Zeitpunkt); Schlüsselpaar des Servers; blockierte Spieler anderer Server (volle Kennung `id@server`); Ergebnisse von Partien auf Partnerservern wie oben (Mitspieler anderer Server über `id@server`) | Spielen an Tischen anderer, vertrauter Server mit dem eigenen Konto | Partnerserver bis zum Entfernen; Ergebnisse bis zur Löschung des Kontos |
+| Crossplay Stufe 2 (ab App 3.6.0): Folgen zwischen dir und Spielern anderer Server (volle Kennung `id@server`, Anzeigename, Zeitpunkt, Richtung) | Freunde über Server hinweg, Online-Status und Einladungen | bis zum Entfolgen, Blockieren oder zur Löschung des Kontos |
+| Geräte-Sync (ab App 3.7.0, nur wenn eingeschaltet): **Ende-zu-Ende-verschlüsselte** Einträge (Zähler-Spiele, lokale Partien, Einstellungen) – für den Server nur eine verschlüsselte Kennung, Änderungszeitpunkt, Lösch-Markierung und unlesbarer Inhalt; dazu Salt und Iterationszahl der Sync-Passphrase und ein verschlüsselter Prüfwert. Die Passphrase und der Schlüssel verlassen die Geräte nie | gleiche Daten auf allen Geräten des Kontos | bis zum Neubeginn des Syncs oder zur Löschung des Kontos |
+| Ping (Antwortzeit zum Server) in Online-Partien | Anzeige für die Mitspieler am Tisch | nicht gespeichert, nur im Arbeitsspeicher während der Verbindung |
 | Zeitstempel „Spiel verlassen“ (ab einer späteren Version) | Fairness-Markierung (mehr als 6 Mal in 3 Monaten) | [Dauer festlegen] |
 
 **Nicht** gespeichert werden: E-Mail-Adressen, Klarnamen, Partien des Punktezählers
-(sie bleiben auf dem Gerät). **IP-Adressen** werden nur kurzzeitig im Arbeitsspeicher
+in lesbarer Form (sie bleiben auf dem Gerät; mit Geräte-Sync nur verschlüsselt). **IP-Adressen** werden nur kurzzeitig im Arbeitsspeicher
 gehalten, um Missbrauch durch zu viele Anmeldeversuche zu begrenzen (Rate-Limit),
 und nicht in Protokolle geschrieben.
 
@@ -45,6 +55,23 @@ Rate-Limits).
 
 Die Daten werden nicht an Dritte weitergegeben. [Falls ein Hoster eingesetzt wird: Name
 des Hosters als Auftragsverarbeiter.] Andere Spieler sehen nur deinen Anzeigenamen.
+
+**Crossplay** (nur wenn der Betreiber es eingeschaltet hat): Setzt du dich an einen Tisch
+eines anderen Rommé-Servers, erhält **dieser Server** von deinem Heimserver einen kurzlebigen,
+signierten Ausweis mit deiner Konto-ID, deinem Anzeigenamen und der Adresse deines
+Heimservers; außerdem sieht er deine IP-Adresse und deinen Ping während der Verbindung.
+Nach der Partie schickt er das Ergebnis (wie in Abschnitt 2) signiert an die Heimserver
+aller Mitspieler. Ausweise gibt dieser Server nur für Partnerserver aus, denen der
+Betreiber vertraut: [Liste der Partnerserver oder „die öffentliche Liste des Rommé-Projekts“].
+Ab App 3.6.0 zusätzlich: Öffentliche Tische dieses Servers (Anzeigename des Gastgebers,
+Konto-IDs der Sitzenden, Einstellungen) sieht auch die Lobby der Partnerserver. Folgst du
+einem Spieler eines Partnerservers (`id@server`), erfährt dessen Server deine Konto-ID und
+deinen Anzeigenamen; folgt ihr euch gegenseitig, tauschen beide Server alle 15 Sekunden euren
+Online-Status und einen offenen Tisch aus (nicht, wenn du „Online-Status verbergen“ gewählt
+hast) und leiten Einladungen weiter. Suchst du mit dem Schalter „Auch auf Partner-Servern
+suchen“, sehen die Partnerserver während der Suche deine Konto-ID, deinen Anzeigenamen und
+deine Sucheinstellungen.
+Für die Datenverarbeitung auf dem anderen Server ist dessen Betreiber verantwortlich.
 
 ## 5. Deine Rechte
 

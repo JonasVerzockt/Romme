@@ -41,7 +41,13 @@ export interface PlayPlayer {
   accountId?: string;
   /** Index of the round in which the player left the game (rulebook 8.1). */
   leftInRound?: number;
+  /** A computer opponent (3.8.0) and its level; the app plays its turns. */
+  bot?: BotLevel;
+  /** Without an account: the person who plays on this device (local statistics, 3.8.0). */
+  me?: true;
 }
+
+export type BotLevel = 'easy' | 'medium' | 'hard';
 
 /** Penalty for leaving (rulebook 8.1): this much more than the worst remaining player. */
 export const LEAVE_PENALTY = 500;
@@ -134,6 +140,8 @@ export interface RoundState {
   cameOut: Record<string, boolean>;
   /** Card taken from the discard pile in the current turn (rulebook 4, options 9.7). */
   drawnFromDiscard: CardId | null;
+  /** The card drawn in the current turn (pile or discard), shown raised in the hand. */
+  lastDrawn?: CardId | null;
   pileEmptied: number;
   /** The draw pile ran out for good: the round ends after the current turn. */
   endAfterTurn: boolean;
@@ -143,6 +151,12 @@ export interface RoundState {
   /** Penalty points for false challenges (option 9.10). */
   penalties: Record<string, number>;
   log: RoundEvent[];
+  /**
+   * What everyone could see at the table (3.8.0, for strong computer opponents): the cards each
+   * player took from the discard pile and the cards each player discarded in this round.
+   */
+  pickups?: Record<string, CardId[]>;
+  discards?: Record<string, CardId[]>;
   /** For statistics (phase 2.6). Optional: games saved before 2.3.0 lack it. */
   stats?: Record<string, RoundPlayerStats>;
   startedAt?: string;
@@ -213,6 +227,33 @@ export interface NewPlayGameInput {
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
+
+/**
+ * Copy of a round for a change (4.0.0: written out instead of structuredClone, many times
+ * faster – computer opponents think ahead with it). Log entries and the saved state of the last
+ * turn are never changed in place, so only their containers are copied.
+ * A new field in RoundState that holds an object or array must be copied here too.
+ */
+function cloneRound(r: RoundState): RoundState {
+  const copyLists = (o: Record<string, CardId[]>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [...v]]));
+  return {
+    ...r,
+    drawPile: [...r.drawPile],
+    discardPile: [...r.discardPile],
+    hands: copyLists(r.hands),
+    melds: r.melds.map((m) => ({ ...m, cards: [...m.cards], faces: m.faces.map((f) => (f ? { ...f } : f)) })),
+    turns: { ...r.turns },
+    cameOut: { ...r.cameOut },
+    penalties: { ...r.penalties },
+    lastTurn: r.lastTurn ? { ...r.lastTurn } : null,
+    log: [...r.log],
+    ...(r.pickups ? { pickups: copyLists(r.pickups) } : {}),
+    ...(r.discards ? { discards: copyLists(r.discards) } : {}),
+    ...(r.stats
+      ? { stats: Object.fromEntries(Object.entries(r.stats).map(([k, v]) => [k, { ...v, melds: v.melds.map((m) => ({ ...m })) }])) }
+      : {}),
+  };
+}
 
 function meldRules(options: RuleOptions): MeldRules {
   return { limitedRunLength: options.limitedRunLength };
@@ -342,7 +383,9 @@ function requireTurn(game: PlayGame, playerId: string, phase: RoundState['phase'
 
 /** Draws from the draw pile or takes the top of the discard pile. Closes the challenge window. */
 export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard', rng: RandomSource): PlayGame {
-  const round = clone(requireTurn(game, playerId, 'draw'));
+  // The previous turn's saved state ends with the draw: not copied (4.0.0, much faster).
+  // The previous turn's saved state ends with the draw.
+  const round = cloneRound({ ...requireTurn(game, playerId, 'draw'), lastTurn: null });
   const opts = game.options;
   let card: CardId;
   if (source === 'discard') {
@@ -353,6 +396,7 @@ export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard
     card = round.discardPile.pop()!;
     round.drawnFromDiscard = card;
     if (round.stats?.[playerId]) round.stats[playerId].drawDiscard += 1;
+    round.pickups = { ...round.pickups, [playerId]: [...(round.pickups?.[playerId] ?? []), card] };
   } else {
     const top = round.drawPile.pop();
     if (top === undefined) throw new TurnError('draw_pile_empty');
@@ -362,6 +406,7 @@ export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard
     if (round.drawPile.length === 0) refillDrawPile(round, rng);
   }
   round.hands[playerId]!.push(card);
+  round.lastDrawn = card;
   round.phase = 'play';
   round.lastTurn = null;
   return { ...game, round };
@@ -437,7 +482,7 @@ function takeFromMeld(round: RoundState, index: number, cards: readonly CardId[]
 
 /** Applies the lay-down part of a turn to a copy of the round. */
 function applyActions(game: PlayGame, round0: RoundState, playerId: string, actions: readonly TurnAction[]): ActionsResult {
-  const round = clone(round0);
+  const round = cloneRound(round0);
   const rules = meldRules(game.options);
   const hand = round.hands[playerId]!;
   const violations: Violation[] = [];
@@ -547,6 +592,16 @@ export function previewActions(game: PlayGame, playerId: string, actions: readon
 }
 
 /** Applies a turn to a copy of the round and collects every broken rule. */
+/**
+ * Rulebook 5: in the first lap of a round (the player's first turn) nobody may come out,
+ * unless option 9.12 allows it (or 9.11c in the hand round).
+ */
+export function firstLapBlocksComeOut(game: PlayGame, round: RoundState, playerId: string): boolean {
+  if (round.turns[playerId] !== 0) return false;
+  const opts = game.options;
+  return !(opts.allowFirstLapComeOut || (isHandRound(game, round.index) && opts.round8FirstLapComeOut));
+}
+
 function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: TurnInput): Simulation {
   const opts = game.options;
   const { round, violations, newMelds, swapped, bench, fromTable } = applyActions(game, round0, playerId, turn.actions);
@@ -560,9 +615,7 @@ function simulate(game: PlayGame, round0: RoundState, playerId: string, turn: Tu
   const handRound = isHandRound(game, round.index);
   let cameOut = false;
   if (laid && !cameOutBefore) {
-    const firstLap = round.turns[playerId] === 0;
-    const firstLapAllowed = opts.allowFirstLapComeOut || (handRound && opts.round8FirstLapComeOut);
-    if (firstLap && !firstLapAllowed) violations.push({ code: 'first_lap' });
+    if (firstLapBlocksComeOut(game, round, playerId)) violations.push({ code: 'first_lap' });
     const requirements = requirementsOf(roundDef(game, round.index));
     if (requirements === null) {
       const onlyMelds = turn.actions.every((a) => a.type === 'meld');
@@ -617,12 +670,14 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
   const sim = simulate(game, round0, playerId, turn);
   if (game.options.autoValidation && sim.violations.length > 0) throw new RuleViolationError(sim.violations);
   const round = sim.round;
-  const before = clone(round0);
+  const before = cloneRound(round0);
   before.lastTurn = null;
   round.lastTurn = { player: playerId, before, violations: sim.violations, challenged: false };
   round.turns[playerId]! += 1;
   round.drawnFromDiscard = null;
+  round.lastDrawn = null;
   round.log.push({ type: 'turn', player: playerId, cameOut: sim.cameOut, wentOut: sim.wentOut });
+  round.discards = { ...round.discards, [playerId]: [...(round.discards?.[playerId] ?? []), turn.discard] };
   const st = round.stats?.[playerId];
   if (st) {
     st.turns += 1;
@@ -676,7 +731,7 @@ export function challenge(game: PlayGame, challengerId: string): { game: PlayGam
     round.penalties = { ...round0.penalties };
     return { game: { ...game, round }, result: { wrong: true, violations: last.violations } };
   }
-  const round = clone(round0);
+  const round = cloneRound(round0);
   round.lastTurn!.challenged = true;
   round.penalties[challengerId] = (round.penalties[challengerId] ?? 0) + game.options.falseChallengePenalty;
   round.log.push({ type: 'false_challenge', player: last.player, challenger: challengerId });
@@ -749,6 +804,7 @@ export function leaveGame(game: PlayGame, playerId: string, now?: string): PlayG
     round.current = nextActive(next, seat);
     round.phase = 'draw';
     round.drawnFromDiscard = null;
+    round.lastDrawn = null;
     // Nobody can draw from an empty discard pile; the draw pile is always there.
   }
   return { ...next, round };

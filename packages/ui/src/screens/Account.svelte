@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, PASSWORD_MIN_LENGTH } from '@romme/api';
+  import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, LEAVE_MARK_LIMIT, LEAVE_MARK_MONTHS, PASSWORD_MIN_LENGTH } from '@romme/api';
   import { ApiError } from '@romme/client';
   import { onMount } from 'svelte';
   import Confirm from '../components/Confirm.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import LeaverMark from '../components/LeaverMark.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -22,6 +23,13 @@
   let deleting = $state(false);
   let deletePassword = $state('');
   let deleteError = $state<string | null>(null);
+  /** null until loaded (older servers do not know it). */
+  let rankingOptOut = $state<boolean | null>(null);
+  let hideOnline = $state<boolean | null>(null);
+  /** Left online games in the counted period and the mark (3.7.1). */
+  let leaves = $state<{ n: number; marked: boolean } | null>(null);
+  /** Blocked accounts (3.3); null on older servers. */
+  let blocks = $state<{ accountId: string; displayName: string }[] | null>(null);
 
   /** Runs an account call; signs out locally if the session is no longer valid. */
   async function run(action: () => Promise<void>) {
@@ -54,6 +62,13 @@
       const me = await app.client(app.account!.serverUrl).me();
       // Do not overwrite what the user is typing right now.
       if (!nameEdited) displayName = me.displayName;
+      rankingOptOut = me.rankingOptOut;
+      hideOnline = me.hideOnline;
+      leaves = { n: me.leftGames, marked: me.leaverMark };
+      blocks = await app
+        .client(app.account!.serverUrl)
+        .blocks()
+        .catch(() => null);
       if (me.displayName !== app.account!.displayName || me.role !== app.account!.role) {
         await app.setAccount({ ...app.account!, displayName: me.displayName, role: me.role });
       }
@@ -116,6 +131,8 @@
     run(async () => {
       const client = app.client(app.account!.serverUrl);
       try {
+        // Notifications off first, while still signed in (3.4.2).
+        if (app.pushEndpoint) await app.disablePush().catch(() => {});
         await (all ? client.logoutAll() : client.logout());
       } finally {
         // Sign out locally even if the server is not reachable.
@@ -167,6 +184,90 @@
       <p class="hint">{app.t('auth.passwordHint', { min: PASSWORD_MIN_LENGTH })}</p>
       <button class="secondary" type="submit" disabled={busy}>{app.t('account.changePassword')}</button>
     </form>
+
+    {#if leaves}
+      <section>
+        <h2>{app.t('leaver.title')}</h2>
+        <p>
+          {app.t('leaver.own', { n: leaves.n, limit: LEAVE_MARK_LIMIT, months: LEAVE_MARK_MONTHS })}
+          {#if leaves.marked}<LeaverMark {app} />{/if}
+        </p>
+        <p class="hint">{leaves.marked ? app.t('leaver.ownMarked') : app.t('leaver.hint', { limit: LEAVE_MARK_LIMIT, months: LEAVE_MARK_MONTHS })}</p>
+      </section>
+    {/if}
+
+    {#if hideOnline !== null}
+      <section>
+        <h2>{app.t('follow.title')}</h2>
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={hideOnline}
+            disabled={busy}
+            onchange={(e) => {
+              const hide = (e.currentTarget as HTMLInputElement).checked;
+              void run(async () => {
+                await app.client(app.account!.serverUrl).setHideOnline(hide);
+                hideOnline = hide;
+              });
+            }}
+          />
+          <span>{app.t('follow.hideOnline')}</span>
+        </label>
+        <p class="hint">{app.t('follow.hideOnlineHint')}</p>
+      </section>
+    {/if}
+
+    {#if rankingOptOut !== null}
+      <section>
+        <h2>{app.t('ranking.title')}</h2>
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={!rankingOptOut}
+            disabled={busy}
+            onchange={(e) => {
+              const show = (e.currentTarget as HTMLInputElement).checked;
+              void run(async () => {
+                await app.client(app.account!.serverUrl).setRankingOptOut(!show);
+                rankingOptOut = !show;
+              });
+            }}
+          />
+          <span>{app.t('ranking.showMe')}</span>
+        </label>
+        <p class="hint">{app.t('ranking.showMeHint')}</p>
+      </section>
+    {/if}
+
+    {#if blocks !== null}
+      <section>
+        <h2>{app.t('account.blocked')}</h2>
+        {#if blocks.length === 0}
+          <p class="muted">{app.t('account.blockedNone')}</p>
+        {:else}
+          <ul class="seats">
+            {#each blocks as b (b.accountId)}
+              <li>
+                <span>{b.displayName} <span class="muted">({b.accountId})</span></span>
+                <span class="seat-actions">
+                  <button
+                    class="link"
+                    disabled={busy}
+                    onclick={() =>
+                      run(async () => {
+                        await app.client(app.account!.serverUrl).unblock(b.accountId);
+                        blocks = blocks!.filter((x) => x.accountId !== b.accountId);
+                      })}>{app.t('account.unblock')}</button
+                  >
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="hint">{app.t('account.blockedHint')}</p>
+      </section>
+    {/if}
 
     <section>
       <h2>{app.t('account.privacy')}</h2>

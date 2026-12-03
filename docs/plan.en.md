@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.19 · App: 2.4.0 (phase 2 complete) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.24 · App: 4.0.0 (first stable version, on `main`) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -32,7 +32,7 @@
 | **2 – Local play** | The game by the rulebook on one device, only against **real people** (account + guest players). Cards, turns, challenge/automatic validation, timer, options. | yes |
 | **3 – Multiplayer** | Online via the Docker server; the server validates moves. | yes |
 | **4 – Store and desktop apps** | Android possibly in stores (not planned for now), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computer opponents** | AI opponents, at the very end of all phases. | yes |
+| **5 – Computer opponents** | Computer opponents: local from **3.8.0** (also without an account), at online tables and in the search from **3.9.0**; stronger "hard", challenges, moving local games into an account and filling up in crossplay from **4.0.0**. | no (local) |
 
 ## Phase 1a – Score keeper features
 
@@ -220,6 +220,155 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Classic cards | can also be switched on (from 2.1.0): the public-domain *Vector-Playing-Cards* (Byron Knoll; public domain or WTFPL), source: https://github.com/notpeter/Vector-Playing-Cards – rendered once to small PNGs (`scripts/classic-cards.cjs`, about 0.8 MB instead of 8 MB), loaded only when used |
 | Hand layout | overlapping in one swipeable row; a draft is agreed before building it out |
 
+## Phase 3 – decisions (online play)
+
+| Topic | Decision |
+|---|---|
+| Play style | mainly **live** with turn timer; later as an option **leisurely over hours/days** (needs notifications) |
+| Technology | WebSockets (`@fastify/websocket`, MIT); the **server is the single source of truth**: shuffles, deals, checks every move; everyone only sees their own cards |
+| Finding players | first **private tables** (link/code), then a **public lobby**, finally **automatic matching** by rating |
+| Challenges | not needed online – the server checks every move (9.9 always on) |
+| Lost connection | return possible for up to **5 minutes**, meanwhile the timer plays automatically (4.1); after **5 minutes or 3 missed turns** the player counts as "left" (8.1) |
+| Local + online mixed | no – online everyone has their own device |
+| Communication | **fixed quick messages/emojis**, no free chat. Only an identifier is sent, everyone reads it in their language; speech bubble at the player (~4 s). 18 quick messages: Hello!, Good luck!, Well played!, Congratulations!, Thanks!, Sorry!, One moment …, Be right back, Oh no!, That was close!, Another game?, Bye!, That joker is mine!, That was my card!, Almost out …, Nice move!, Lucky!, Not my day. 12 device emojis: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Can be sent any time, at most 1 per 3 s and 10 per minute; single players or everyone can be muted, setting "quick messages off"; not stored (only passed on live); online only |
+| Spectators | none |
+| Table size online | **2–6 players** |
+| Ranking | OpenSkill as planned; only finished online games with at least 2 accounts |
+| Crossplay | option A (server federation) with a public server list, see "Open questions" |
+
+### Steps of phase 3
+
+| Step | Content | Version |
+|---|---|---|
+| **3.1** | Online foundation: WebSocket connection, **private tables** (create, code/link, waiting room, start by the host), the server plays with the game logic and checks every move, everyone only sees their own cards, turn timer on the server, lost connection (5 minutes / 3 missed turns), quick messages; online games count in the statistics | 3.0.0 |
+| **3.2** | Ranking with OpenSkill: all-time and per quarter, standard rules and per rule set, ranking screen, opt-out, season badges; plus the **ping** to the server for everyone at the table (measured by the server every 5 s) | 3.1.0 |
+| **3.3** | Public lobby with open tables | 3.2.0 |
+| **3.4** | Leisurely play over hours/days, notifications | 3.3.0 |
+| **3.5** | Automatic matching by rating | 3.4.0 |
+| **3.6** | Crossplay (federation) and public server list | 3.5.0 |
+
+#### Decisions on 3.3 (public lobby)
+
+| Topic | Decision |
+|---|---|
+| Public | switch when opening (default: private); the host can also make a table public later in the waiting room |
+| Shown per table | host (with operator badge), seats (e.g. 2/6), ranking list, timer, options, average value of the players in that list; sorted: nearly full tables first, then the oldest |
+| Start | the host starts once **everyone is "ready"**; optionally **automatically** when the chosen number of players is reached and all are ready; if the host has no connection for **2 minutes**, the next player becomes host |
+| Rating limits | none for now (later with automatic matchmaking) |
+| Expiry | waiting room without a start gone after **30 minutes**; host alone and offline: after **5 minutes** |
+| Limits | at most **1 own public table**, seats at at most **3 tables** at once |
+| Kick | only before the start; whoever was kicked cannot join that table again |
+| Block | whoever blocks someone never sits at the same public table with them; list stored, in the data export, deleted with the account |
+| Updates | live over the existing connection |
+| Language | no filter, everyone sees all tables |
+
+#### Decisions on 3.4 (leisurely over hours/days, notifications)
+
+| Topic | Decision |
+|---|---|
+| Time per turn | chosen when opening: 1 h, 8 h, 24 h (default) or 72 h; live or leisurely is fixed when opening |
+| Time up | the server draws and discards automatically (as live); after 3 missed turns the player has left; the 5-minute rule for dropouts does not apply |
+| Storage | **all** tables (live and leisurely) in the database – a server update then ends no game either |
+| Notifications | **Web Push** (RFC 8030, VAPID RFC 8292; npm `web-push`, MPL-2.0) for browser/web app and **UnifiedPush** (e.g. with ntfy) for the Android app; no Firebase; Linux app only a notice while it runs |
+| Occasions | "your turn", "game started", "game over", "1 hour left for your turn" – each can be switched off |
+| Content | as little as possible (e.g. "Rommé: your turn (Anna's table)"), no cards, no points |
+| Night rest | 22:00–08:00 in the time zone of the player to move: notifications are held back **and** the turn time pauses |
+| Limits | at most 3 live tables plus 10 leisurely tables |
+| Rating | same rankings as live |
+| Lobby | leisurely tables are listed among the open tables, marked with their time per turn |
+| Quick messages | stay unstored (only forwarded live) |
+| Version | 3.3.0 |
+| Following (addition) | follow at the table (waiting room and game), in the rankings and by account ID in the friends list; the other player sees "follows you" and can follow back; **only when following each other** you see: online/offline, "in a waiting room"/"playing" and can sit down at the table (if public or invited); invitation to one's own table (notification/push); setting "show my online status to nobody"; blocking ends following in both directions; at most 200 followed accounts; in the data export, deleted with the account |
+
+#### Decisions on 3.5 (automatic matchmaking by rating)
+
+| Topic | Decision |
+|---|---|
+| Choice | ranking list (only **standard** or **robber rummy** – house rules not in matchmaking), live or leisurely, number of players as multiple choice 2–6 (default 2–4) |
+| Time per turn | selectable (live e.g. 30/60/90/120 s, leisurely 1/8/24/72 h); only opponents with the same time – with the switch **"any time per turn"** others too, then the most frequent choice is played (on a tie the longer one) |
+| Rating range | first ±300, widening by 100 every 30 s, no limit after 3 minutes; leisurely searches widen hourly; provisional players count with their current value |
+| Found | everyone gets "game found – accept?" with **20 s**; the game starts once all have accepted |
+| Declining | whoever declines or does not answer leaves the search, the others keep searching; after 3 declines in 10 minutes a 5-minute search lock |
+| Connection lost | live: out at once; leisurely: the search stays up to 24 h, when found a notification and 30 minutes to accept |
+| Group | search together with up to 3 mutual friends; the founder chooses list, time and number of players (the others see them before accepting); the group's average value counts; if one declines, the whole group leaves (lock rule for the one who declined) |
+| Rating limits | public tables: the host can set "value from … to …"; whoever is outside does not see the table |
+| Other | blocked players never meet; friends are not preferred; only on one's own server (shared matchmaking with crossplay) |
+| Version | 3.4.0 |
+| Storage | searches and groups live only in memory (a server restart ends them, not running games); found games are ordinary, stored tables |
+
+#### Decisions on 3.6 (crossplay and public server list)
+
+| Topic | Decision |
+|---|---|
+| Basis | every server has a key pair (Ed25519, RFC 8032), published with its protocol version at `/.well-known/romme` (RFC 8615); accounts are `account-id@server`; server-to-server requests signed (RFC 9421) |
+| At a foreign table | **direct connection with a pass:** the home server issues a short-lived signed pass; the app connects directly to the foreign server, which checks the signature |
+| Scope | private tables by code/link (the link includes the server) · public tables of trusted servers in the lobby · **automatic search** across trusted servers (each server exchanges its search list, signed, with its partners; the server of the longest-waiting player opens the table) · **friends** via `account-id@server` (online status, invitations via signed requests between trusted servers) |
+| Rating | cross-server games count in the **statistics**, **not** in the rankings |
+| Trust | the operator adds partners (default: none); plus a switch "trust all servers of the public list" |
+| Server list | `servers.json` in the repo: name, address, key fingerprint, language/region, contact, optional privacy link; entries via pull request, reviewed by the project owner; the app shows the list at server address and registration and checks the key; without GitHub manual entry keeps working |
+| Foreign names | display name with a server tag (e.g. "Anna · romme.example.de"); operator badge only for one's own server |
+| Blocking | by the full ID `account-id@server`, foreign players too |
+| Versions | servers only talk with a matching protocol version; otherwise "this server is not compatible" |
+| Privacy | the foreign server learns account ID, display name, home server, ping; the game is stored while the table exists |
+| Version | 3.5.0 |
+
+Built in stages: **3.5.0** – the foundation (keys, `/.well-known/romme`, pass, signed results to the home servers), private tables by code/link, blocking by `account-id@server`, partner management with `romme-admin trust-add/-remove/-list/show-identity`, the public list in the settings (fetched through your own server). **Later:** public tables of partners in the lobby, automatic search across servers, friends by `account-id@server`.
+
+#### Decisions on 3.6, stage 2 (version 3.6.0)
+
+| Topic | Decision |
+|---|---|
+| Scope | lobby, friends and automatic search across servers together in **3.6.0** |
+| Lobby | your own server fetches the partners' public tables (signed, about every 15 s, cached) and shows them mixed with its own; tables of other servers marked with the server, filter "only my server" |
+| Value limits | do not apply to guests from other servers; for them the table shows "unrated" |
+| Friends | follow by `account-id@server`; online status, table and invitations via signed requests between the two servers, only when following each other; limits and "hide online status" apply to own and remote accounts together |
+| Search | switch "also search on partner servers" (default: off); search lists exchanged signed between partners, the server of the longest-waiting player creates the table |
+| Links of other servers in the browser | the other server shows a hint: open the link in your own app or on your own server under "Join a game", with a copy button |
+| Server list at start | with no server set, the start screen shows the public list, loaded directly from GitHub (noted in the app's privacy text) |
+| Partners visible | server info shows the partner servers (name and address) |
+| Protocol | new server-to-server requests as protocol 2; partners on protocol 1 keep stage 1 without the new features |
+
+Implemented in **3.6.0**: signed endpoints `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` also reports `protocolMax: 2`. Also in 3.6.0: **sorting cards by hand** (drag, "own" mode, new cards on the right, order kept on the device only). In **3.6.1**: invitations from friends on partner servers also arrive as a push (tapping shows the invitation to accept or decline).
+
+#### Device sync (implemented in 3.7.0)
+
+| Topic | Decision |
+|---|---|
+| Scope | everything local: score-keeper games, local rulebook games, settings, local statistics |
+| Way | through the own account, **end-to-end encrypted** (the server cannot read the data; the key stays on the devices) |
+| Conflicts | per entry, the newest version wins |
+| Key | own **sync passphrase** (not the login password): the first device chooses it, every further one enters the same; PBKDF2-HMAC-SHA256 with 600,000 iterations (OWASP), AES-256-GCM, ids via HMAC-SHA256 – all with the Web Crypto API, no new package |
+| Running | always in the background, both ways: after every change (2 s), at start-up, when coming back to the app and every minute; plus a "Sync now" button |
+| Deleting | is synced too (deleted flag, newest wins) |
+| Passphrase forgotten | "Start the sync anew": data on the server is deleted and uploaded again from the device; other devices keep their data and need the new passphrase |
+| Not synced | server address, sign-in, push, update check, background music (download per device), own card order |
+
+Implemented in **3.7.0**: `GET/PUT/DELETE /api/v1/me/sync` (passphrase parameters), `GET/PUT /api/v1/me/sync/items` (encrypted items, at most 10,000 per account); part of the data export, deleted with the account.
+
+Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
+
+## Phase 5 – Computer opponents
+
+Implemented **locally in 3.8.0**, at online tables and in the search in **3.9.0**, extended in **4.0.0**.
+
+- **Names:** fixed names from a list (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) with 🤖 and the level shown, e.g. "🤖 Lotte (medium)".
+- **Pace:** fixed, about **2 seconds** per step (draw first, then lay down and discard).
+- **Strength** chosen per computer opponent:
+  - **easy:** lays down as soon as it can, discards rather at random, seldom takes from the discard pile.
+  - **medium:** plans combinations, swaps jokers, discards the least useful card.
+  - **hard:** also remembers what the others take from the discard pile and discard and avoids handing them fitting cards; rearranges the table in robber rummy (9.1); with the hand-rummy bonus (9.2) waits for a hand rummy while nobody is about to go out.
+- **Without an account and offline** (then at least one computer opponent); the statistics then stay on the device. With an account the game is uploaded like any other.
+- **Mixing:** any number of people and computer opponents on one device, 2–8 players (up to 6 recommended). With only one person the device does not need to be handed over.
+- **All rule options** are supported. Every move of a computer opponent is checked against the rules before it is played; it makes no wrong moves.
+- **Statistics:** games against the computer count in the personal statistics, are marked in the summary and can be filtered ("all games", "only against people", "against the computer").
+- **Fairness:** a computer opponent only sees what a person in its seat would see: its own hand, the table, the discard pile and what the others took or discarded – never the draw pile or other hands.
+- **Online (3.9.0):** hosts fill free seats in the waiting room with computer opponents (level chosen, can be removed again); the server plays their moves and checks each one. The search has the switch "Fill up with computer opponents": without a full table after 1 minute (leisurely: 2 hours), computer opponents fill up to the largest chosen number of players; others searching with the same switch join the table. When the last person leaves the game, it ends.
+- **4.0.0 – stronger "hard":** counts cards (how many cards that would complete a pair are still unseen) and thinks ahead: it deals the unseen cards at random to the other hands and the draw pile many times (cards someone visibly took from the discard pile stay with them), plays the next laps with "medium" for each of the best discards and for "draw pile or discard pile", and picks what ends best on average ("determinization", Monte Carlo; cf. Cowling, Powley, Whitehouse 2012, *Information Set Monte Carlo Tree Search*, IEEE TCIAIG 4(2)). At most 250 ms per decision in the app, 80 ms on the server (it plays the bots of all tables).
+- **4.0.0 – challenges:** without automatic checking, computer opponents challenge wrong turns of people (easy 30 %, medium 70 %, hard always), never correct ones. Online there are no challenges (the server checks every move).
+- **4.0.0 – moving games:** after registering or signing in, the app asks whether the games played without an account should go into the account; they then count in the statistics (not in the ranking).
+- **4.0.0 – crossplay:** searches on partner servers with filling switched on join the table; the server of the longest-waiting player with filling opens it and also plays the bots. Partner servers before 4.0.0 do not know about filling; their searches then do not join such tables.
+- **Ranking:** only the placement of the people among each other counts (computer opponents are left out); the existing rules (at least 2 accounts, at most 5 rated games per day and line-up) stay.
+
 ## Accounts and statistics (server)
 
 ### Operator account (from 1.5.0)
@@ -236,7 +385,7 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 - **Guest players:** one account per device plus any number of guests. Guest statistics stay **local only** on the device.
 - Statistics of both modes are stored on the server in the Docker container (games, placements, points, games left, false challenges).
 - **Offline play:** cached locally and synced the next time the server is reachable.
-- **Leaving games** (only when playing in the app) is counted per account: **more than 6 times in the last 3 months** → visible flag, no other consequence.
+- **Leaving games** (only when playing in the app) is counted per account: **more than 6 left online games in the last 3 months** → visible flag, no other consequence. Implemented in **3.7.1**: only online games count (locally, "player left" could be used against others); ⚠ next to the name at the table, in the waiting room, at the host in the lobby and in the friends list, tapping shows the explanation (without a number); one's own count is on the account page.
 - Practice-mode games (9.14) are not counted in statistics.
 - Note: accounts and statistics are personal data; for users in the EU the GDPR applies
   (source: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679). Plan a privacy policy and a delete function.
@@ -270,6 +419,23 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 - **All-time and season ranking** side by side. A season lasts **one quarter** and starts for everyone **from zero**; the all-time rating continues.
 - One ranking per server; it only shows the display name. **Visibility:** everyone appears automatically and can opt out at any time in the account settings (then without a place in the rankings; their own rating continues).
 - Rating, rankings and statistics are part of the data export and are deleted with the account.
+
+#### Decisions on 3.2 (ranking)
+
+| Topic | Decision |
+|---|---|
+| Rankings | **Standard** (no options) · **Robber rummy** (with 9.1, whatever other options) · **House rules** (without 9.1, with hand rummy bonus and/or double points in round 8). The timer is not a rule. Each list all-time and per season |
+| What is rated | only the **placing** at the end of the game (ties share a place), not the point margin |
+| Leaving | whoever leaves (themselves, away 5 minutes, 3 missed turns) is rated **last**; the game is **always** rated, even if only one player remains |
+| Display | (μ − 3σ) × 100, rounded; starts at 0. Package `openskill` 5.0.1 (MIT; dependencies ramda, sort-unwind: MIT; @stdlib: Apache-2.0) |
+| Provisional | in the all-time list from **10** rated games, in the season from **3**; before that you see your own value marked "provisional" |
+| Season | calendar quarters (1 Jan, 1 Apr, 1 Jul, 1 Oct), change at midnight **Europe/Berlin** (CET/CEST) |
+| Season badges | at the end of the quarter per list: 1st place and places 1–3, only non-provisional players, not when opted out; on ties everyone tied gets it |
+| Screen | place, display name (with operator badge), value, games, badges; the top 100 and your own position; switch all-time/season, list, past seasons |
+| Inactive | hidden from the all-time list after 6 months without a rated game; the value stays, visible again with the next game |
+| Collusion | at most **5 rated games per day** with the same line-up; further games only count in the statistics |
+| Deleted accounts | disappear from all lists; other players' values are not recalculated |
+| Visible to | only signed-in accounts on this server |
 
 ### Badges and achievements
 

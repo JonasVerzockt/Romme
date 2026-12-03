@@ -40,28 +40,23 @@ export function candidates(hand: readonly CardId[], rules: MeldRules): Candidate
       if (pc.suit === suit && !byRank.has(rankIndex(pc.rank!))) byRank.set(rankIndex(pc.rank!), c);
     }
     if (byRank.size === 0) continue;
+    // Each start once, the run grown card by card (4.0.0: same result, much faster).
     for (let s = 0; s < 13; s++) {
-      for (let len = 3; len <= (rules.limitedRunLength ? 13 : 13); len++) {
-        const cards: CardId[] = [];
-        let gaps = 0;
-        let prevGap = false;
-        let ok = true;
-        for (let k = 0; k < len; k++) {
-          const c = byRank.get((s + k) % 13);
-          if (c === undefined) {
-            if (prevGap) {
-              ok = false;
-              break;
-            }
-            gaps++;
-            prevGap = true;
-          } else {
-            cards.push(c);
-            prevGap = false;
-          }
+      const cards: CardId[] = [];
+      let gaps = 0;
+      let prevGap = false;
+      for (let k = 0; k < 13; k++) {
+        const c = byRank.get((s + k) % 13);
+        if (c === undefined) {
+          if (prevGap) break;
+          gaps++;
+          prevGap = true;
+        } else {
+          cards.push(c);
+          prevGap = false;
         }
-        if (!ok || gaps > jokers.length || cards.length === 0) continue;
-        add({ kind: 'run', cards, jokers: gaps, length: len });
+        if (gaps > jokers.length) break;
+        if (k >= 2 && cards.length > 0) add({ kind: 'run', cards: [...cards], jokers: gaps, length: k + 1 });
       }
     }
   }
@@ -88,6 +83,26 @@ export function cardsInCombinations(hand: readonly CardId[], rules: MeldRules): 
   const set = new Set<CardId>();
   for (const cand of candidates(hand, rules)) if (cand.jokers === 0) cand.cards.forEach((c) => set.add(c));
   return set;
+}
+
+/**
+ * Cards that form a combination only with the jokers in the hand (practice hint):
+ * the real cards of such a combination plus the jokers themselves. Cards that already
+ * form a combination without a joker are left out (see cardsInCombinations).
+ */
+export function cardsInJokerCombinations(hand: readonly CardId[], rules: MeldRules): Set<CardId> {
+  const jokers = hand.filter(isJoker);
+  const out = new Set<CardId>();
+  if (jokers.length === 0) return out;
+  const plain = cardsInCombinations(hand, rules);
+  for (const cand of candidates(hand, rules)) {
+    if (cand.jokers === 0 || cand.jokers > jokers.length) continue;
+    const fresh = cand.cards.filter((c) => !plain.has(c));
+    if (fresh.length === 0) continue;
+    fresh.forEach((c) => out.add(c));
+  }
+  if (out.size) jokers.forEach((j) => out.add(j));
+  return out;
 }
 
 export interface ContractStatus {
@@ -147,11 +162,23 @@ export function canLayAllButOne(hand: readonly CardId[], rules: MeldRules): bool
   return real.some((d) => cover(real.filter((x) => x !== d), jokers));
 }
 
-/** The card that helps least: not part of a possible combination, then the highest value; jokers last (hint d). */
-export function discardTip(hand: readonly CardId[], exclude: CardId | null = null): CardId | null {
+/**
+ * The card that helps least (hint d): never a card of a complete combination or one that fits
+ * a combination on the table (lay off or joker swap) when another card is left; then cards that
+ * cannot become a combination, then the highest value; jokers last.
+ */
+export function discardTip(
+  hand: readonly CardId[],
+  exclude: CardId | null = null,
+  rules: MeldRules = { limitedRunLength: false },
+  table: readonly Meld[] = [],
+): CardId | null {
   const pool = hand.filter((c) => c !== exclude);
   if (pool.length === 0) return null;
-  return [...pool].sort((a, b) => discardWeight(b, hand) - discardWeight(a, hand) || playingCardValue(b) - playingCardValue(a))[0]!;
+  const keep = cardsInCombinations(hand, rules);
+  const fitsTable = (c: CardId) => table.length > 0 && layoffTargets(table, [c], rules).length > 0;
+  const weight = (c: CardId) => (!isJoker(c) && (keep.has(c) || fitsTable(c)) ? 0 : discardWeight(c, hand));
+  return [...pool].sort((a, b) => weight(b) - weight(a) || playingCardValue(b) - playingCardValue(a))[0]!;
 }
 
 /** Combinations on the table where the selected cards can be laid off or swapped for a joker (hint e). */

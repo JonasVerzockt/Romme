@@ -1,0 +1,54 @@
+# Music / Musik
+
+All tracks: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Source: Free Music Archive. Converted to MP3 80 kbit/s and loudness-normalised (changes made).
+
+- "Follow" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/follow-1/
+- "Every Thought" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/every-thought/
+- "As The Waters Cover The Sea" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/as-the-waters-cover-the-sea/
+- "For Endless Days" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/for-endless-days/
+- "The Unfolding" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/the-unfolding/
+- "Never Gone" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/never-gone/
+- "Seascape" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/seascape-1/
+- "A Deeper Pursuit" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/a-deeper-pursuit/
+- "Pass It On" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/pass-it-on/
+- "Strength and Shield" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/strength-and-shield/
+- "The Spaces Between" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/the-spaces-between/
+- "We Find Freedom In Surrender" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/we-find-freedom-in-surrender/
+- "You Can Trust Me" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/you-can-trust-me/
+- "Even The Darkness Will Not Be Dark To You" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/even-the-darkness-will-not-be-dark-to-you/
+- "Residence" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/residence/
+- "You’re Altogether Beautiful, There’s No Flaw In You" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/youre-altogether-beautiful-theres-no-flaw-in-you/
+- "As Long As I Live" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/as-long-as-i-live/
+- "I Can't Forget You" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/i-cant-forget-you/
+- "Remedy" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/remedy/
+- "Into The Deep" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/into-the-deep/
+- "Steadfast" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/steadfast-1/
+- "Renewed" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/renewed/
+- "Always With Me" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/always-with-me/
+- "The Light Shines On" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/the-light-shines-on/
+- "Secrets Of Constancy" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/secrets-of-constancy/
+- "You Have Me" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/you-have-me/
+- "Unwavering" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/unwavering/
+- "The Narrow Path" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/the-narrow-path/
+- "Beyond The Scars" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/beyond-the-scars/
+- "Right Happenings" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/right-happenings/
+- "Sanctuary" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/sanctuary-1/
+- "Wandering Stars" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/wandering-stars/
+- "It All Fades Away" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/it-all-fades-away/
+- "Within My Heart" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/within-my-heart/
+- "Somehow, Still Alive" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/somehow-still-alive/
+- "Beloved" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/beloved-1/
+- "Quest For Truth" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/quest-for-truth/
+- "Everybody Looks Like Somebody I Know" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/everybody-looks-like-somebody-i-know/
+- "Ambedo" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/ambedo/
+- "Quest For Truth (Edit)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/quest-for-truth-edit/
+- "Somehow, Still Alive (Orchestral Ambient Version)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/somehow-still-alive-orchestral-ambient-version/
+- "Beloved (Liminal Orchestral Version)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/beloved-liminal-orchestral-version/
+- "Everybody Looks Like Somebody I Know (Orchestral Ambient Version)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/everybody-looks-like-somebody-i-know-orchestral-ambient-version/
+- "Quest For Truth (Orchestral Drone Version)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/quest-for-truth-orchestral-drone-version/
+- "Ambedo (Liminal Orchestral Version)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/ambedo-liminal-orchestral-version/
+- "One And Only (Liminal Orchestral Version)" by Pamela Yuen (Ambient Music) – https://freemusicarchive.org/music/pamela-yuen/ambient-music-1/one-and-only-liminal-orchestral-version/
+- "Overnight Transit" by rphord (Overnight Transit) – https://freemusicarchive.org/music/rphord/single/overnight-transit/
+- "Galactic Choir" by Kate Kody (Galactic Choir) – https://freemusicarchive.org/music/kate-kody/single/galactic-choir/
+- "In Good Hands" by Pamela Yuen (Indie Chillout) – https://freemusicarchive.org/music/pamela-yuen/indie-chillout/in-good-hands/

@@ -5,7 +5,7 @@ import './styles.css';
 
 export { AppState };
 export { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
-export type { AppConfig, Platform, PlatformUpdates, Screen } from './state.svelte';
+export type { AppConfig, Platform, PlatformPush, PlatformUpdates, PushRegistration, Screen } from './state.svelte';
 export type { AvailableUpdate } from '@romme/updates';
 
 /**

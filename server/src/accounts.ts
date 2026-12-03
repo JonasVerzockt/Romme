@@ -4,6 +4,7 @@
  */
 import {
   API_PREFIX,
+  LEAVE_MARK_LIMIT,
   ChangePasswordRequest,
   DeleteAccountRequest,
   LoginRequest,
@@ -18,7 +19,7 @@ import {
   type RegistrationMode,
 } from '@romme/api';
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from 'fastify';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 import type { Database } from './db';
 import { VERSION } from './version';
@@ -32,6 +33,13 @@ import {
   verifySecret,
 } from './secrets';
 import { gameRoutes, loadSummaries } from './games';
+import { blockRoutes, blocksOf } from './blocks';
+import { followRoutes, followsOf } from './follows';
+import { syncExport, syncRoutes } from './sync';
+import { onlineLeaves } from './leavers';
+import { pushExport, pushRoutes } from './push';
+import { crossplayRoutes } from './crossplay';
+import { rankingExport, rankingRoutes } from './ranking';
 import { joinRoutes } from './joins';
 import { isNameReserved } from './owner';
 import { createSession, deleteAllSessions, deleteSession, resolveSession } from './sessions';
@@ -66,6 +74,8 @@ export interface AccountRoutesOptions {
   registration: RegistrationMode;
   /** Tests only. */
   disableRateLimit?: boolean;
+  /** Crossplay (3.6); resolves to null when it is off (no ROMME_PUBLIC_URL). */
+  federation?: () => Promise<import('./federation').Federation | null>;
 }
 
 /** Rate limits per IP address (see @fastify/rate-limit). */
@@ -80,7 +90,7 @@ const LIMITS = {
 
 export async function accountRoutes(
   app: FastifyInstance,
-  { db, registration, disableRateLimit = false }: AccountRoutesOptions,
+  { db, registration, disableRateLimit = false, federation = async () => null }: AccountRoutesOptions,
 ) {
   const limit = (l: { max: number; timeWindow: string }): RouteShorthandOptions => ({
     config: { rateLimit: disableRateLimit ? false : { ...l } },
@@ -187,14 +197,19 @@ export async function accountRoutes(
   const me = async (userId: string): Promise<MeResponse> => {
     const u = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at', 'role'])
+      .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out', 'hide_online'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
+    const leftGames = (await onlineLeaves(db, [userId])).get(userId) ?? 0;
     return {
       accountId: u.id,
       displayName: u.display_name,
       createdAt: new Date(u.created_at).toISOString(),
       role: u.role,
+      rankingOptOut: u.ranking_opt_out,
+      hideOnline: u.hide_online,
+      leftGames,
+      leaverMark: leftGames > LEAVE_MARK_LIMIT,
     };
   };
 
@@ -254,7 +269,7 @@ export async function accountRoutes(
       .execute();
     const leaves = await db
       .selectFrom('leave_events')
-      .select(['game_id', 'left_at'])
+      .select(['game_id', 'left_at', 'online'])
       .where('user_id', '=', userId)
       .orderBy('left_at')
       .execute();
@@ -278,12 +293,17 @@ export async function accountRoutes(
         expiresAt: iso(s.expires_at),
         current: s.token_hash === current,
       })),
-      leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at) })),
+      leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at), online: l.online })),
       games: await loadSummaries(db, userId),
+      ranking: await rankingExport(db, userId),
+      blocks: await blocksOf(db, userId),
+      follows: await followsOf(db, userId),
+      notifications: await pushExport(db, userId),
+      sync: await syncExport(db, userId),
       notStored: [
         'email address',
         'IP addresses (only kept briefly in memory for rate limits)',
-        'score-keeper games (they stay on your device)',
+        'score-keeper games in readable form (they stay on your devices; with device sync only encrypted)',
       ],
     };
     return body;
@@ -300,13 +320,38 @@ export async function accountRoutes(
     if (!(await verifySecret(user.password_hash, password))) {
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // Sessions, leave events and game summaries are removed by ON DELETE CASCADE.
-    await db.deleteFrom('users').where('id', '=', req.userId!).execute();
+    // Sessions, leave events, game summaries, ratings, season places, blocks, follows and push data are removed by ON DELETE CASCADE.
+    await db.transaction().execute(async (trx) => {
+      // Line-ups of rated games hold account IDs as text (no cascade).
+      await trx.deleteFrom('rated_games').where(sql<boolean>`${req.userId!} = any(string_to_array(lineup, ','))`).execute();
+      await trx.deleteFrom('users').where('id', '=', req.userId!).execute();
+    });
     req.log.info('Account deleted');
     return reply.code(204).send();
   });
 
   // ---- statistics (phase 2.6) and joining games (2.7) ----
   await gameRoutes(app, db, authed);
+  // ---- rankings (phase 3.2) ----
+  await rankingRoutes(app, db, authed);
+  // ---- blocking (phase 3.3) ----
+  await blockRoutes(app, db, authed, federation, () => {
+    if (app.hasDecorator('liveFriendsChanged')) app.liveFriendsChanged();
+  });
+  // ---- following and notifications (phase 3.4) ----
+  await followRoutes(
+    app,
+    db,
+    authed,
+    () => {
+      if (app.hasDecorator('liveFriendsChanged')) app.liveFriendsChanged();
+    },
+    federation,
+  );
+  await pushRoutes(app, db, authed);
+  // ---- device sync (3.7.0) ----
+  await syncRoutes(app, db, authed);
+  // ---- crossplay (phase 3.6) ----
+  await crossplayRoutes(app, db, authed, federation);
   await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });
 }

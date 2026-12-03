@@ -12,6 +12,11 @@ import {
   RegisterResponse,
   ExportResponse,
   UploadGameResponse,
+  RankingResponse,
+  SyncKeyInfo,
+  SyncPullResponse,
+  SyncPushResponse,
+  type SyncPushRequest,
   type GameSummaryInput,
   type ChangePasswordRequest,
   type DeleteAccountRequest,
@@ -194,10 +199,93 @@ export class RommeClient {
   removeMyGame(gameId: string) {
     return this.request('DELETE', `/me/games/${encodeURIComponent(gameId)}`, null, undefined, true);
   }
-  /** Personal statistics and badges. `ruleSet`: 'all', 'standard', … */
-  stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all') {
-    const q = new URLSearchParams({ period, ruleSet });
+  /** Personal statistics and badges. `ruleSet`: 'all', 'standard', …; `opponents`: with or without computer opponents. */
+  stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all', opponents: 'all' | 'humans' | 'bots' = 'all') {
+    const q = new URLSearchParams({ period, ruleSet, opponents });
     return this.request('GET', `/me/stats?${q}`, null, undefined, true) as Promise<StatsResponse>;
+  }
+  /** A ranking list (phase 3.2); `season`: 'all' or e.g. '2026-Q4'. */
+  rankings(list: 'standard' | 'robber' | 'house' = 'standard', season = 'all') {
+    const q = new URLSearchParams({ list, season });
+    return this.request('GET', `/rankings?${q}`, RankingResponse, undefined, true);
+  }
+  // ---- notifications (3.4) ----
+  pushKey() {
+    return this.request('GET', '/push/key', null) as Promise<{ publicKey: string }>;
+  }
+  savePush(sub: { kind: 'webpush' | 'unifiedpush'; endpoint: string; keys: { p256dh: string; auth: string } }) {
+    return this.request('PUT', '/me/push', null, sub, true);
+  }
+  deletePush(endpoint: string) {
+    return this.request('DELETE', '/me/push', null, { endpoint }, true);
+  }
+  notifySettings() {
+    return this.request('GET', '/me/notify', null, undefined, true) as Promise<Record<string, boolean>>;
+  }
+  setNotifySettings(settings: Record<string, boolean>) {
+    return this.request('PUT', '/me/notify', null, settings, true);
+  }
+  // ---- device sync (3.7.0) ----
+  syncKey() {
+    return this.request('GET', '/me/sync', SyncKeyInfo, undefined, true);
+  }
+  startSync(info: SyncKeyInfo) {
+    return this.request('PUT', '/me/sync', null, info, true);
+  }
+  resetSync() {
+    return this.request('DELETE', '/me/sync', null, undefined, true);
+  }
+  syncPull(salt: string, since: number) {
+    const q = new URLSearchParams({ salt, since: String(since) });
+    return this.request('GET', `/me/sync/items?${q}`, SyncPullResponse, undefined, true);
+  }
+  syncPush(body: SyncPushRequest) {
+    return this.request('PUT', '/me/sync/items', SyncPushResponse, body, true);
+  }
+  // ---- following (3.4) ----
+  follows() {
+    return this.request('GET', '/me/follows', null, undefined, true) as Promise<import('@romme/api').FollowsResponse>;
+  }
+  follow(accountId: string) {
+    return this.request('PUT', `/me/follows/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  unfollow(accountId: string) {
+    return this.request('DELETE', `/me/follows/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  setHideOnline(hideOnline: boolean) {
+    return this.request('PUT', '/me/presence', null, { hideOnline }, true);
+  }
+  // ---- crossplay (3.6) ----
+  /** A short-lived pass for a trusted server (to sit at its tables). */
+  crossplayPass(server: string) {
+    return this.request('GET', `/crossplay/pass?server=${encodeURIComponent(server)}`, null, undefined, true) as Promise<{
+      pass: string;
+      url: string;
+      server: string;
+    }>;
+  }
+  /** The public server list (fetched by the server) and this server's own crossplay id. */
+  servers() {
+    return this.request('GET', '/servers', null) as Promise<{
+      self: string | null;
+      servers: { name: string; url: string; server: string; fingerprint: string; language?: string; region?: string; partner: boolean }[];
+      /** Partner servers entered by the operator (3.6.0; missing on older servers). */
+      partners?: { server: string; name: string | null }[];
+    }>;
+  }
+  /** Blocked accounts (3.3): never at the same public table. */
+  blocks() {
+    return this.request('GET', '/me/blocks', null, undefined, true) as Promise<{ accountId: string; displayName: string; since: string }[]>;
+  }
+  block(accountId: string) {
+    return this.request('PUT', `/me/blocks/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  unblock(accountId: string) {
+    return this.request('DELETE', `/me/blocks/${encodeURIComponent(accountId)}`, null, undefined, true);
+  }
+  /** Show or hide oneself in the rankings (the rating still runs). */
+  setRankingOptOut(optOut: boolean) {
+    return this.request('PUT', '/me/ranking', null, { optOut }, true);
   }
 }
 
@@ -208,3 +296,4 @@ export interface StatsResponse {
   ruleSets: string[];
   names: Record<string, string>;
 }
+export { LiveConnection, liveUrl, type LiveServerMessage } from './live';

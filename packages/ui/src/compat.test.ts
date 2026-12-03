@@ -29,5 +29,11 @@ describe('app/server compatibility', () => {
   it('accepts older servers that do not report versions, unless they are too old', () => {
     expect(compareCompat('1.6.0', 'https://s', info('1.5.0'))).toMatchObject({ appTooOld: false, serverTooOld: false, minAppVersion: null });
     expect(compareCompat('1.6.0', 'https://s', info('1.1.0')).serverTooOld).toBe(true);
+    // Online play (3.3.0) needs a server from 3.3.0.
+    expect(compareCompat('3.3.0', 'https://s', info('3.2.0')).liveServerTooOld).toBe(true);
+    expect(compareCompat('3.3.0', 'https://s', info('3.3.0')).liveServerTooOld).toBe(false);
+    expect(compareCompat('3.5.5', 'https://s', info('3.4.9')).serverOlder).toBe(true);
+    expect(compareCompat('3.5.5', 'https://s', info('3.5.0')).serverOlder).toBe(false);
+    expect(compareCompat('3.5.5', 'https://s', info('3.6.0')).serverOlder).toBe(false);
   });
 });

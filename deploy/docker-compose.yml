@@ -36,11 +36,74 @@ services:
       ROMME_TRUST_PROXY: ${ROMME_TRUST_PROXY:-false}
       ROMME_PRIVACY_URL: ${ROMME_PRIVACY_URL:-}
       ROMME_HSTS: ${ROMME_HSTS:-true}
+      # Contact for push services (notifications, from 3.3.0): mailto:… or https://…
+      ROMME_PUSH_CONTACT: ${ROMME_PUSH_CONTACT:-}
+      # Crossplay (from 3.5.0): this server's public address; empty = crossplay off.
+      ROMME_PUBLIC_URL: ${ROMME_PUBLIC_URL:-}
+      # Crossplay: also trust every server of the public list servers.json (true/false).
+      ROMME_TRUST_PUBLIC_LIST: ${ROMME_TRUST_PUBLIC_LIST:-false}
     volumes:
       # Certificate and key from the operator's own ACME tool (read-only).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro
     ports:
       - "${ROMME_PORT:-7843}:7843"
 
+  # Optional (from 3.3.0): your own ntfy server for UnifiedPush notifications on Android.
+  # Start with: docker compose --profile ntfy up -d   (see PROXMOX guide, section "ntfy")
+  # ntfy: https://ntfy.sh (Apache-2.0); exact version, at least two weeks old.
+  ntfy:
+    profiles: ["ntfy"]
+    image: binwiederhier/ntfy:v2.38.0
+    restart: unless-stopped
+    # ntfy reads its certificate only at start. This small loop (BusyBox shell of the image)
+    # checks the certificate file every 5 seconds and restarts ntfy inside the container when
+    # it changed – a renewed certificate is picked up by itself, with a moment of pause.
+    # If ntfy stops on its own, the container ends too and Docker restarts it.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mtime() { stat -c %Y "$$NTFY_CERT_FILE" 2>/dev/null || echo 0; }
+        trap 'kill $$pid 2>/dev/null; wait $$pid; exit 0' TERM INT
+        while true; do
+          last=$$(mtime)
+          ntfy serve &
+          pid=$$!
+          changed=no
+          while kill -0 $$pid 2>/dev/null; do
+            sleep $${NTFY_CERT_CHECK_SECONDS:-5} &
+            wait $$!
+            if [ "$$(mtime)" != "$$last" ]; then
+              echo "certificate changed - restarting ntfy"
+              changed=yes
+              kill $$pid
+              wait $$pid
+              break
+            fi
+          done
+          if [ "$$changed" = no ]; then
+            wait $$pid
+            exit $$?
+          fi
+        done
+    environment:
+      # Required for ntfy: NTFY_BASE_URL in .env, e.g. https://romme.example.de:7844
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
+      NTFY_LISTEN_HTTPS: ":443"
+      NTFY_CERT_FILE: /certs/${ROMME_CERT_NAME:-fullchain.pem}
+      NTFY_KEY_FILE: /certs/${ROMME_KEY_NAME:-privkey.pem}
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+    volumes:
+      # The same certificate as the Rommé server (same host name, other port).
+      - ${ROMME_CERT_DIR:-./certs}:/certs:ro
+      - ntfy-data:/var/lib/ntfy
+    ports:
+      - "${NTFY_PORT:-7844}:443"
+
+networks:
+  default:
+    enable_ipv6: ${ROMME_DOCKER_IPV6:-false}
+
 volumes:
   db-data:
+  ntfy-data:

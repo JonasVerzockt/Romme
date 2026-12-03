@@ -1,7 +1,7 @@
 # Rummy – Rulebook
 
 > Language: English · Deutsche Version: [regeln.md](regeln.md)
-> Status: draft v0.5 – house rules defined by the project owner. Not "official" rules.
+> Status: draft v0.6 – house rules defined by the project owner. Not "official" rules.
 
 ## 1. Equipment and players
 
@@ -124,7 +124,7 @@ If the timer (option 9.3) runs out, the app finishes the turn automatically:
 **When playing in the app (local and multiplayer):**
 - Leaving counts as unfair play.
 - At the end of the game the player gets **500 points more than the total score of the worst player still in the game** and thus finishes last.
-- Leaving is recorded in the player's account. **More than 6 times in the last 3 months** → visible flag on the account, no other consequence.
+- Leaving is recorded in the player's account. **More than 6 left online games in the last 3 months** → visible flag (⚠ next to the name), no other consequence. Only online play counts, because the server sees leaving there itself (leaving, 5 minutes away, 3 missed turns); local games are recorded but do not count for the flag.
 - The other players continue. If **only one player** is left, the game ends at once.
 - Guest players: nothing is stored on the server.
 

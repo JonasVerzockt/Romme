@@ -38,6 +38,11 @@ describe('config', () => {
       'https://example.de/datenschutz',
     );
     expect(() => loadConfig({ ...ok, ROMME_PRIVACY_URL: 'http://example.de' })).toThrow(ConfigError);
+    // Contact for push services (3.3.0): mailto: or https:.
+    expect(loadConfig({ ...ok, ROMME_PUSH_CONTACT: 'mailto:betrieb@example.de' }).pushContact).toBe('mailto:betrieb@example.de');
+    expect(loadConfig({ ...ok, ROMME_PUSH_CONTACT: 'https://example.de' }).pushContact).toBe('https://example.de');
+    expect(loadConfig(ok).pushContact).toBeNull();
+    expect(() => loadConfig({ ...ok, ROMME_PUSH_CONTACT: 'betrieb@example.de' })).toThrow(ConfigError);
   });
 
   it('reports all problems at once', () => {
@@ -114,6 +119,30 @@ describe('app version compatibility', () => {
     expect(String(res.headers['access-control-allow-headers'])).toContain('x-romme-app-version');
     await app.close();
   });
+
+  it('allows every method the apps use in CORS preflights (PUT since 3.1.0)', async () => {
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent' }, db, tls: null });
+    for (const [method, url] of [
+      ['PUT', '/api/v1/me/push'],
+      ['PUT', '/api/v1/me/follows/x'],
+      ['PATCH', '/api/v1/me'],
+      ['DELETE', '/api/v1/me/blocks/x'],
+      ['POST', '/api/v1/games'],
+    ] as const) {
+      const res = await app.inject({
+        method: 'OPTIONS',
+        url,
+        headers: {
+          origin: 'https://localhost',
+          'access-control-request-method': method,
+          'access-control-request-headers': 'authorization,content-type',
+        },
+      });
+      expect(res.statusCode).toBeLessThan(300);
+      expect(String(res.headers['access-control-allow-methods'])).toContain(method);
+    }
+    await app.close();
+  });
 });
 
 describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
@@ -127,7 +156,7 @@ describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
   });
 
   it('applies migrations once and is idempotent', async () => {
-    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries', '0004_join_codes']);
+    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries', '0004_join_codes', '0005_ranking', '0006_blocks', '0007_slow_and_push', '0008_push_session', '0009_crossplay', '0010_remote_follows', '0011_device_sync', '0012_leave_online']);
     expect(await migrateToLatest(db)).toEqual([]);
     const tables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables where table_schema = 'public' order by table_name`.execute(db);
@@ -215,6 +244,9 @@ describe.skipIf(!hasOpenssl())('TLS', () => {
         (app.server as HttpsServer).setSecureContext(next);
         reloaded++;
       }, () => {});
+      // fs.watchFile takes its first snapshot asynchronously: let it settle, otherwise a slow
+      // machine may record the renewed files as the starting point and never see a change.
+      await new Promise((r) => setTimeout(r, 300));
       // Renewal: write the new pair (key first, like many ACME tools do).
       writeFileSync(live.keyFile, readFileSync(b.key));
       writeFileSync(live.certFile, readFileSync(b.cert));
@@ -353,6 +385,28 @@ describe('web app (PWA) at /', () => {
     expect((await app.inject('/api/v1/nope')).json()).toEqual({ error: 'not_found' });
     await app.close();
     await db.destroy();
+    rm(dir, { recursive: true, force: true });
+  });
+
+  it('serves the background music with CORS, together with the web app', async () => {
+    const { mkdtempSync, writeFileSync: w, rmSync: rm } = await import('node:fs');
+    const web = mkdtempSync(join(tmpdir(), 'romme-web-'));
+    w(join(web, 'index.html'), '<!doctype html><title>Rommé</title>');
+    const dir = mkdtempSync(join(tmpdir(), 'romme-music-'));
+    w(join(dir, 'manifest.json'), JSON.stringify({ license: 'CC BY 4.0', tracks: [] }));
+    w(join(dir, 'a--b.mp3'), 'ID3');
+    const db = createDb('postgres://nobody:none@127.0.0.1:1/none');
+    const app = buildApp({ config: { registration: 'open', logLevel: 'silent', webDir: web, musicDir: dir }, db, tls: null });
+    const m = await app.inject({ url: '/music/manifest.json', headers: { origin: 'https://localhost' } });
+    expect(m.statusCode).toBe(200);
+    expect(m.json().license).toBe('CC BY 4.0');
+    expect(m.headers['access-control-allow-origin']).toBe('*');
+    expect((await app.inject('/music/a--b.mp3')).statusCode).toBe(200);
+    expect((await app.inject('/music/../index.html')).body).not.toContain('ID3');
+    expect(String((await app.inject('/')).headers['content-security-policy'])).toContain("media-src 'self' blob:");
+    await app.close();
+    await db.destroy();
+    rm(web, { recursive: true, force: true });
     rm(dir, { recursive: true, force: true });
   });
 

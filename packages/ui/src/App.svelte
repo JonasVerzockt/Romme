@@ -16,6 +16,11 @@
   import Play from './screens/Play.svelte';
   import Stats from './screens/Stats.svelte';
   import Join from './screens/Join.svelte';
+  import Online from './screens/Online.svelte';
+  import Rankings from './screens/Rankings.svelte';
+  import Friends from './screens/Friends.svelte';
+  import OnlineTable from './screens/OnlineTable.svelte';
+  import TableLink from './screens/TableLink.svelte';
 
   let { app }: { app: AppState } = $props();
   const screen = $derived(app.screen);
@@ -30,6 +35,13 @@
       {app.t('web.updated')}
       <button class="link" onclick={() => location.reload()}>{app.t('web.reload')}</button>
     </p>
+  {/if}
+  {#if app.claimOffer > 0 && app.account}
+    <div class="banner ok row wrap" role="status">
+      <span>{app.claimOffer === 1 ? app.t('claim.askOne') : app.t('claim.ask', { n: app.claimOffer })}</span>
+      <button class="primary" onclick={() => void app.claimLocalGames(true)}>{app.t('claim.yes')}</button>
+      <button class="link" onclick={() => void app.claimLocalGames(false)}>{app.t('claim.no')}</button>
+    </div>
   {/if}
   {#if app.notice}
     <p class="banner ok" role="status">
@@ -77,6 +89,16 @@
       <Stats {app} />
     {:else if screen.name === 'join'}
       <Join {app} code={screen.code} />
+    {:else if screen.name === 'friends'}
+      <Friends {app} />
+    {:else if screen.name === 'rankings'}
+      <Rankings {app} />
+    {:else if screen.name === 'online'}
+      <Online {app} code={screen.code} />
+    {:else if screen.name === 'onlineTable'}
+      <OnlineTable {app} id={screen.id} />
+    {:else if screen.name === 'tableLink'}
+      <TableLink {app} code={screen.code} link={screen.link} />
     {/if}
   {/key}
 </div>

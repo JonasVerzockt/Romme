@@ -4,6 +4,7 @@
   import CompatBanner from '../components/CompatBanner.svelte';
   import Confirm from '../components/Confirm.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import PublicServerList from '../components/PublicServerList.svelte';
   import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -38,6 +39,9 @@
 
   <button class="primary big" onclick={() => app.go({ name: 'playSetup' })}>
     {app.t('home.play')}
+  </button>
+  <button class="primary big" onclick={() => app.go({ name: 'online' })}>
+    {app.t('home.playOnline')}
   </button>
   <button class="secondary big" onclick={() => app.go({ name: 'setup' })}>
     {app.t('home.scoreKeeper')}
@@ -96,6 +100,10 @@
     {/if}
   </section>
 
+  {#if !app.account && !app.serverChosen && app.config.platform.kind !== 'web'}
+    <PublicServerList {app} />
+  {/if}
+
   <section>
     <h2>{app.t('home.account')}</h2>
     {#if app.account}
@@ -107,10 +115,15 @@
       </button>
       <div class="row wrap">
         <button class="secondary" onclick={() => app.go({ name: 'stats' })}>{app.t('stats.title')}</button>
+        <button class="secondary" onclick={() => app.go({ name: 'rankings' })}>{app.t('ranking.title')}</button>
+        <button class="secondary" onclick={() => app.go({ name: 'friends' })}>{app.t('follow.title')}</button>
         <button class="secondary" onclick={() => app.go({ name: 'join' })}>{app.t('home.join')}</button>
       </div>
     {:else}
       <button class="secondary" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>
+      {#if app.plays.some((g) => g.players.some((p) => p.me))}
+        <button class="secondary" onclick={() => app.go({ name: 'stats' })}>{app.t('stats.title')}</button>
+      {/if}
     {/if}
   </section>
 

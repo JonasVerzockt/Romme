@@ -43,6 +43,18 @@ docker compose exec server romme-admin reset-password bako-tiru-57
 Give it to the user privately; they should change it afterwards. Users can also reset
 their password themselves with their recovery code.
 
+Crossplay partner servers (from 3.5.0, needs `ROMME_PUBLIC_URL`):
+
+```bash
+docker compose exec server romme-admin show-identity       # own id and key fingerprint
+docker compose exec server romme-admin trust-add romme.partner.de:7843
+docker compose exec server romme-admin trust-list
+docker compose exec server romme-admin trust-remove romme.partner.de:7843
+```
+
+Compare the fingerprint `trust-add` shows with the partner operator's `show-identity` over
+another channel. Details: PROXMOX guide, section "Crossplay".
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -57,6 +69,10 @@ their password themselves with their recovery code.
 | `ROMME_LOG_LEVEL` | `info` | log level |
 | `ROMME_TRUST_PROXY` | `false` | `true` only behind your own reverse proxy (for correct client IPs in rate limits) |
 | `ROMME_PRIVACY_URL` | – | HTTPS link to your privacy policy, shown in the app |
+| `ROMME_HSTS` | `true` | send Strict-Transport-Security |
+| `ROMME_PUSH_CONTACT` | – | contact for push services (`mailto:…` or `https://…`), from 3.3.0 |
+| `ROMME_PUBLIC_URL` | – | crossplay (from 3.5.0): this server's public `https://host:port`; empty = crossplay off |
+| `ROMME_TRUST_PUBLIC_LIST` | `false` | crossplay: also trust every server of [`servers.json`](../servers.json) (fingerprint checked) |
 | `ROMME_WEB_DIR` | `/app/public` (in the image) | directory of the web app served at `/`; unset = API only |
 
 Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
@@ -72,6 +88,13 @@ Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
 - Users can export their data and delete their account in the app.
 - Database backups contain account data too: keep them safe and delete old ones
   ([backup.sh](backup.sh) keeps 14 days by default).
+
+## Updates
+
+[update.sh](update.sh) backs up, fetches the `docker-compose.yml` that fits `ROMME_VERSION`
+(`beta` → branch beta, `latest` → main, `3.4.0` → tag v3.4.0), checks it, pulls, starts
+(with ntfy if `NTFY_BASE_URL` is set) and waits until everything answers. Run it from the
+directory with `.env`, or set `ROMME_DIR` (default `/opt/romme`).
 
 ## License
 

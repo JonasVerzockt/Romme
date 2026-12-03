@@ -30,8 +30,46 @@ export interface Settings {
   cardColors?: 'classic' | 'four';
   /** Card design: the app's own, or the classic picture cards (Vector-Playing-Cards). */
   cardFaces?: 'own' | 'classic';
-  /** Hand order when playing. */
-  handSort?: 'suit' | 'rank';
+  /** Hide all quick messages in online games. */
+  quickOff?: boolean;
+  /** Vibrate on "your turn" and the turn-timer warning (default on). */
+  alertVibrate?: boolean;
+  /** Play a tone on "your turn" and the turn-timer warning (default on). */
+  alertSound?: boolean;
+  /** Waiting music in the lobby, search and waiting room (built-in track; default off). */
+  musicWaiting?: boolean;
+  /** Background music: all tracks, downloaded to the device (default off). */
+  musicBackground?: boolean;
+  /** Do not suggest landscape during games (3.4.0). */
+  landscapeHintOff?: boolean;
+  /** Push endpoint registered on the server (3.4), to remove it again. */
+  pushEndpoint?: string | null;
+  /** Hand order when playing; 'custom' = dragged by the player (3.6.0). */
+  handSort?: 'suit' | 'rank' | 'custom';
+  /** Own hand orders per game, round and player (newest first, a few only). */
+  handOrders?: { key: string; order: number[] }[];
+}
+
+/**
+ * State of the device sync (3.7.0) on this device. Holds the key derived from the sync
+ * passphrase: it stays on the device and is never synced.
+ */
+export interface SyncLocal {
+  serverUrl: string;
+  accountId: string;
+  /** Salt of the passphrase on the server (tells when the sync was started anew). */
+  salt: string;
+  /** Raw AES-GCM key and HMAC key, base64. */
+  encKey: string;
+  macKey: string;
+  /** Last change number seen from the server. */
+  since: number;
+  /** Time of the current local state per item (ms). */
+  modified: Record<string, number>;
+  /** Items changed here and not yet uploaded. */
+  dirty: string[];
+  /** ISO time of the last successful sync. */
+  lastSync?: string;
 }
 
 export interface Store {
@@ -46,6 +84,9 @@ export interface Store {
   deletePlay(id: string): Promise<void>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<void>;
+  /** Device sync state (3.7.0); undefined = sync off on this device. */
+  getSync(): Promise<SyncLocal | undefined>;
+  saveSync(state: SyncLocal | undefined): Promise<void>;
 }
 
 function byUpdatedDesc(a: { updatedAt: string }, b: { updatedAt: string }): number {
@@ -59,6 +100,7 @@ export function createMemoryStore(): Store {
   const games = new Map<string, ScoreGame>();
   const plays = new Map<string, PlayGame>();
   let settings: Settings = {};
+  let sync: SyncLocal | undefined;
   return {
     async listGames() {
       return [...games.values()].map(clone).sort(byUpdatedDesc);
@@ -91,6 +133,12 @@ export function createMemoryStore(): Store {
     },
     async saveSettings(s) {
       settings = { ...s };
+    },
+    async getSync() {
+      return sync && clone(sync);
+    },
+    async saveSync(s) {
+      sync = s && clone(s);
     },
   };
 }
@@ -159,6 +207,13 @@ export async function createIndexedDbStore(factory: IDBFactory = indexedDB): Pro
     },
     async saveSettings(s) {
       await promisify(tx(KV, 'readwrite').put({ ...s }, 'settings'));
+    },
+    async getSync() {
+      return (await promisify(tx(KV, 'readonly').get('sync'))) as SyncLocal | undefined;
+    },
+    async saveSync(s) {
+      if (s) await promisify(tx(KV, 'readwrite').put(clone(s), 'sync'));
+      else await promisify(tx(KV, 'readwrite').delete('sync'));
     },
   };
 }

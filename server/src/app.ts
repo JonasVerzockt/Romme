@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { API_PREFIX, API_VERSION, APP_VERSION_HEADER, type HealthResponse, type InfoResponse } from '@romme/api';
+import { API_PREFIX, API_VERSION, APP_VERSION_HEADER, LIVE_PATH, type HealthResponse, type InfoResponse } from '@romme/api';
 import { existsSync } from 'node:fs';
 import type { Server as HttpsServer } from 'node:https';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
-import { isAppTooOld, MIN_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
+import { isAppTooOld, MIN_APP_VERSION, MIN_LIVE_APP_VERSION, RECOMMENDED_APP_VERSION, requestAppVersion } from './compat';
 import { findOwner } from './owner';
+import { Federation, loadIdentity } from './federation';
 import { redirectPlainHttp } from './redirect';
+import { liveRoutes } from './live/socket';
 import { accountRoutes, ValidationError } from './accounts';
 import type { ServerConfig } from './config';
 import { isDbHealthy, type Database } from './db';
@@ -18,7 +21,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'hsts'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'musicDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -26,6 +29,12 @@ export interface AppOptions {
   disableRateLimit?: boolean;
   /** Override MIN_APP_VERSION (tests only; in production it is set in compat.ts). */
   minAppVersion?: string;
+  /** Tests only: a shorter ping interval for the online socket. */
+  livePingIntervalMs?: number;
+  /** Tests only: a notifier that collects instead of sending. */
+  liveNotifier?: import('./push').Notifier;
+  /** Tests only: how this server reaches other servers. */
+  federationFetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 /** 180 days, in seconds. */
@@ -38,7 +47,18 @@ export function buildApp({
   tls,
   disableRateLimit = false,
   minAppVersion = MIN_APP_VERSION,
+  livePingIntervalMs,
+  liveNotifier,
+  federationFetch,
 }: AppOptions): FastifyInstance {
+  // Crossplay (3.6): on when the server knows its public address.
+  let fedPromise: Promise<Federation | null> | null = null;
+  const federation = () =>
+    (fedPromise ??= config.publicUrl
+      ? loadIdentity(db, config.publicUrl).then(
+          (id) => new Federation(db, id, { trustPublicList: !!config.trustPublicList, ...(federationFetch ? { fetch: federationFetch } : {}) }),
+        )
+      : Promise.resolve(null));
   const app = Fastify({
     ...(tls ? { https: { cert: tls.cert, key: tls.key } } : {}),
     trustProxy: config.trustProxy ?? false,
@@ -88,11 +108,13 @@ export function buildApp({
   // header, never cookies, so allowing any origin does not enable CSRF.
   app.register(cors, {
     origin: '*',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    // PUT since 3.1.0 (rankings, blocks, follows, notifications) – the apps (other origin) need it here.
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type', 'accept', APP_VERSION_HEADER],
     maxAge: 86400,
   });
   app.register(rateLimit, { global: false });
+  app.register(websocket, { options: { maxPayload: 64 * 1024 } });
 
   app.register(async (scoped) => {
     scoped.get('/health', async (_req, reply) => {
@@ -121,7 +143,8 @@ export function buildApp({
     // Too old apps may still read /info (to tell the user), nothing else.
     scoped.addHook('onRequest', async (req, reply) => {
       const path = req.url.split('?')[0] ?? '';
-      if (!path.startsWith(`${API_PREFIX}/`) || path === `${API_PREFIX}/info`) return;
+      // The online socket checks the app version in its first message (browsers cannot set headers there).
+      if (!path.startsWith(`${API_PREFIX}/`) || path === `${API_PREFIX}/info` || path === LIVE_PATH) return;
       if (isAppTooOld(requestAppVersion(req.headers), minAppVersion)) {
         return reply.code(426).send({ error: 'app_outdated', minAppVersion });
       }
@@ -131,8 +154,34 @@ export function buildApp({
       db,
       registration: config.registration,
       disableRateLimit,
+      federation,
+    });
+    await liveRoutes(scoped, {
+      db,
+      minAppVersion,
+      ...(livePingIntervalMs ? { pingIntervalMs: livePingIntervalMs } : {}),
+      ...(liveNotifier ? { notifier: liveNotifier } : {}),
+      minLiveAppVersion: MIN_LIVE_APP_VERSION,
+      pushContact: config.pushContact ?? config.privacyUrl ?? undefined,
+      federation,
     });
   });
+
+  // Background music for download (3.5.5), if present (Docker image: /app/music).
+  if (config.musicDir && existsSync(`${config.musicDir}/manifest.json`)) {
+    const musicDir = config.musicDir;
+    app.register(async (scope) => {
+      await scope.register(fastifyStatic, {
+        root: musicDir,
+        prefix: '/music/',
+        decorateReply: false,
+        index: false,
+        setHeaders(res, path) {
+          res.header('Cache-Control', path.endsWith('.json') ? 'no-cache' : 'public, max-age=604800');
+        },
+      });
+    });
+  }
 
   // The web app (PWA) at /, if the build is present (Docker image: /app/public).
   if (config.webDir && existsSync(`${config.webDir}/index.html`)) {
@@ -148,8 +197,11 @@ export function buildApp({
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data:",
+            // Music: built-in track and downloaded tracks played from the device cache (blob:).
+            "media-src 'self' blob:",
             // The app may talk to another Rommé server chosen in the settings.
-            "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+            // wss: for tables on other servers (crossplay, 3.6).
+            "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*",
             "manifest-src 'self'",
             "worker-src 'self'",
             "object-src 'none'",
