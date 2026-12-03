@@ -3,7 +3,8 @@ import { defaultOptions, type RuleOptions } from '../options';
 import { botChallenger, botDraw, botName, botTurn, setBotThinking } from './bot';
 import { computeStats } from './stats';
 import { claimGame, isClaimable, LOCAL_ME, localSummaries, summarizeGame } from './summary';
-import { checkTurn, draw, finishRound, newPlayGame, playStandings, playTurn, type BotLevel, type PlayGame } from './game';
+import { checkTurn, draw, finishRound, newPlayGame, playStandings, playTurn, previewActions, type BotLevel, type PlayGame } from './game';
+import { isJoker } from './cards';
 import { seededRandom } from './random';
 
 /** Plays a whole game with bots only; every turn must be legal. */
@@ -173,4 +174,34 @@ describe('taking local games into an account (4.0.0)', () => {
     expect(s.players[0]!.accountId).toBe('acc-1');
     expect(computeStats([s], 'acc-1', { period: 'all', ruleSet: 'all', opponents: 'bots' }).games).toBe(1);
   }, 60_000);
+});
+
+describe('jokers (4.0.2)', () => {
+  it('the hard level never throws a joker away while another card can go', () => {
+    setBotThinking({ maxSamples: 8, minSamples: 8 });
+    let jokerDiscards = 0;
+    for (let seed = 200; seed < 206; seed++) {
+      const rng = seededRandom(seed);
+      let game: PlayGame = newPlayGame(
+        { id: `j${seed}`, now: '2026-12-03T10:00:00.000Z', players: [{ id: 'h', name: 'H', bot: 'hard' }, { id: 'm', name: 'M', bot: 'medium' }], firstDealer: 0, options: {} },
+        rng,
+      );
+      for (let steps = 0; !game.finished && steps < 4000; steps++) {
+        const r = game.round!;
+        const p = game.players[r.current]!;
+        if (r.phase === 'over') game = finishRound(game, rng);
+        else if (r.phase === 'draw') game = draw(game, p.id, botDraw(game, p.id, rng), rng);
+        else {
+          const turn = botTurn(game, p.id, rng);
+          if (p.bot === 'hard' && isJoker(turn.discard)) {
+            const left = previewActions(game, p.id, turn.actions).hand.filter((c) => c !== turn.discard);
+            if (left.some((c) => !isJoker(c))) jokerDiscards++;
+          }
+          game = playTurn(game, p.id, turn);
+        }
+      }
+    }
+    setBotThinking({ maxSamples: 1, minSamples: 1 });
+    expect(jokerDiscards).toBe(0);
+  }, 300_000);
 });

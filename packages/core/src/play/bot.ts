@@ -449,7 +449,11 @@ function finalize(game: PlayGame, playerId: string, actions: TurnAction[], rng: 
     }
     if (legal.length === 0) continue;
     if (!hard || legal.length === 1 || state.hand.length === 1) return legal[0]!;
-    return legal[thinkAhead(game, playerId, legal.map((t) => (g: PlayGame) => playTurn(g, playerId, t)), rng)]!;
+    // 4.0.2: a joker is never thrown away while another card can go (thinking ahead with few
+    // imagined tables could otherwise pick it by chance).
+    const choices = legal.some((t) => !isJoker(t.discard)) ? legal.filter((t) => !isJoker(t.discard)) : legal;
+    if (choices.length === 1) return choices[0]!;
+    return choices[thinkAhead(game, playerId, choices.map((t) => (g: PlayGame) => playTurn(g, playerId, t)), rng)]!;
   }
   // No legal turn at all (e.g. only jokers under option 9.8): discard as well as possible.
   const hand = game.round!.hands[playerId]!;

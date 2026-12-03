@@ -8,6 +8,7 @@
  * 4.0.1: Android cancels the pointer when it sees its own long press (about 0.5 s), while the
  * finger still holds the card. A touch drag therefore ignores that cancel and follows the
  * finger with touch events until it is lifted.
+ * 4.0.2: a hold without moving is a tap (a slow tap selects the card as before).
  */
 export interface DragSortOptions {
   /** Move the card at index `from` so that it ends up at index `to`. */
@@ -21,7 +22,8 @@ const EDGE_PX = 36;
 export function dragSort(node: HTMLElement, options: DragSortOptions) {
   let opts = options;
   let pending: { el: HTMLElement; index: number; x: number; y: number; id: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
-  let drag: { el: HTMLElement; index: number; startX: number; centers: number[]; target: number; id: number; touch: boolean } | null = null;
+  let drag: { el: HTMLElement; index: number; startX: number; downX: number; moved: boolean; centers: number[]; target: number; id: number; touch: boolean } | null = null;
+  let lastClick = 0;
   let marker: HTMLElement | null = null;
   let scrollTimer: ReturnType<typeof setInterval> | null = null;
   let lastX = 0;
@@ -40,7 +42,7 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
       const r = e.getBoundingClientRect();
       return r.left + r.width / 2 + node.scrollLeft;
     });
-    drag = { el, index, startX: x + node.scrollLeft, centers, target: index, id, touch };
+    drag = { el, index, startX: x + node.scrollLeft, downX: x, moved: false, centers, target: index, id, touch };
     try {
       el.setPointerCapture(id);
     } catch {
@@ -64,6 +66,7 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
 
   function update(x: number) {
     if (!drag) return;
+    if (Math.abs(x - drag.downX) > SLOP_PX) drag.moved = true;
     const pos = x + node.scrollLeft;
     drag.el.style.setProperty('--drag-x', `${pos - drag.startX}px`);
     drag.target = drag.centers.filter((c) => c < pos).length;
@@ -77,7 +80,7 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
     if (pending?.timer) clearTimeout(pending.timer);
     pending = null;
     if (!drag) return;
-    const { el, index, target } = drag;
+    const { el, index, target, moved } = drag;
     drag = null;
     if (scrollTimer) clearInterval(scrollTimer);
     scrollTimer = null;
@@ -86,6 +89,13 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
     node.classList.remove('sorting');
     marker?.classList.remove('drop-before', 'drop-after');
     marker = null;
+    if (!moved) {
+      // Held but not moved: a tap. Android sends no click after its long press, so click once
+      // ourselves if the browser did not.
+      const since = Date.now();
+      if (commit) setTimeout(() => lastClick < since && el.isConnected && el.click(), 350);
+      return;
+    }
     // Swallow the click that follows the drag.
     const swallow = (e: Event) => {
       e.stopPropagation();
@@ -162,6 +172,10 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
     opts.onMove(index, to);
   }
 
+  const clicked = () => {
+    lastClick = Date.now();
+  };
+  node.addEventListener('click', clicked, { capture: true });
   node.addEventListener('pointerdown', down);
   node.addEventListener('pointermove', move);
   node.addEventListener('pointerup', up);
@@ -179,6 +193,7 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
     },
     destroy() {
       stop(false);
+      node.removeEventListener('click', clicked, { capture: true });
       node.removeEventListener('pointerdown', down);
       node.removeEventListener('pointermove', move);
       node.removeEventListener('pointerup', up);
