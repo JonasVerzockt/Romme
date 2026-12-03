@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.23 · App: 3.8.0 (beta, after phase 3) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.23 · App: 3.9.0 (beta, after phase 3) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -349,7 +349,7 @@ Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since
 
 ## Phase 5 – Computer opponents
 
-Implemented **locally in 3.8.0**; online tables and the search follow in **3.9.0**.
+Implemented **locally in 3.8.0**, at online tables and in the search in **3.9.0**.
 
 - **Names:** fixed names from a list (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) with 🤖 and the level shown, e.g. "🤖 Lotte (medium)".
 - **Pace:** fixed, about **2 seconds** per step (draw first, then lay down and discard).
@@ -362,7 +362,8 @@ Implemented **locally in 3.8.0**; online tables and the search follow in **3.9.0
 - **All rule options** are supported. Every move of a computer opponent is checked against the rules before it is played; it makes no wrong moves.
 - **Statistics:** games against the computer count in the personal statistics, are marked in the summary and can be filtered ("all games", "only against people", "against the computer").
 - **Fairness:** a computer opponent only sees what a person in its seat would see: its own hand, the table, the discard pile and what the others took or discarded – never the draw pile or other hands.
-- **3.9.0 (planned):** hosts can fill free seats with computer opponents, the search can fill up. In the ranking only the placement of the people among each other counts; the existing rules (at least 2 accounts, at most 5 rated games per day and line-up) stay.
+- **Online (3.9.0):** hosts fill free seats in the waiting room with computer opponents (level chosen, can be removed again); the server plays their moves and checks each one. The search has the switch "Fill up with computer opponents": without a full table after 1 minute (leisurely: 2 hours), computer opponents fill up to the largest chosen number of players; others searching with the same switch join the table. Not with partner servers (crossplay). When the last person leaves the game, it ends.
+- **Ranking:** only the placement of the people among each other counts (computer opponents are left out); the existing rules (at least 2 accounts, at most 5 rated games per day and line-up) stay.
 
 ## Accounts and statistics (server)
 

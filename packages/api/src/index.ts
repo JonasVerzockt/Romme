@@ -493,7 +493,16 @@ export const SEARCH_LIVE_TURNS = [30, 60, 90, 120] as const;
 export interface SearchState {
   status: 'idle' | 'searching' | 'found' | 'locked';
   /** While searching: what and since when; the current value range (null = any). */
-  request?: { list: 'standard' | 'robber'; mode: 'live' | 'slow'; counts: number[]; turn: number; anyTime: boolean; partners?: boolean };
+  request?: {
+    list: 'standard' | 'robber';
+    mode: 'live' | 'slow';
+    counts: number[];
+    turn: number;
+    anyTime: boolean;
+    partners?: boolean;
+    /** 3.9.0: computer opponents fill up. */
+    bots?: 'easy' | 'medium' | 'hard';
+  };
   since?: string;
   range?: number | null;
   /** Found: accept until the deadline. */
@@ -502,6 +511,8 @@ export interface SearchState {
     deadline: string;
     turn: number;
     players: { userId: string; name: string; accepted: boolean }[];
+    /** Computer opponents that fill the table (3.9.0). */
+    bots?: number;
   };
   lockedUntil?: string;
 }
@@ -604,6 +615,8 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     anyTime: z.boolean(),
     /** Crossplay (3.6): also search on partner servers (off by default; such games are not rated). */
     partners: z.boolean().optional(),
+    /** 3.9.0: fill up with computer opponents of this level if nobody comes. */
+    bots: z.enum(['easy', 'medium', 'hard']).optional(),
   }),
   z.object({ t: z.literal('cancelSearch') }),
   z.object({ t: z.literal('accept'), matchId: z.string().max(40) }),
@@ -625,6 +638,9 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('invite'), tableId: TableId, userId: z.string().min(1).max(300) }),
   /** Host only, before the start. */
   z.object({ t: z.literal('kick'), tableId: TableId, userId: z.string().min(1).max(300) }),
+  /** Host only, before the start (3.9.0): a computer opponent takes a free seat, or gets another level. */
+  z.object({ t: z.literal('addBot'), tableId: TableId, level: z.enum(['easy', 'medium', 'hard']) }),
+  z.object({ t: z.literal('botLevel'), tableId: TableId, botId: z.string().min(1).max(40), level: z.enum(['easy', 'medium', 'hard']) }),
   z.object({
     t: z.literal('settings'),
     tableId: TableId,

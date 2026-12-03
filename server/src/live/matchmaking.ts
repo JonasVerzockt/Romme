@@ -36,7 +36,12 @@ export const MATCH = {
   declineWindowMs: 10 * 60_000,
   lockMs: 5 * 60_000,
   maxGroup: 3,
+  /** Searches that allow computer opponents get them after this long without a full table (3.9.0). */
+  liveBotFillMs: 60_000,
+  slowBotFillMs: 2 * 60 * 60_000,
 } as const;
+
+export type BotLevel = 'easy' | 'medium' | 'hard';
 
 export interface SearchRequest {
   list: MatchList;
@@ -49,6 +54,8 @@ export interface SearchRequest {
   anyTime: boolean;
   /** Crossplay (3.6.0): also match players of partner servers. */
   partners?: boolean;
+  /** 3.9.0: fill up with computer opponents of this level when nobody else comes. */
+  bots?: BotLevel;
 }
 
 export interface Ticket extends SearchRequest {
@@ -85,6 +92,8 @@ export interface Match {
   turn: number;
   accepted: Set<string>;
   deadline: number;
+  /** Computer opponents that fill the table (3.9.0). */
+  bots?: { count: number; level: BotLevel };
 }
 
 export interface MatchEvents {
@@ -336,14 +345,41 @@ export class Matchmaker {
     for (const first of waiting()) {
       if (first.matchId || first.foreign) continue; // matches are led by tickets of this server
       if (this.otherServerLeads(first, now)) continue;
+      let found = false;
       for (const n of [...first.counts].sort((a, b) => b - a)) {
         const group = this.fill(first, n, waiting(), now);
         if (group) {
           this.propose(group, now);
+          found = true;
           break;
         }
       }
+      if (!found && !first.matchId) this.fillWithBots(first, waiting(), now);
     }
+  }
+
+  /**
+   * 3.9.0: a search that allows computer opponents and has waited long enough gets a table of
+   * the largest wanted size; other waiting searches that allow bots join, bots fill the rest.
+   * Only searches of this server (no crossplay with bots).
+   */
+  private fillWithBots(first: Ticket, pool: Ticket[], now: number) {
+    if (!first.bots || first.foreign) return;
+    const wait = first.mode === 'live' ? MATCH.liveBotFillMs : MATCH.slowBotFillMs;
+    if (now - first.createdAt < wait) return;
+    const n = Math.max(...first.counts);
+    const chosen = [first];
+    let size = first.members.length;
+    for (const t of pool) {
+      if (size >= n - 1) break;
+      if (t === first || t.matchId || t.foreign || !t.bots || !t.counts.includes(n) || size + t.members.length > n - 1) continue;
+      if (chosen.every((c) => this.compatible(c, t, now))) {
+        chosen.push(t);
+        size += t.members.length;
+      }
+    }
+    if (size >= n) return;
+    this.propose(chosen, now, { count: n - size, level: first.bots });
   }
 
   /** This server's id; decides who leads when two tickets of different servers are equally old. */
@@ -391,7 +427,7 @@ export class Matchmaker {
     return size === n ? chosen : null;
   }
 
-  private propose(tickets: Ticket[], now: number) {
+  private propose(tickets: Ticket[], now: number, bots?: Match['bots']) {
     const mode = tickets[0]!.mode;
     const match: Match = {
       id: `m${this.next++}`,
@@ -402,6 +438,7 @@ export class Matchmaker {
       turn: this.chooseTurn(tickets),
       accepted: new Set(),
       deadline: now + (mode === 'live' ? MATCH.liveAcceptMs : MATCH.slowAcceptMs),
+      ...(bots ? { bots } : {}),
     };
     for (const t of tickets) t.matchId = match.id;
     this.matches.set(match.id, match);

@@ -44,6 +44,8 @@ export interface Seat {
   missed: number;
   /** Ready in the waiting room (3.3). */
   ready: boolean;
+  /** A computer opponent (3.9.0): the server plays its turns. */
+  bot?: play.BotLevel;
 }
 
 export interface Table {
@@ -84,13 +86,15 @@ export interface Table {
   maxValue: number | null;
   /** Opened by the automatic search. */
   matched: boolean;
+  /** When the bot whose turn it is makes its next step (ms), 3.9.0. */
+  botAt?: number | null;
 }
 
 /** A stored table (JSON). */
 export type TableSnapshot = Omit<Table, 'quick' | 'kicked' | 'invited' | 'seats'> & {
   kicked: string[];
   invited: string[];
-  seats: { userId: string; name: string; missed: number; ready: boolean }[];
+  seats: { userId: string; name: string; missed: number; ready: boolean; bot?: play.BotLevel }[];
 };
 
 /** What a player sees of a table (no other player's cards). */
@@ -99,7 +103,7 @@ export interface TableView {
   code: string;
   hostId: string;
   status: Table['status'];
-  seats: { userId: string; name: string; connected: boolean; left: boolean; ready: boolean; leaver?: boolean }[];
+  seats: { userId: string; name: string; connected: boolean; left: boolean; ready: boolean; leaver?: boolean; bot?: play.BotLevel }[];
   public: boolean;
   autoStart: number | null;
   mode: 'live' | 'slow';
@@ -153,7 +157,8 @@ export type LiveError =
   | 'blocked'
   | 'limit_public'
   | 'limit_tables'
-  | 'value_range';
+  | 'value_range'
+  | 'not_bot';
 
 export class LiveFailure extends Error {
   constructor(
@@ -190,6 +195,17 @@ export interface TableEvents {
   warn?(table: Table, userId: string): void;
   /** Time zone of a player (night rest), default Europe/Berlin. */
   timeZoneOf?(userId: string): string;
+}
+
+/** Bots have ids no account can have (accounts never contain "~"). */
+export const isBotId = (userId: string) => userId.startsWith('bot~');
+
+/** A seat for a computer opponent (3.9.0): always there and ready. */
+function botSeat(table: { seats: Seat[] }, level: play.BotLevel): Seat {
+  const name = play.BOT_NAMES.find((n) => !table.seats.some((s) => s.bot && s.name === n)) ?? play.BOT_NAMES[0];
+  let k = 1;
+  while (table.seats.some((s) => s.userId === `bot~${k}`)) k++;
+  return { userId: `bot~${k}`, name, connections: 1, awaySince: null, missed: 0, ready: true, bot: level };
 }
 
 export class TableManager {
@@ -417,7 +433,7 @@ export class TableManager {
   /** A table for a match of the automatic search: everyone seated and ready, started at once. */
   createMatched(
     players: { userId: string; name: string }[],
-    s: { mode: 'live' | 'slow'; turn: number; robberRummy: boolean },
+    s: { mode: 'live' | 'slow'; turn: number; robberRummy: boolean; bots?: { count: number; level: play.BotLevel } },
     now: number,
   ): Table {
     const [first, ...rest] = players;
@@ -430,8 +446,32 @@ export class TableManager {
       { mode: s.mode, turnHours: s.mode === 'slow' ? s.turn : undefined, matched: true },
     );
     for (const p of rest) table.seats.push({ userId: p.userId, name: p.name, connections: 0, awaySince: null, missed: 0, ready: true });
+    // The search filled up with computer opponents (3.9.0).
+    for (let i = 0; i < (s.bots?.count ?? 0) && table.seats.length < ONLINE_MAX_PLAYERS; i++) table.seats.push(botSeat(table, s.bots!.level));
     for (const seat of table.seats) seat.ready = true;
     return this.begin(table, now);
+  }
+
+  /** The host fills a free seat with a computer opponent (3.9.0). */
+  addBot(tableId: string, hostId: string, level: play.BotLevel, now: number): Table {
+    const table = this.require(tableId);
+    if (table.hostId !== hostId) throw new LiveFailure('not_host');
+    if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    if (table.seats.length >= ONLINE_MAX_PLAYERS) throw new LiveFailure('table_full');
+    table.seats.push(botSeat(table, level));
+    this.waitingChanged(table, now);
+    return table;
+  }
+
+  /** The host changes the level of a computer opponent in the waiting room. */
+  botLevel(tableId: string, hostId: string, botId: string, level: play.BotLevel, now: number): void {
+    const table = this.require(tableId);
+    if (table.hostId !== hostId) throw new LiveFailure('not_host');
+    if (table.status !== 'waiting') throw new LiveFailure('already_started');
+    const seat = this.seated(table, botId);
+    if (!seat.bot) throw new LiveFailure('not_bot');
+    seat.bot = level;
+    this.waitingChanged(table, now);
   }
 
   kick(tableId: string, hostId: string, target: string, now: number): void {
@@ -440,10 +480,13 @@ export class TableManager {
     if (table.status !== 'waiting') throw new LiveFailure('already_started');
     if (target === hostId) return;
     this.seated(table, target);
+    const wasBot = !!this.seated(table, target).bot;
     table.seats = table.seats.filter((s) => s.userId !== target);
-    table.kicked.add(target);
-    table.invited.delete(target);
-    this.events.closed?.(table, [target], 'kicked');
+    if (!wasBot) {
+      table.kicked.add(target);
+      table.invited.delete(target);
+      this.events.closed?.(table, [target], 'kicked');
+    }
     this.waitingChanged(table, now);
   }
 
@@ -469,7 +512,9 @@ export class TableManager {
       {
         id: `online-${table.id}`,
         now: new Date(now).toISOString(),
-        players: table.seats.map((s) => ({ id: s.userId, name: s.name, accountId: s.userId })),
+        players: table.seats.map((s) =>
+          s.bot ? { id: s.userId, name: s.name, bot: s.bot } : { id: s.userId, name: s.name, accountId: s.userId },
+        ),
         // In multiplayer the first dealer is chosen at random (rulebook 2).
         firstDealer: this.rng.int(table.seats.length),
         rounds: standardRounds(),
@@ -491,8 +536,10 @@ export class TableManager {
     this.seated(table, userId);
     if (table.status === 'waiting') {
       table.seats = table.seats.filter((s) => s.userId !== userId);
-      if (table.seats.length === 0) return this.remove(table);
-      if (table.hostId === userId) table.hostId = table.seats[0]!.userId;
+      // Only bots left: the table closes.
+      const humans = table.seats.filter((s) => !s.bot);
+      if (humans.length === 0) return this.remove(table);
+      if (table.hostId === userId) table.hostId = humans[0]!.userId;
       this.waitingChanged(table, now);
       return;
     }
@@ -504,6 +551,11 @@ export class TableManager {
     if (g.players.find((p) => p.id === userId)?.leftInRound !== undefined) return;
     const wasCurrent = g.round && g.players[g.round.current]?.id === userId;
     table.game = play.leaveGame(g, userId, new Date(now).toISOString());
+    // Only bots play on: the game ends here (nobody would watch it).
+    const people = table.game.players.filter((p) => !p.bot && p.leftInRound === undefined);
+    if (!table.game.finished && people.length === 0) {
+      table.game = { ...table.game, round: null, finished: true, finishedAt: new Date(now).toISOString() };
+    }
     if (wasCurrent) this.newDeadline(table, now);
     this.afterChange(table, now);
   }
@@ -555,7 +607,8 @@ export class TableManager {
       }
       if (table.status === 'waiting') {
         const expired = now - table.createdAt >= LOBBY_LIMITS.waitingMinutes * 60_000;
-        if (expired || table.seats.every((s) => s.awaySince !== null && now - s.awaySince > ONLINE_AWAY_MINUTES * 60_000)) {
+        const people = table.seats.filter((s) => !s.bot);
+        if (expired || people.every((s) => s.awaySince !== null && now - s.awaySince > ONLINE_AWAY_MINUTES * 60_000)) {
           this.events.closed?.(table, table.seats.map((s) => s.userId), 'expired');
           this.remove(table);
           continue;
@@ -563,7 +616,7 @@ export class TableManager {
         // Host away for 2 minutes: the next connected player becomes host.
         const host = table.seats.find((s) => s.userId === table.hostId);
         if (host?.awaySince != null && now - host.awaySince >= LOBBY_LIMITS.hostAwayMinutes * 60_000) {
-          const next = table.seats.find((s) => s.userId !== table.hostId && s.connections > 0);
+          const next = table.seats.find((s) => s.userId !== table.hostId && !s.bot && s.connections > 0);
           if (next) {
             table.hostId = next.userId;
             this.waitingChanged(table, now);
@@ -575,7 +628,7 @@ export class TableManager {
       // Away for too long: has left the game (live only – slow tables are played without staying connected).
       if (table.mode === 'live') {
         for (const s of table.seats) {
-          if (s.awaySince !== null && now - s.awaySince >= ONLINE_AWAY_MINUTES * 60_000) this.leaveGame(table, s.userId, now);
+          if (!s.bot && s.awaySince !== null && now - s.awaySince >= ONLINE_AWAY_MINUTES * 60_000) this.leaveGame(table, s.userId, now);
         }
       }
       if (table.status !== 'playing' || !table.game?.round) continue;
@@ -589,6 +642,17 @@ export class TableManager {
         }
         continue;
       }
+      // A computer opponent's turn (3.9.0): one step (draw, then the rest) every BOT_STEP_MS.
+      const botSeatNow = table.seats.find((s) => s.userId === table.game!.players[round.current]!.id && s.bot);
+      if (botSeatNow) {
+        if (table.botAt == null) table.botAt = now + play.BOT_STEP_MS;
+        else if (now >= table.botAt) {
+          table.botAt = null;
+          this.botStep(table, botSeatNow.userId, now);
+        }
+        continue;
+      }
+      table.botAt = null;
       // Slow tables: 1 hour left for the current turn.
       if (table.mode === 'slow' && !table.warned && table.deadline !== null && now >= table.deadline - SLOW_WARN_MS && now < table.deadline) {
         table.warned = true;
@@ -606,6 +670,25 @@ export class TableManager {
     }
   }
 
+  /** One step of a computer opponent; every turn is checked before it is played (no wrong moves). */
+  private botStep(table: Table, botId: string, now: number) {
+    const g = table.game!;
+    const iso = new Date(now).toISOString();
+    try {
+      if (g.round!.phase === 'draw') {
+        table.game = play.draw(g, botId, play.botDraw(g, botId, this.rng), this.rng);
+        this.events.changed(table);
+        return;
+      }
+      table.game = play.playTurn(g, botId, play.botTurn(g, botId, this.rng), iso);
+    } catch {
+      // Should not happen; play on like the turn timer does.
+      table.game = play.autoTurn(g, botId, this.rng, iso);
+    }
+    this.newDeadline(table, now);
+    this.afterChange(table, now);
+  }
+
   /** A new turn: its deadline (slow tables: awake time of the player to move) and "your turn". */
   private newDeadline(table: Table, now: number) {
     const g = table.game;
@@ -619,7 +702,7 @@ export class TableManager {
     }
     if (current && current !== table.turnOf) {
       table.turnOf = current;
-      this.events.turnStarted?.(table, current);
+      if (!isBotId(current)) this.events.turnStarted?.(table, current);
     }
   }
 
@@ -679,7 +762,7 @@ export class TableManager {
       ...rest,
       kicked: [...kicked],
       invited: [...invited],
-      seats: seats.map((s) => ({ userId: s.userId, name: s.name, missed: s.missed, ready: s.ready })),
+      seats: seats.map((s) => ({ userId: s.userId, name: s.name, missed: s.missed, ready: s.ready, ...(s.bot ? { bot: s.bot } : {}) })),
     };
   }
 
@@ -693,7 +776,8 @@ export class TableManager {
       maxValue: snap.maxValue ?? null,
       matched: snap.matched ?? false,
       quick: new Map(),
-      seats: snap.seats.map((s) => ({ ...s, connections: 0, awaySince: now })),
+      botAt: null,
+      seats: snap.seats.map((s) => (s.bot ? { ...s, connections: 1, awaySince: null } : { ...s, connections: 0, awaySince: now })),
     };
     this.tables.set(table.id, table);
     this.byCode.set(table.code, table.id);
@@ -722,7 +806,8 @@ export class TableManager {
         connected: s.connections > 0,
         left: left.has(s.userId),
         ready: s.ready,
-        ...(this.events.leaver?.(s.userId) ? { leaver: true } : {}),
+        ...(s.bot ? { bot: s.bot } : {}),
+        ...(!s.bot && this.events.leaver?.(s.userId) ? { leaver: true } : {}),
       })),
       public: table.public,
       autoStart: table.autoStart,

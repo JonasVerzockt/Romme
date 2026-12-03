@@ -285,3 +285,84 @@ describe('leave mark in the table view (3.7.1)', () => {
     expect('leaver' in seats.find((s) => s.userId === 'anna')!).toBe(false);
   });
 });
+
+describe('computer opponents at online tables (3.9.0)', () => {
+  it('the host adds bots; the server plays their turns until the game ends', () => {
+    const { m, finished } = setup();
+    const t = m.create('anna', 'Anna', T0, {}, 60);
+    m.connection(t.id, 'anna', true, T0);
+    expect(() => m.addBot(t.id, 'ben', 'easy', T0)).toThrow('not_host');
+    m.addBot(t.id, 'anna', 'easy', T0);
+    m.addBot(t.id, 'anna', 'easy', T0);
+    expect(t.seats.map((s) => [s.name, s.bot ?? null])).toEqual([
+      ['Anna', null],
+      ['Lotte', 'easy'],
+      ['Anton', 'easy'],
+    ]);
+    m.botLevel(t.id, 'anna', t.seats[2]!.userId, 'hard', T0);
+    expect(m.view(t, 'anna').seats[2]).toMatchObject({ bot: 'hard', ready: true, connected: true });
+    // Removing a bot does not lock it out like a kicked person.
+    m.kick(t.id, 'anna', t.seats[1]!.userId, T0);
+    expect(t.kicked.size).toBe(0);
+    m.addBot(t.id, 'anna', 'medium', T0);
+    m.start(t.id, 'anna', T0);
+    expect(t.game!.players.map((p) => p.bot ?? null)).toEqual([null, 'hard', 'medium']);
+
+    // Anna plays like a bot too (draw pile, discard), the server plays the bots.
+    let now = T0;
+    for (let i = 0; i < 40_000 && t.status === 'playing'; i++) {
+      now += 1000;
+      const r = t.game!.round;
+      if (r && r.phase !== 'over' && current(t) === 'anna') {
+        if (r.phase === 'draw') m.draw(t.id, 'anna', 'pile', now);
+        m.turn(t.id, 'anna', play.botTurn(t.game!, 'anna', play.seededRandom(i)), now);
+      }
+      m.tick(now);
+    }
+    expect(t.status).toBe('finished');
+    expect(finished).toHaveLength(1);
+    expect(t.game!.results).toHaveLength(8);
+    // The summary marks the bots; they have no account.
+    const summary = play.summarizeGame(t.game!)!;
+    expect(summary.players.map((p) => [p.accountId, p.bot ?? null])).toEqual([
+      ['anna', null],
+      [null, 'hard'],
+      [null, 'medium'],
+    ]);
+  }, 60_000);
+
+  it('a bot moves after about two seconds; the game ends when the last person leaves', () => {
+    const { m, finished } = setup();
+    const t = m.create('anna', 'Anna', T0, {}, 60);
+    m.addBot(t.id, 'anna', 'medium', T0);
+    m.start(t.id, 'anna', T0);
+    // Whoever starts: bring it to the bot's turn.
+    if (current(t) === 'anna') m.turn(t.id, 'anna', { actions: [], discard: t.game!.round!.hands.anna![0]! }, T0);
+    const before = t.game!.round!.log.length;
+    m.tick(T0 + 1000);
+    expect(t.game!.round!.log.length).toBe(before); // the bot waits first
+    m.tick(T0 + 1000 + play.BOT_STEP_MS);
+    m.tick(T0 + 2000 + 2 * play.BOT_STEP_MS);
+    m.tick(T0 + 3000 + 3 * play.BOT_STEP_MS);
+    expect(t.game!.round!.log.length).toBeGreaterThan(before);
+    m.leave(t.id, 'anna', T0 + 20_000);
+    expect(t.status).toBe('finished');
+    expect(finished).toHaveLength(1);
+  });
+
+  it('a waiting table with only bots left closes', () => {
+    const { m } = setup();
+    const t = m.create('anna', 'Anna', T0, {}, 60);
+    m.addBot(t.id, 'anna', 'easy', T0);
+    m.leave(t.id, 'anna', T0);
+    expect(m.get(t.id)).toBeUndefined();
+  });
+
+  it('keeps bots across a restart', () => {
+    const { m } = setup();
+    const t = m.create('anna', 'Anna', T0, {}, 60);
+    m.addBot(t.id, 'anna', 'hard', T0);
+    const back = setup().m.restore(JSON.parse(JSON.stringify(m.snapshot(t))), T0);
+    expect(back.seats[1]).toMatchObject({ bot: 'hard', connections: 1, awaySince: null });
+  });
+});

@@ -261,14 +261,15 @@ export async function liveRoutes(
     timeZoneOf: (userId) => timeZones.get(userId) ?? 'Europe/Berlin',
     turnStarted: (table, userId) => push(table, userId, 'turn'),
     started: (table) => {
-      for (const s of table.seats) push(table, s.userId, 'started');
+      for (const s of table.seats) if (!s.bot) push(table, s.userId, 'started');
     },
     warn: (table, userId) => push(table, userId, 'warn'),
     finished: (table, game) => {
-      for (const s of table.seats) push(table, s.userId, 'finished');
+      for (const s of table.seats) if (!s.bot) push(table, s.userId, 'finished');
       const summary = play.summarizeGame(game);
       if (!summary) return;
-      const local = table.seats.map((s) => s.userId).filter((u) => !u.includes('@'));
+      // Computer opponents (3.9.0) have no account: nothing is stored for them.
+      const local = table.seats.filter((s) => !s.bot).map((s) => s.userId).filter((u) => !u.includes('@'));
       const homes = [...new Set(table.seats.map((s) => splitAccount(s.userId)[1]).filter((h): h is string => !!h))];
       storeGame(db, summary, local, null)
         .then(() => refreshLeavers(local))
@@ -281,7 +282,8 @@ export async function liveRoutes(
                 gameId: summary.gameId,
                 finishedAt: new Date(summary.finishedAt),
                 options: game.options,
-                players: summary.players.filter((p) => p.accountId).map((p) => ({ userId: p.accountId!, place: p.place })),
+                // Only the people's placing among each other counts (3.9.0: bots are left out).
+                players: humanPlaces(summary.players),
               }),
         )
         .catch((err) => app.log.warn({ err }, 'Storing or rating an online game failed'));
@@ -575,6 +577,7 @@ export async function liveRoutes(
           deadline: new Date(m.deadline).toISOString(),
           turn: m.turn,
           players: m.players.map((p) => ({ userId: p, name: names.get(p) ?? p, accepted: m.accepted.has(p) })),
+          ...(m.bots ? { bots: m.bots.count } : {}),
         },
       };
     }
@@ -582,7 +585,15 @@ export async function liveRoutes(
     const range = matchmaker.range(t, now);
     return {
       status: 'searching',
-      request: { list: t.list, mode: t.mode, counts: t.counts, turn: t.turn, anyTime: t.anyTime, ...(t.partners ? { partners: true } : {}) },
+      request: {
+        list: t.list,
+        mode: t.mode,
+        counts: t.counts,
+        turn: t.turn,
+        anyTime: t.anyTime,
+        ...(t.partners ? { partners: true } : {}),
+        ...(t.bots ? { bots: t.bots } : {}),
+      },
       since: new Date(t.createdAt).toISOString(),
       range: Number.isFinite(range) ? range : null,
     };
@@ -620,7 +631,7 @@ export async function liveRoutes(
     ready: (m) => {
       const table = manager.createMatched(
         m.players.map((p) => ({ userId: p, name: names.get(p) ?? p })),
-        { mode: m.mode, turn: m.turn, robberRummy: m.list === 'robber' },
+        { mode: m.mode, turn: m.turn, robberRummy: m.list === 'robber', ...(m.bots ? { bots: m.bots } : {}) },
         Date.now(),
       );
       for (const o of clients) {
@@ -951,7 +962,15 @@ export async function liveRoutes(
             for (const pair of await blockedAmong(db, [...members, ...matchmaker.all().flatMap((t) => t.members)])) blockPairs.add(pair);
             matchmaker.search(
               members,
-              { list: msg.list, mode: msg.mode, counts: msg.counts, turn: msg.turn, anyTime: msg.anyTime, partners: !!msg.partners },
+              {
+                list: msg.list,
+                mode: msg.mode,
+                counts: msg.counts,
+                turn: msg.turn,
+                anyTime: msg.anyTime,
+                partners: !!msg.partners,
+                ...(msg.bots ? { bots: msg.bots } : {}),
+              },
               Math.round(values.reduce((a, b) => a + b, 0) / values.length),
               now,
             );
@@ -1048,6 +1067,12 @@ export async function liveRoutes(
           case 'kick':
             manager.kick(msg.tableId, uid, msg.userId, now);
             return;
+          case 'addBot':
+            manager.addBot(msg.tableId, uid, msg.level, now);
+            return;
+          case 'botLevel':
+            manager.botLevel(msg.tableId, uid, msg.botId, msg.level, now);
+            return;
           case 'settings':
             manager.settings(
               msg.tableId,
@@ -1102,4 +1127,13 @@ declare module 'fastify' {
     liveTables: TableManager;
     liveFriendsChanged: () => void;
   }
+}
+
+/**
+ * Places of the people in a finished online game among each other (3.9.0): computer opponents
+ * are left out, equal places stay equal (1, 1, 3, …).
+ */
+export function humanPlaces(players: readonly { accountId: string | null; place: number; bot?: string }[]) {
+  const people = players.filter((p) => p.accountId && !p.bot);
+  return people.map((p) => ({ userId: p.accountId!, place: 1 + people.filter((o) => o.place < p.place).length }));
 }

@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.23 · App: 3.8.0 (Beta, nach Phase 3) · Regeln: [regeln.md](regeln.md) (v0.6)
+> Status: Entwurf v0.23 · App: 3.9.0 (Beta, nach Phase 3) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -349,7 +349,7 @@ Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Serve
 
 ## Phase 5 – Computergegner
 
-Umgesetzt **lokal in 3.8.0**; an Online-Tischen und in der Suche folgt **3.9.0**.
+Umgesetzt **lokal in 3.8.0**, an Online-Tischen und in der Suche in **3.9.0**.
 
 - **Namen:** feste Namen aus einer Liste (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) mit 🤖 und sichtbarer Stufe, z. B. „🤖 Lotte (mittel)“.
 - **Tempo:** fest, etwa **2 Sekunden** je Schritt (erst ziehen, dann auslegen und abwerfen).
@@ -362,7 +362,8 @@ Umgesetzt **lokal in 3.8.0**; an Online-Tischen und in der Suche folgt **3.9.0**
 - **Alle Regeloptionen** werden unterstützt. Jeder Zug eines Computergegners wird vor dem Spielen gegen die Regeln geprüft; er macht keine falschen Züge.
 - **Statistik:** Partien gegen Computer zählen in der persönlichen Statistik, sind in der Zusammenfassung markiert und filterbar („alle Partien“, „nur gegen Menschen“, „gegen Computer“).
 - **Fairness:** Ein Computergegner sieht nur, was ein Mensch an seinem Platz sähe: eigene Hand, Tisch, Ablage und was die anderen genommen oder abgeworfen haben – nie den Stapel oder fremde Hände.
-- **3.9.0 (geplant):** Gastgeber können freie Plätze mit Computergegnern füllen, die Suche kann auffüllen. In der Rangliste zählt nur die Platzierung der Menschen untereinander; die bisherigen Regeln (mindestens 2 Konten, höchstens 5 gewertete Partien pro Tag und Besetzung) bleiben.
+- **Online (3.9.0):** Gastgeber füllen freie Plätze im Warteraum mit Computergegnern (Stufe wählbar, jederzeit wieder entfernbar); der Server spielt ihre Züge und prüft jeden. In der Suche gibt es den Schalter „Mit Computergegnern auffüllen“: Kommt nach 1 Minute (gemütlich: 2 Stunden) kein voller Tisch zustande, füllen Computergegner bis zur größten gewählten Spielerzahl auf; andere Suchende mit demselben Schalter kommen mit an den Tisch. Nicht mit Partner-Servern (Crossplay). Verlässt der letzte Mensch die Partie, endet sie.
+- **Rangliste:** Es zählt nur die Platzierung der Menschen untereinander (Computergegner werden herausgerechnet); die bisherigen Regeln (mindestens 2 Konten, höchstens 5 gewertete Partien pro Tag und Besetzung) bleiben.
 
 ## Konten und Statistik (Server)
 

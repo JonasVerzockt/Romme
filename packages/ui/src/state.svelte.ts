@@ -39,7 +39,7 @@ export interface OnlineTable {
   code: string;
   hostId: string;
   status: 'waiting' | 'playing' | 'finished';
-  seats: { userId: string; name: string; connected: boolean; left: boolean; ready?: boolean; leaver?: boolean }[];
+  seats: { userId: string; name: string; connected: boolean; left: boolean; ready?: boolean; leaver?: boolean; bot?: play.BotLevel }[];
   public?: boolean;
   autoStart?: number | null;
   mode?: 'live' | 'slow';
@@ -653,6 +653,9 @@ export class AppState {
 
   /** "Anna · other.example.de" for players of other servers. */
   playerLabel(key: string, uid: string, name: string): string {
+    // Computer opponents (3.9.0): "🤖 Lotte (mittel)" in the app's language.
+    const bot = this.liveTables[key]?.seats.find((s) => s.userId === uid)?.bot;
+    if (bot) return play.botName(name, this.t(`bot.${bot}`));
     const full = this.fullIdAt(key, uid);
     const [, server] = AppState.split(full);
     return server ? `${name} · ${server.replace(/:\d+$/, '')}` : name;

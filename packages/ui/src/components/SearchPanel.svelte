@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SEARCH_LIVE_TURNS } from '@romme/api';
-  import { SLOW_TURN_DEFAULT, SLOW_TURN_HOURS } from '@romme/core';
+  import { play, SLOW_TURN_DEFAULT, SLOW_TURN_HOURS } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import type { AppState } from '../state.svelte';
 
@@ -18,6 +18,9 @@
   let anyTime = $state(false);
   /** Crossplay (3.6.0): also search on partner servers (off by default). */
   let partners = $state(false);
+  /** 3.9.0: fill up with computer opponents when nobody comes (off by default). */
+  let botsOn = $state(false);
+  let botLevel = $state<play.BotLevel>('medium');
   let now = $state(Date.now());
 
   $effect(() => {
@@ -50,6 +53,7 @@
       turn: mode === 'live' ? liveTurn : slowTurn,
       anyTime,
       ...(partners ? { partners: true } : {}),
+      ...(botsOn ? { bots: botLevel } : {}),
     });
   }
   const turnLabel = (turn: number, m: 'live' | 'slow') => (m === 'live' ? `${turn} s` : app.t('live.hours', { h: turn }));
@@ -81,6 +85,7 @@
         {#each s.match.players as p (p.userId)}
           <li><span>{p.name}</span><span class="ready-mark">{p.accepted ? `✓ ${app.t('search.accepted')}` : '…'}</span></li>
         {/each}
+        {#if s.match.bots}<li><span>{app.t('search.withBots', { n: s.match.bots })}</span></li>{/if}
       </ul>
       <p class="hint">{app.t('search.acceptWithin', { s: secondsTo(s.match.deadline) })}</p>
       {#if !s.match.players.find((p) => p.userId === me)?.accepted}
@@ -99,6 +104,7 @@
         · {app.t(`ranking.list.${s.request.list}` as MessageKey)} · {turnLabel(s.request.turn, s.request.mode)}
         {#if s.request.anyTime}({app.t('search.anyTime')}){/if}
         {#if s.request.partners}· {app.t('search.withPartners')}{/if}
+        {#if s.request.bots}· {app.t('search.botsFill', { level: app.t(`bot.${s.request.bots}`) })}{/if}
       </p>
       <p class="hint">
         {app.t('search.since', { m: minutesSince(s.since!) })} ·
@@ -142,6 +148,14 @@
     <label class="switch"><input type="checkbox" bind:checked={anyTime} /><span>{app.t('search.anyTimeSwitch')}</span></label>
     <label class="switch"><input type="checkbox" bind:checked={partners} /><span>{app.t('search.partnersSwitch')}</span></label>
     {#if partners}<p class="hint">{app.t('search.partnersHint')}</p>{/if}
+    <label class="switch"><input type="checkbox" bind:checked={botsOn} /><span>{app.t('search.botsSwitch')}</span></label>
+    {#if botsOn}
+      <label class="inline">
+        {app.t('search.botsLevel')}
+        <select bind:value={botLevel}>{#each play.BOT_LEVELS as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}</select>
+      </label>
+      <p class="hint">{app.t(mode === 'live' ? 'search.botsHintLive' : 'search.botsHintSlow')}</p>
+    {/if}
     <p class="hint">{app.t('search.hint')}</p>
     <button class="primary big" disabled={!counts.some((n) => n >= groupSize)} onclick={start}>{app.t('search.start')}</button>
   {:else}

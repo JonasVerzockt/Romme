@@ -192,3 +192,25 @@ describe('search across servers (3.6.0)', () => {
     expect(mm.ticketOf('nora')?.matchId).toBeNull();
   });
 });
+
+describe('filling up with computer opponents (3.9.0)', () => {
+  it('after a minute alone the search proposes a table with bots; searches with bots join', () => {
+    const { mm, proposed } = setup();
+    mm.search(['anna'], live({ counts: [2, 4], bots: 'hard' }), 1000, T0);
+    mm.search(['ben'], live({ counts: [4], bots: 'easy' }), 1000, T0 + 1000);
+    mm.search(['cem'], live({ counts: [4] }), 5000, T0); // no bots wanted, far away
+    mm.tick(T0 + 30_000);
+    expect(proposed).toHaveLength(0);
+    mm.tick(T0 + MATCH.liveBotFillMs);
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0]!.players.sort()).toEqual(['anna', 'ben']);
+    expect(proposed[0]!.bots).toEqual({ count: 2, level: 'hard' });
+  });
+
+  it('without the switch nobody gets bots', () => {
+    const { mm, proposed } = setup();
+    mm.search(['anna'], live({ counts: [3] }), 1000, T0);
+    mm.tick(T0 + 10 * MATCH.liveBotFillMs);
+    expect(proposed).toHaveLength(0);
+  });
+});

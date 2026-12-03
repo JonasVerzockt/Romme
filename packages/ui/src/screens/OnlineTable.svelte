@@ -58,6 +58,8 @@
   let zoom = $state<string | null>(null);
   const rules = $derived({ limitedRunLength: !!table?.options.limitedRunLength });
   let quickOpen = $state(false);
+  /** Level for the next computer opponent the host adds (3.9.0). */
+  let botLevelNew = $state<play.BotLevel>('medium');
   let confirmLeave = $state(false);
   let askKick = $state<{ userId: string; name: string } | null>(null);
   let askBlock = $state<{ userId: string; name: string } | null>(null);
@@ -315,8 +317,21 @@
           <li>
             <span>{s.connected ? '●' : '○'} {app.playerLabel(id, s.userId, s.name)}{#if s.leaver}<LeaverMark {app} />{/if}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</span>
             <span class="ready-mark">{s.ready ? `✓ ${app.t('live.isReady')}` : app.t('live.notReady')}</span>
-            {#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{/if}
-            {#if s.userId !== me}
+            {#if s.connected && !s.bot}<Ping {app} ms={pingOf(s.userId)} />{/if}
+            {#if s.bot}
+              {#if table.hostId === me}
+                <span class="seat-actions">
+                  <select
+                    aria-label={app.t('playSetup.botLevel', { name: s.name })}
+                    value={s.bot}
+                    onchange={(e) => app.tableSend(id, { t: 'botLevel', tableId: id, botId: s.userId, level: (e.currentTarget as HTMLSelectElement).value })}
+                  >
+                    {#each play.BOT_LEVELS as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}
+                  </select>
+                  <button class="link" onclick={() => app.tableSend(id, { t: 'kick', tableId: id, userId: s.userId })}>{app.t('live.botRemove')}</button>
+                </span>
+              {/if}
+            {:else if s.userId !== me}
               <span class="seat-actions">
                 {#if table.hostId === me}
                   <button class="link" onclick={() => (askKick = s)}>{app.t('live.kick')}</button>
@@ -339,6 +354,15 @@
         >
           {app.t('live.start')}
         </button>
+        {#if table.seats.length < 6}
+          <div class="row wrap">
+            <select bind:value={botLevelNew} aria-label={app.t('live.botLevelNew')}>
+              {#each play.BOT_LEVELS as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}
+            </select>
+            <button class="secondary" onclick={() => app.tableSend(id, { t: 'addBot', tableId: id, level: botLevelNew })}>+ {app.t('playSetup.addBot')}</button>
+          </div>
+          <p class="hint">{app.t('live.botHint')}</p>
+        {/if}
         {#if table.seats.length < 2}
           <p class="hint">{app.t('live.needTwo')}</p>
         {:else if !othersReady}
@@ -434,7 +458,7 @@
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
           <b>{app.playerLabel(id, s.userId, s.name)}</b>{#if s.leaver}<LeaverMark {app} />{/if}
-          {#if s.left}{app.t('play.hasLeft')}{:else}<CardCount {app} n={g.handSizes[s.userId] ?? 0} />{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}
+          {#if s.left}{app.t('play.hasLeft')}{:else}<CardCount {app} n={g.handSizes[s.userId] ?? 0} />{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{#if !s.bot}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}{/if}
           {#if !s.left && bubble(s.userId)}<span class="bubble" role="status">{bubble(s.userId)}</span>{/if}
         </span>
       {/each}
@@ -488,7 +512,7 @@
         </div>
         <div class="table-melds">
         {#each owners as owner (owner.userId)}
-          <div class="who">{owner.name}<button class="link zoom-player" aria-label={app.t('zoom.player', { name: owner.name })} onclick={() => (zoom = owner.userId)}>🔍</button></div>
+          <div class="who">{name(owner.userId)}<button class="link zoom-player" aria-label={app.t('zoom.player', { name: name(owner.userId) })} onclick={() => (zoom = owner.userId)}>🔍</button></div>
           <div class="melds">
             {#each melds.filter((m) => m.owner === owner.userId) as meld (meld.id)}
               {#if mode === 'take'}
