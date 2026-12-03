@@ -4,6 +4,7 @@
  */
 import {
   API_PREFIX,
+  LEAVE_MARK_LIMIT,
   ChangePasswordRequest,
   DeleteAccountRequest,
   LoginRequest,
@@ -35,6 +36,7 @@ import { gameRoutes, loadSummaries } from './games';
 import { blockRoutes, blocksOf } from './blocks';
 import { followRoutes, followsOf } from './follows';
 import { syncExport, syncRoutes } from './sync';
+import { onlineLeaves } from './leavers';
 import { pushExport, pushRoutes } from './push';
 import { crossplayRoutes } from './crossplay';
 import { rankingExport, rankingRoutes } from './ranking';
@@ -198,6 +200,7 @@ export async function accountRoutes(
       .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out', 'hide_online'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
+    const leftGames = (await onlineLeaves(db, [userId])).get(userId) ?? 0;
     return {
       accountId: u.id,
       displayName: u.display_name,
@@ -205,6 +208,8 @@ export async function accountRoutes(
       role: u.role,
       rankingOptOut: u.ranking_opt_out,
       hideOnline: u.hide_online,
+      leftGames,
+      leaverMark: leftGames > LEAVE_MARK_LIMIT,
     };
   };
 
@@ -264,7 +269,7 @@ export async function accountRoutes(
       .execute();
     const leaves = await db
       .selectFrom('leave_events')
-      .select(['game_id', 'left_at'])
+      .select(['game_id', 'left_at', 'online'])
       .where('user_id', '=', userId)
       .orderBy('left_at')
       .execute();
@@ -288,7 +293,7 @@ export async function accountRoutes(
         expiresAt: iso(s.expires_at),
         current: s.token_hash === current,
       })),
-      leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at) })),
+      leaveEvents: leaves.map((l) => ({ gameId: l.game_id, leftAt: iso(l.left_at), online: l.online })),
       games: await loadSummaries(db, userId),
       ranking: await rankingExport(db, userId),
       blocks: await blocksOf(db, userId),

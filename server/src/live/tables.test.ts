@@ -274,3 +274,14 @@ describe('online tables (3.1)', () => {
     expect(b.create('x', 'X', T0).id).not.toBe(r.id);
   });
 });
+
+describe('leave mark in the table view (3.7.1)', () => {
+  it('shows the mark only for marked players', () => {
+    const m = new TableManager({ changed: () => {}, finished: () => {}, quick: () => {}, leaver: (u) => u === 'ben' }, play.seededRandom(3));
+    const t = m.create('anna', 'Anna', T0, {}, 60);
+    m.join(t.code, 'ben', 'Ben');
+    const seats = m.view(t, 'anna').seats;
+    expect(seats.find((s) => s.userId === 'ben')?.leaver).toBe(true);
+    expect('leaver' in seats.find((s) => s.userId === 'anna')!).toBe(false);
+  });
+});

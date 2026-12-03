@@ -40,6 +40,8 @@ export interface LeaveEventsTable {
   user_id: string;
   game_id: string;
   left_at: Timestamp;
+  /** Left an online game (counts for the leave mark, 3.7.1). */
+  online: ColumnType<boolean, boolean | undefined, boolean>;
 }
 
 export interface GamesTable {

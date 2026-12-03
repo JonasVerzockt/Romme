@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LeaverMark from '../components/LeaverMark.svelte';
   import { meldSlots, slotColor, slotLabel } from '../meldSlots';
   import { QUICK_EMOJIS, QUICK_MESSAGES } from '@romme/api';
   import { defaultOptions, play, standardRounds } from '@romme/core';
@@ -312,7 +313,7 @@
       <ul class="seats">
         {#each table.seats as s (s.userId)}
           <li>
-            <span>{s.connected ? '●' : '○'} {app.playerLabel(id, s.userId, s.name)}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</span>
+            <span>{s.connected ? '●' : '○'} {app.playerLabel(id, s.userId, s.name)}{#if s.leaver}<LeaverMark {app} />{/if}{s.userId === table.hostId ? ` · ${app.t('live.host')}` : ''}</span>
             <span class="ready-mark">{s.ready ? `✓ ${app.t('live.isReady')}` : app.t('live.notReady')}</span>
             {#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{/if}
             {#if s.userId !== me}
@@ -432,7 +433,7 @@
     <div class="others">
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
-          <b>{app.playerLabel(id, s.userId, s.name)}</b>
+          <b>{app.playerLabel(id, s.userId, s.name)}</b>{#if s.leaver}<LeaverMark {app} />{/if}
           {#if s.left}{app.t('play.hasLeft')}{:else}<CardCount {app} n={g.handSizes[s.userId] ?? 0} />{g.cameOut[s.userId] ? ` · ${app.t('play.out')}` : ''}{' · '}{#if s.connected}<Ping {app} ms={pingOf(s.userId)} />{:else}⚡{/if}{/if}
           {#if !s.left && bubble(s.userId)}<span class="bubble" role="status">{bubble(s.userId)}</span>{/if}
         </span>

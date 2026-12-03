@@ -39,7 +39,7 @@ export interface OnlineTable {
   code: string;
   hostId: string;
   status: 'waiting' | 'playing' | 'finished';
-  seats: { userId: string; name: string; connected: boolean; left: boolean; ready?: boolean }[];
+  seats: { userId: string; name: string; connected: boolean; left: boolean; ready?: boolean; leaver?: boolean }[];
   public?: boolean;
   autoStart?: number | null;
   mode?: 'live' | 'slow';

@@ -182,6 +182,11 @@ export type RecoverResponse = z.infer<typeof RecoverResponse>;
 export const AccountRole = z.enum(['user', 'owner']);
 export type AccountRole = z.infer<typeof AccountRole>;
 
+/** Leave mark (rulebook 8.1, 3.7.1): more than this many left online games … */
+export const LEAVE_MARK_LIMIT = 6;
+/** … in this many months. */
+export const LEAVE_MARK_MONTHS = 3;
+
 export const MeResponse = z.object({
   accountId: z.string(),
   displayName: z.string(),
@@ -192,6 +197,9 @@ export const MeResponse = z.object({
   rankingOptOut: z.boolean().default(false),
   /** Online status shown to nobody (3.4). */
   hideOnline: z.boolean().default(false),
+  /** Left online games in the last LEAVE_MARK_MONTHS months, and whether others see the mark (3.7.1). */
+  leftGames: z.number().int().min(0).default(0),
+  leaverMark: z.boolean().default(false),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 
@@ -300,7 +308,7 @@ export const ExportResponse = z.object({
   sessions: z.array(
     z.object({ createdAt: z.string(), lastUsedAt: z.string(), expiresAt: z.string(), current: z.boolean() }),
   ),
-  leaveEvents: z.array(z.object({ gameId: z.string(), leftAt: z.string() })),
+  leaveEvents: z.array(z.object({ gameId: z.string(), leftAt: z.string(), online: z.boolean().optional() })),
   /** Summaries of finished games (statistics, from 2.3.0). */
   games: z.array(z.unknown()).optional(),
   /** Ratings per list and season, season places and the opt-out (from 3.1.0). */
@@ -438,6 +446,8 @@ export interface LobbyTable {
   createdAt: string;
   /** Crossplay (3.6): the partner server the table lives on ("host:port"); absent for own tables. */
   server?: string;
+  /** The host often leaves games (3.7.1). */
+  hostLeaver?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -511,6 +521,8 @@ export interface FriendStatus {
   tableId: string | null;
   /** Crossplay (3.6): the friend's home server, where that table lives; absent for own friends. */
   server?: string;
+  /** Often leaves games (3.7.1). */
+  leaver?: boolean;
 }
 
 /** How often the server measures each connection's round-trip time (ping). */

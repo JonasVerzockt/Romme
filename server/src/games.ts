@@ -42,7 +42,8 @@ export async function storeGame(
   }
   for (const p of summary.players) {
     if (p.left && p.accountId && accounts.includes(p.accountId)) {
-      await db.insertInto('leave_events').values({ user_id: p.accountId, game_id: summary.gameId, left_at: finished }).execute();
+      // Online: the server saw the player leave (counts for the leave mark).
+      await db.insertInto('leave_events').values({ user_id: p.accountId, game_id: summary.gameId, left_at: finished, online: true }).execute();
     }
   }
 }

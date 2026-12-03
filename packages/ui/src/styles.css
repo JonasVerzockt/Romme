@@ -1822,3 +1822,19 @@ input[type='password'] {
 .server-list .badge.warn {
   background: var(--danger, #b3261e);
 }
+
+/* Leave mark (3.7.1) */
+.leaver-mark {
+  border: none;
+  background: none;
+  padding: 0 0.2em;
+  min-height: 0;
+  font: inherit;
+  color: var(--warn-text);
+  cursor: help;
+}
+.leaver-text {
+  font-size: 0.85em;
+  color: var(--warn-text);
+  margin-left: 0.2em;
+}

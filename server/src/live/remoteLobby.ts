@@ -130,6 +130,7 @@ export function sanitize(server: string, answer: LobbyAnswer | null): RemoteLobb
         avgValue: num(e.avgValue),
         createdAt: str(e.createdAt, 40) || new Date(0).toISOString(),
         server,
+        ...(e.hostLeaver === true ? { hostLeaver: true } : {}),
       },
     });
   }

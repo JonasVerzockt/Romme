@@ -24,6 +24,7 @@ import type { WebSocket } from 'ws';
 import { isAppTooOld, VERSION_WITHOUT_HEADER } from '../compat';
 import type { Database } from '../db';
 import { storeGame } from '../games';
+import { markedLeavers } from '../leavers';
 import { blockedAmong } from '../blocks';
 import { isRemoteMutual, mutualFriends, remoteMutuals } from '../follows';
 import { splitAccount } from '../federation';
@@ -160,6 +161,7 @@ export async function liveRoutes(
           id: t.id,
           hostName: t.seats.find((s) => s.userId === t.hostId)?.name ?? '',
           hostRole: roles.find((r) => r.id === t.hostId)?.role ?? 'user',
+          ...(leavers.has(t.hostId) ? { hostLeaver: true } : {}),
           players: t.seats.length,
           maxPlayers: ONLINE_MAX_PLAYERS,
           list,
@@ -240,6 +242,8 @@ export async function liveRoutes(
     const blocks = await blockedAmong(db, [userId, ...others]);
     if (others.some((u) => blocks.has(`${userId}|${u}`) || blocks.has(`${u}|${userId}`))) throw new LiveFailure('blocked');
   };
+  /** Accounts with the leave mark (3.7.1). */
+  const leavers = new Set<string>();
   const manager: TableManager = new TableManager({
     changed: (table) => {
       broadcast(table);
@@ -267,6 +271,7 @@ export async function liveRoutes(
       const local = table.seats.map((s) => s.userId).filter((u) => !u.includes('@'));
       const homes = [...new Set(table.seats.map((s) => splitAccount(s.userId)[1]).filter((h): h is string => !!h))];
       storeGame(db, summary, local, null)
+        .then(() => refreshLeavers(local))
         // Rankings (3.2): only the placing counts; whoever left is last (playStandings puts them there).
         // Games with players of other servers count in the statistics only (3.6), not in the rankings.
         .then(() =>
@@ -304,11 +309,31 @@ export async function liveRoutes(
       }
     },
     lobbyChanged,
+    leaver: (userId) => leavers.has(userId),
     quick: (table, from, key) => {
       for (const c of clients) if (c.tables.has(table.id)) send(c, { t: 'quick', tableId: table.id, from, key });
     },
   });
   app.decorate('liveTables', manager);
+
+  // ---- leave mark (3.7.1): checked when someone signs in and after each finished game ----
+  const refreshLeavers = async (userIds: string[]) => {
+    const ids = [...new Set(userIds.filter((u) => !u.includes('@')))];
+    if (!ids.length) return;
+    const marked = await markedLeavers(db, ids);
+    let changed = false;
+    for (const u of ids) {
+      if (marked.has(u) === leavers.has(u)) continue;
+      if (marked.has(u)) leavers.add(u);
+      else leavers.delete(u);
+      changed = true;
+    }
+    if (!changed) return;
+    for (const t of manager.all()) if (t.seats.some((x) => ids.includes(x.userId))) broadcast(t);
+    lobbyChanged();
+    friendsChanged();
+  };
+  const checkLeavers = (userIds: string[]) => void refreshLeavers(userIds).catch((err) => app.log.warn({ err }, 'Leave mark check failed'));
   app.decorate('liveFriendsChanged', () => friendsChanged());
 
   // Bring back the stored tables (a restart no longer ends games).
@@ -328,6 +353,7 @@ export async function liveRoutes(
         if (u.time_zone) timeZones.set(u.id, safeTimeZone(u.time_zone));
       }
     }
+    if (seated.length) checkLeavers(seated);
     if (rows.length) app.log.info({ tables: rows.length }, 'Online tables restored');
   }
   if (!manualTick) notifier.start();
@@ -441,11 +467,12 @@ export async function liveRoutes(
     const users = friendIds.length
       ? await db.selectFrom('users').select(['id', 'display_name', 'hide_online']).where('id', 'in', friendIds).execute()
       : [];
+    const marked = await markedLeavers(db, friendIds);
     for (const c of viewers) {
       const list: FriendStatus[] = (mutual.get(c.userId!) ?? []).flatMap((fid) => {
         const u = users.find((x) => x.id === fid);
         if (!u) return [];
-        return [{ accountId: fid, displayName: u.display_name, ...friendStatus(fid, c.userId!, u.hide_online) }];
+        return [{ accountId: fid, displayName: u.display_name, ...friendStatus(fid, c.userId!, u.hide_online), ...(marked.has(fid) ? { leaver: true } : {}) }];
       });
       if (!c.remote) {
         for (const f of remoteFriends.get(c.userId!) ?? []) {
@@ -871,6 +898,7 @@ export async function liveRoutes(
             }
           }
           friendsChanged();
+          checkLeavers([userId]);
           send(c, { t: 'search', state: searchState(userId) });
           const party = partyOf(userId);
           if (party) send(c, { t: 'party', party: partyView(party) });

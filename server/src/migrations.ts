@@ -340,4 +340,16 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('sync_keys').execute();
     },
   },
+  '0012_leave_online': {
+    // Leave mark (3.7.1): only online games count; earlier online games are those stored by the
+    // server itself (uploaded_by is null).
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable('leave_events').addColumn('online', 'boolean', (c) => c.notNull().defaultTo(false)).execute();
+      await sql`update leave_events l set online = true where exists (
+        select 1 from games g where g.user_id = l.user_id and g.client_game_id = l.game_id and g.uploaded_by is null)`.execute(db);
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.alterTable('leave_events').dropColumn('online').execute();
+    },
+  },
 };

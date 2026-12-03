@@ -99,7 +99,7 @@ export interface TableView {
   code: string;
   hostId: string;
   status: Table['status'];
-  seats: { userId: string; name: string; connected: boolean; left: boolean; ready: boolean }[];
+  seats: { userId: string; name: string; connected: boolean; left: boolean; ready: boolean; leaver?: boolean }[];
   public: boolean;
   autoStart: number | null;
   mode: 'live' | 'slow';
@@ -182,6 +182,8 @@ export interface TableEvents {
   lobbyChanged?(): void;
   /** The table is gone (delete it from storage). */
   removed?(table: Table): void;
+  /** The player often leaves games (leave mark, 3.7.1). */
+  leaver?(userId: string): boolean;
   /** Notifications (3.4): it is this player's turn; the game started; 1 hour left. */
   turnStarted?(table: Table, userId: string): void;
   started?(table: Table): void;
@@ -720,6 +722,7 @@ export class TableManager {
         connected: s.connections > 0,
         left: left.has(s.userId),
         ready: s.ready,
+        ...(this.events.leaver?.(s.userId) ? { leaver: true } : {}),
       })),
       public: table.public,
       autoStart: table.autoStart,

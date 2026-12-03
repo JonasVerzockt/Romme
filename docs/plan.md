@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.23 · App: 3.5.1 (Beta, Phase 3.6) · Regeln: [regeln.md](regeln.md) (v0.5)
+> Status: Entwurf v0.23 · App: 3.7.1 (Beta, nach Phase 3) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -363,7 +363,7 @@ Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Serve
 - **Gastspieler:** Ein Konto pro Gerät, dazu beliebig viele Gäste. Gast-Statistiken bleiben **nur lokal** auf dem Gerät.
 - Statistiken beider Modi werden auf dem Server im Docker-Container gespeichert (Spiele, Platzierungen, Punkte, Verlassen von Spielen, Fehlmeldungen).
 - **Offline-Spiel:** wird lokal zwischengespeichert und beim nächsten Kontakt mit dem Server synchronisiert.
-- **Verlassen von Spielen** (nur beim Spielen in der App) wird pro Konto gezählt: **mehr als 6 Mal in den letzten 3 Monaten** → sichtbare Markierung, sonst keine Folgen.
+- **Verlassen von Spielen** (nur beim Spielen in der App) wird pro Konto gezählt: **mehr als 6 verlassene Online-Partien in den letzten 3 Monaten** → sichtbare Markierung, sonst keine Folgen. Umgesetzt in **3.7.1**: nur Online-Partien zählen (lokal ließe sich „Spieler hat verlassen“ gegen andere nutzen); ⚠ neben dem Namen am Tisch, im Warteraum, beim Gastgeber in der Lobby und in der Freundesliste, Antippen zeigt die Erklärung (ohne Zahl); die eigene Zahl steht auf der Kontoseite.
 - Spiele im Übungsmodus (9.14) zählen nicht in die Statistik.
 - Hinweis: Konten und Statistiken sind personenbezogene Daten; bei Nutzern in der EU gilt die DSGVO
   (Quelle: https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679). Datenschutzerklärung und Löschfunktion einplanen.

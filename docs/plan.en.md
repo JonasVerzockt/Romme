@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.23 · App: 3.5.1 (beta, phase 3.6) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.23 · App: 3.7.1 (beta, after phase 3) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -363,7 +363,7 @@ Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since
 - **Guest players:** one account per device plus any number of guests. Guest statistics stay **local only** on the device.
 - Statistics of both modes are stored on the server in the Docker container (games, placements, points, games left, false challenges).
 - **Offline play:** cached locally and synced the next time the server is reachable.
-- **Leaving games** (only when playing in the app) is counted per account: **more than 6 times in the last 3 months** → visible flag, no other consequence.
+- **Leaving games** (only when playing in the app) is counted per account: **more than 6 left online games in the last 3 months** → visible flag, no other consequence. Implemented in **3.7.1**: only online games count (locally, "player left" could be used against others); ⚠ next to the name at the table, in the waiting room, at the host in the lobby and in the friends list, tapping shows the explanation (without a number); one's own count is on the account page.
 - Practice-mode games (9.14) are not counted in statistics.
 - Note: accounts and statistics are personal data; for users in the EU the GDPR applies
   (source: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679). Plan a privacy policy and a delete function.

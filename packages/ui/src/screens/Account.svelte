@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, PASSWORD_MIN_LENGTH } from '@romme/api';
+  import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, LEAVE_MARK_LIMIT, LEAVE_MARK_MONTHS, PASSWORD_MIN_LENGTH } from '@romme/api';
   import { ApiError } from '@romme/client';
   import { onMount } from 'svelte';
   import Confirm from '../components/Confirm.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import LeaverMark from '../components/LeaverMark.svelte';
   import TopBar from '../components/TopBar.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -25,6 +26,8 @@
   /** null until loaded (older servers do not know it). */
   let rankingOptOut = $state<boolean | null>(null);
   let hideOnline = $state<boolean | null>(null);
+  /** Left online games in the counted period and the mark (3.7.1). */
+  let leaves = $state<{ n: number; marked: boolean } | null>(null);
   /** Blocked accounts (3.3); null on older servers. */
   let blocks = $state<{ accountId: string; displayName: string }[] | null>(null);
 
@@ -61,6 +64,7 @@
       if (!nameEdited) displayName = me.displayName;
       rankingOptOut = me.rankingOptOut;
       hideOnline = me.hideOnline;
+      leaves = { n: me.leftGames, marked: me.leaverMark };
       blocks = await app
         .client(app.account!.serverUrl)
         .blocks()
@@ -180,6 +184,17 @@
       <p class="hint">{app.t('auth.passwordHint', { min: PASSWORD_MIN_LENGTH })}</p>
       <button class="secondary" type="submit" disabled={busy}>{app.t('account.changePassword')}</button>
     </form>
+
+    {#if leaves}
+      <section>
+        <h2>{app.t('leaver.title')}</h2>
+        <p>
+          {app.t('leaver.own', { n: leaves.n, limit: LEAVE_MARK_LIMIT, months: LEAVE_MARK_MONTHS })}
+          {#if leaves.marked}<LeaverMark {app} />{/if}
+        </p>
+        <p class="hint">{leaves.marked ? app.t('leaver.ownMarked') : app.t('leaver.hint', { limit: LEAVE_MARK_LIMIT, months: LEAVE_MARK_MONTHS })}</p>
+      </section>
+    {/if}
 
     {#if hideOnline !== null}
       <section>

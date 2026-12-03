@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LeaverMark from '../components/LeaverMark.svelte';
   import { MAX_FOLLOWS } from '@romme/api';
   import type { MessageKey } from '@romme/i18n';
   import { onDestroy, onMount } from 'svelte';
@@ -64,7 +65,7 @@
         <ul class="seats">
           {#each app.liveFriends as f (f.accountId)}
             <li>
-              <span><strong>{f.displayName}</strong> <span class="muted">({f.accountId})</span></span>
+              <span><strong>{f.displayName}</strong>{#if f.leaver}<LeaverMark {app} />{/if} <span class="muted">({f.accountId})</span></span>
               <span class="friend-status {f.status}">{app.t(`follow.status.${f.status}` as MessageKey)}</span>
               <span class="seat-actions">
                 {#if f.tableId}

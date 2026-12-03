@@ -4,6 +4,7 @@
   import type { MessageKey } from '@romme/i18n';
   import { onDestroy, onMount } from 'svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import LeaverMark from '../components/LeaverMark.svelte';
   import { music } from '../music';
   import SearchPanel from '../components/SearchPanel.svelte';
   import Ping from '../components/Ping.svelte';
@@ -133,7 +134,7 @@
             <li class="card">
               <div class="card-main">
                 <strong>
-                  {t.hostName}{#if t.hostRole === 'owner'} <OwnerBadge {app} />{/if}
+                  {t.hostName}{#if t.hostRole === 'owner'} <OwnerBadge {app} />{/if}{#if t.hostLeaver}<LeaverMark {app} />{/if}
                   · {app.t('live.seatsTaken', { n: t.players, max: t.maxPlayers })}
                   {#if t.server}<span class="server-tag" title={app.t('live.otherServerHint')}>{t.server.replace(/:\d+$/, '')}</span>{/if}
                 </strong>
