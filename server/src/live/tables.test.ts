@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { play } from '@romme/core';
 import { describe, expect, it } from 'vitest';
-import { LiveFailure, ROUND_PAUSE_MS, TableManager, type Table } from './tables';
+import { LiveFailure, ROUND_PAUSE_MS, ROUND_REVIEW_MS, TableManager, type Table } from './tables';
 
 function setup() {
   const changed: string[] = [];
@@ -137,10 +137,14 @@ describe('online tables (3.1)', () => {
     m.turn(t.id, p, { actions: [{ type: 'meld', meld: { kind: 'run', cards: run } }], discard: 0 }, T0);
     expect(t.game!.round!.phase).toBe('over');
     expect(m.view(t, 'anna').game!.lastRound!.winnerId).toBe(p);
+    // 4.0.3: the table stays visible for checking first, then the result.
+    expect(m.view(t, 'anna').reviewUntil).toBe(new Date(T0 + ROUND_REVIEW_MS).toISOString());
+    expect(m.view(t, 'anna').game!.melds).toHaveLength(1);
     m.tick(T0 + ROUND_PAUSE_MS - 1);
     expect(t.game!.round!.index).toBe(0);
     m.tick(T0 + ROUND_PAUSE_MS);
     expect(t.game!.round!.index).toBe(1);
+    expect(m.view(t, 'anna').reviewUntil).toBeNull();
   });
 
   it('quick messages: only known keys, at most 1 every 3 s and 10 per minute', () => {

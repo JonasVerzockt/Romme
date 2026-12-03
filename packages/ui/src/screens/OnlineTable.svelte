@@ -179,6 +179,10 @@
       ? Math.min(table.timerSeconds, Math.max(0, Math.ceil((Date.parse(table.deadline) - now) / 1000)))
       : null,
   );
+  /** 4.0.3: someone went out – the table stays visible for checking (seconds left, else null). */
+  const reviewLeft = $derived(
+    g?.phase === 'over' && table?.reviewUntil ? (Date.parse(table.reviewUntil) - now > 0 ? Math.ceil((Date.parse(table.reviewUntil) - now) / 1000) : null) : null,
+  );
   /** Leisurely tables (3.4): time left in hours and minutes (the night rest is already counted in). */
   const slowLeft = $derived.by(() => {
     if (!table?.deadline || table.mode !== 'slow') return null;
@@ -480,7 +484,7 @@
         </tbody>
       </table>
       <button class="primary big" onclick={() => app.home()}>{app.t('play.home')}</button>
-    {:else if g.phase === 'over' && g.lastRound}
+    {:else if g.phase === 'over' && g.lastRound && reviewLeft === null}
       <section class="round-over">
         <h2>{app.t('play.roundOver', { n: g.roundIndex + 1 })}</h2>
         <p>{g.lastRound.winnerId ? app.t('play.roundWinner', { name: name(g.lastRound.winnerId) }) : app.t('play.roundNoWinner')}</p>
@@ -494,6 +498,11 @@
         <p class="hint">{app.t('live.nextRoundSoon')}</p>
       </section>
     {:else}
+      {#if reviewLeft !== null && g.lastRound}
+        <p class="banner ok review" role="status">
+          {g.lastRound.winnerId ? app.t('play.reviewOut', { name: name(g.lastRound.winnerId), s: reviewLeft }) : app.t('play.reviewNoWinner', { s: reviewLeft })}
+        </p>
+      {/if}
       <section class="table">
         <div class="piles">
           <button class="pile" disabled={!myTurn || g.phase !== 'draw'} onclick={() => app.tableSend(id, { t: 'draw', tableId: id, source: 'pile' })} aria-label={app.t('play.drawPile')}>

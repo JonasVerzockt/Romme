@@ -50,6 +50,8 @@ export interface OnlineTable {
   timerSeconds: number;
   options: Partial<import('@romme/core').RuleOptions>;
   deadline: string | null;
+  /** 4.0.3: after someone went out the table stays visible until then (older servers: absent). */
+  reviewUntil?: string | null;
   game: null | {
     roundIndex: number;
     totalRounds: number;

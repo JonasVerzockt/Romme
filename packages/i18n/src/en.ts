@@ -280,6 +280,8 @@ export const en = {
   'stats.oppBots': 'against the computer',
   'stats.localOnly': 'Without an account: statistics only from the games on this device.',
   'playSetup.start': 'Start game',
+  'play.reviewOut': '{name} is out – check the table. Result in {s} s.',
+  'play.reviewNoWinner': 'The round ended without a winner – check the table. Result in {s} s.',
   'play.round': 'Round {n} of {total} · {contract}',
   'play.turnOf': '{name}\'s turn',
   'play.cards': '{n} cards',

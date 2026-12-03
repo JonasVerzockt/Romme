@@ -170,6 +170,28 @@
     return () => clearInterval(timer);
   });
   const secondsLeft = $derived(deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000)));
+
+  // 4.0.3: after someone went out the table stays visible for 15 s (checking, challenging),
+  // then the round's result is shown. Counted from the end of the round (also after a restart).
+  const REVIEW_MS = 15_000;
+  const overKey = $derived(round?.phase === 'over' ? `${round.index}:${round.log.length}` : null);
+  let reviewEnd = $state<{ key: string; at: number } | null>(null);
+  let reviewNow = $state(Date.now());
+  $effect(() => {
+    const key = overKey;
+    if (key === null || reviewEnd?.key === key) return;
+    const ended = round?.endedAt ? Date.parse(round.endedAt) : Date.now();
+    reviewEnd = { key, at: ended + REVIEW_MS };
+    reviewNow = Date.now();
+  });
+  const reviewLeft = $derived(
+    reviewEnd && reviewEnd.key === overKey && reviewNow < reviewEnd.at ? Math.ceil((reviewEnd.at - reviewNow) / 1000) : null,
+  );
+  $effect(() => {
+    if (reviewLeft === null) return;
+    const t = setInterval(() => (reviewNow = Date.now()), 250);
+    return () => clearInterval(t);
+  });
   let alertedTimer = false;
   $effect(() => {
     const low = secondsLeft !== null && secondsLeft <= 10 && secondsLeft > 0;
@@ -367,7 +389,7 @@
         const v = play.checkTurn(game, current.id, turn);
         if (v.length) return (message = { ok: false, text: app.t('play.wrongTurn', { reasons: violationText(v) }) });
       }
-      await save(play.playTurn(game, current.id, turn));
+      await save(play.playTurn(game, current.id, turn, new Date().toISOString()));
       resetTurnUi();
       revealedFor = null;
       message = null;
@@ -499,7 +521,7 @@
       {/if}
     </div>
 
-    {#if round.phase === 'over'}
+    {#if round.phase === 'over' && reviewLeft === null}
       <section class="round-over">
         <h2>{app.t('play.roundOver', { n: round.index + 1 })}</h2>
         <p>
@@ -524,7 +546,7 @@
           {round.index + 1 >= game.rounds.length ? app.t('play.showResult') : app.t('play.nextRound')}
         </button>
       </section>
-    {:else if !showHand}
+    {:else if !showHand && reviewLeft === null}
       <section class="handover">
         <h2>{app.t('play.handover', { name: current.name })}</h2>
         <p class="hint">{app.t('play.handoverHint', { name: current.name })}</p>
@@ -535,6 +557,12 @@
         <button class="primary big" onclick={() => (revealedFor = current.id)}>{app.t('play.showCards')}</button>
       </section>
     {:else}
+      {#if reviewLeft !== null}
+        <div class="banner ok review row wrap" role="status">
+          <span>{round.winner ? app.t('play.reviewOut', { name: name(round.winner), s: reviewLeft }) : app.t('play.reviewNoWinner', { s: reviewLeft })}</span>
+          {#if canChallenge}<button class="secondary" onclick={() => (askChallenger = true)}>{app.t('play.challenge')}</button>{/if}
+        </div>
+      {/if}
       <section class="table" aria-label={app.t('play.drawPile')}>
         <div class="piles">
           <button class="pile" disabled={round.phase !== 'draw' || botTurnNow} onclick={() => doDraw('pile')} aria-label={app.t('play.drawPile')}>

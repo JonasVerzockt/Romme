@@ -114,6 +114,8 @@ export interface TableView {
   timerSeconds: number;
   options: Partial<RuleOptions>;
   deadline: string | null;
+  /** 4.0.3: until then the finished round's table is shown (then the result). */
+  reviewUntil?: string | null;
   game: PlayerView | null;
 }
 
@@ -170,8 +172,13 @@ export class LiveFailure extends Error {
 }
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-/** Pause after a round before the next one is dealt (no challenges online). */
-export const ROUND_PAUSE_MS = 6000;
+/**
+ * After someone goes out (4.0.3) the table stays visible this long, so everyone can check the
+ * melds; then the round's result is shown before the next round is dealt.
+ */
+export const ROUND_REVIEW_MS = 15_000;
+/** Whole pause after a round before the next one is dealt (no challenges online). */
+export const ROUND_PAUSE_MS = ROUND_REVIEW_MS + 6000;
 /** Finished tables are kept this long for late reconnects. */
 const KEEP_FINISHED_MS = 10 * 60 * 1000;
 
@@ -826,6 +833,7 @@ export class TableManager {
       timerSeconds: table.timerSeconds,
       options: changed,
       deadline: table.deadline === null ? null : new Date(table.deadline).toISOString(),
+      reviewUntil: table.nextRoundAt === null ? null : new Date(table.nextRoundAt - ROUND_PAUSE_MS + ROUND_REVIEW_MS).toISOString(),
       game: g ? playerView(g, userId) : null,
     };
   }

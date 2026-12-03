@@ -282,6 +282,8 @@ export const de: Messages = {
   'stats.oppBots': 'gegen Computer',
   'stats.localOnly': 'Ohne Konto: Statistik nur aus den Partien auf diesem Gerät.',
   'playSetup.start': 'Partie starten',
+  'play.reviewOut': '{name} ist raus – prüft den Tisch. Ergebnis in {s} s.',
+  'play.reviewNoWinner': 'Die Runde ist ohne Sieger zu Ende – prüft den Tisch. Ergebnis in {s} s.',
   'play.round': 'Runde {n} von {total} · {contract}',
   'play.turnOf': '{name} ist dran',
   'play.cards': '{n} Karten',
