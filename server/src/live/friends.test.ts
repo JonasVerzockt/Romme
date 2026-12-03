@@ -105,7 +105,7 @@ describe.skipIf(!TEST_DB)('3.4: stored tables, following, invitations, notificat
     const held = await queued();
     if (isNight(Date.now(), 'Europe/Berlin')) {
       expect(pushed).toEqual([]);
-      expect(held.map((q) => q.payload)).toEqual([{ kind: 'invite', tableId: table.id, name: 'Ola' }]);
+      expect(held.map((q) => q.payload)).toEqual([{ kind: 'invite', tableId: `invite:${table.id}`, name: 'Ola' }]);
       expect(new Date(held[0]!.due_at).getTime()).toBe(nextMorning(Date.now(), 'Europe/Berlin'));
     } else {
       expect(pushed).toEqual([['https://push.example.org/up/abc', { kind: 'invite', tableId: `invite:${table.id}`, name: 'Ola' }]]);
