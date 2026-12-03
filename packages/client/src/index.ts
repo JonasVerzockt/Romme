@@ -248,6 +248,8 @@ export class RommeClient {
     return this.request('GET', '/servers', null) as Promise<{
       self: string | null;
       servers: { name: string; url: string; server: string; fingerprint: string; language?: string; region?: string; partner: boolean }[];
+      /** Partner servers entered by the operator (3.6.0; missing on older servers). */
+      partners?: { server: string; name: string | null }[];
     }>;
   }
   /** Blocked accounts (3.3): never at the same public table. */

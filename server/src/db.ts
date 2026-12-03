@@ -155,6 +155,16 @@ export interface RemoteBlocksTable {
   created_at: Generated<Date>;
 }
 
+export interface RemoteFollowsTable {
+  user_id: string;
+  /** "account-id@server" */
+  remote_id: string;
+  /** true: user_id follows remote_id; false: remote_id follows user_id. */
+  outgoing: boolean;
+  display_name: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
@@ -173,6 +183,7 @@ export interface Database {
   follows: FollowsTable;
   trusted_servers: TrustedServersTable;
   remote_blocks: RemoteBlocksTable;
+  remote_follows: RemoteFollowsTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

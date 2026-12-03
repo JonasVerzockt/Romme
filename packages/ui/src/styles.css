@@ -1774,3 +1774,51 @@ input[type='password'] {
   text-align: center;
   opacity: 0.85;
 }
+
+/* Own hand order (3.6.0): dragging a card. */
+.content.play .hand .pc {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.hand .pc[aria-disabled='true'] {
+  cursor: default;
+}
+.hand .pc.dragging {
+  transform: translate(var(--drag-x, 0px), -20%); /* as high as the drawn card: more would be cut off */
+  z-index: 5;
+  transition: none;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+.hand.sorting {
+  cursor: grabbing;
+}
+.hand .pc.drop-before {
+  box-shadow: -4px 0 0 0 var(--accent);
+}
+.hand .pc.drop-after {
+  box-shadow: 4px 0 0 0 var(--accent);
+}
+.sortbar .arrow {
+  margin-left: 0.35rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand .pc.dragging {
+    box-shadow: none;
+  }
+}
+
+/* Crossplay (3.6): tables of partner servers in the lobby. */
+.server-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--target);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.server-list .badge.warn {
+  background: var(--danger, #b3261e);
+}

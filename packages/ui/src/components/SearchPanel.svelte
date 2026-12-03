@@ -16,6 +16,8 @@
   let liveTurn = $state(60);
   let slowTurn = $state<number>(SLOW_TURN_DEFAULT);
   let anyTime = $state(false);
+  /** Crossplay (3.6.0): also search on partner servers (off by default). */
+  let partners = $state(false);
   let now = $state(Date.now());
 
   $effect(() => {
@@ -47,6 +49,7 @@
       counts: counts.filter((n) => n >= groupSize),
       turn: mode === 'live' ? liveTurn : slowTurn,
       anyTime,
+      ...(partners ? { partners: true } : {}),
     });
   }
   const turnLabel = (turn: number, m: 'live' | 'slow') => (m === 'live' ? `${turn} s` : app.t('live.hours', { h: turn }));
@@ -95,6 +98,7 @@
         <strong>{app.t('search.searching')}</strong>
         · {app.t(`ranking.list.${s.request.list}` as MessageKey)} · {turnLabel(s.request.turn, s.request.mode)}
         {#if s.request.anyTime}({app.t('search.anyTime')}){/if}
+        {#if s.request.partners}· {app.t('search.withPartners')}{/if}
       </p>
       <p class="hint">
         {app.t('search.since', { m: minutesSince(s.since!) })} ·
@@ -136,6 +140,8 @@
       {/if}
     </label>
     <label class="switch"><input type="checkbox" bind:checked={anyTime} /><span>{app.t('search.anyTimeSwitch')}</span></label>
+    <label class="switch"><input type="checkbox" bind:checked={partners} /><span>{app.t('search.partnersSwitch')}</span></label>
+    {#if partners}<p class="hint">{app.t('search.partnersHint')}</p>{/if}
     <p class="hint">{app.t('search.hint')}</p>
     <button class="primary big" disabled={!counts.some((n) => n >= groupSize)} onclick={start}>{app.t('search.start')}</button>
   {:else}

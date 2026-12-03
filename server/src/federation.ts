@@ -17,7 +17,13 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, ran
 import type { Kysely } from 'kysely';
 import type { Database } from './db';
 
+/** Published as `protocol` – stays 1 so that 3.5.0 servers keep talking to us (stage 1). */
 export const FEDERATION_PROTOCOL = 1;
+/**
+ * Highest protocol this server speaks, published as `protocolMax`. 2 = stage 2 (3.6.0): lobby,
+ * friends and search across partner servers; only used with partners that also speak 2.
+ */
+export const FEDERATION_PROTOCOL_MAX = 2;
 export const PASS_TTL_MS = 5 * 60_000;
 /** Allowed clock difference between servers. */
 const SKEW_MS = 5 * 60_000;
@@ -116,6 +122,8 @@ export interface ServerInfo {
   software: 'romme-server';
   version: string;
   protocol: number;
+  /** Highest protocol the server speaks (from 3.6.0); absent = `protocol`. */
+  protocolMax?: number;
   server: string;
   publicKey: string;
   fingerprint: string;
@@ -163,7 +171,7 @@ export class Federation {
     if (info.software !== 'romme-server' || info.server !== server || typeof info.publicKey !== 'string') {
       throw new FederationError('incompatible');
     }
-    if (info.protocol !== FEDERATION_PROTOCOL) throw new FederationError('incompatible');
+    if (!(Number(info.protocol) >= FEDERATION_PROTOCOL)) throw new FederationError('incompatible');
     this.infos.set(server, { info, at: Date.now() });
     return info;
   }
@@ -196,6 +204,38 @@ export class Federation {
     if (!entry) return false;
     const info = await this.infoOf(server).catch(() => null);
     return !!info && info.fingerprint === entry.fingerprint && fingerprintOf(info.publicKey) === entry.fingerprint;
+  }
+
+  /** Highest common protocol with another server (1 = stage 1 only). */
+  async levelOf(server: string): Promise<number> {
+    const info = await this.infoOf(server);
+    return Math.min(FEDERATION_PROTOCOL_MAX, Number(info.protocolMax ?? info.protocol) || 1);
+  }
+
+  private crossCache: { servers: string[]; at: number } | null = null;
+
+  /**
+   * Trusted servers that speak protocol 2 (lobby, friends, search across servers).
+   * Unreachable ones are left out; cached for a minute.
+   */
+  async crossPartners(): Promise<string[]> {
+    if (this.crossCache && Date.now() - this.crossCache.at < 60_000) return this.crossCache.servers;
+    const candidates = new Set(await this.partners());
+    if (this.opts.trustPublicList) for (const e of await this.publicList()) candidates.add(serverIdOf(e.url));
+    const out: string[] = [];
+    for (const server of candidates) {
+      if (server === this.identity.server) continue;
+      const ok = (await this.isTrusted(server).catch(() => false)) && (await this.levelOf(server).catch(() => 1)) >= 2;
+      if (ok) out.push(server);
+    }
+    this.crossCache = { servers: out.sort(), at: Date.now() };
+    return this.crossCache.servers;
+  }
+
+  /** Forget cached partner data (after romme-admin changes or in tests). */
+  forget(): void {
+    this.crossCache = null;
+    this.infos.clear();
   }
 
   private async keyOf(server: string): Promise<KeyObject> {
@@ -263,6 +303,19 @@ export class Federation {
     const url = `https://${server}${path}`;
     const body = JSON.stringify(payload);
     return this.fetch(url, { method: 'POST', headers: this.signRequest('POST', url, body), body });
+  }
+
+  /** A signed POST that expects a JSON answer (or 204); throws on errors. */
+  async call<T = unknown>(server: string, path: string, payload: unknown): Promise<T | null> {
+    let res: Response;
+    try {
+      res = await this.post(server, path, payload);
+    } catch {
+      throw new FederationError('server_unreachable');
+    }
+    if (res.status === 204) return null;
+    if (!res.ok) throw new FederationError(res.status === 401 ? 'signature_invalid' : 'server_unreachable');
+    return (await res.json()) as T;
   }
 }
 

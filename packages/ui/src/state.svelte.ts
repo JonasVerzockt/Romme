@@ -1,4 +1,5 @@
 import { alert as alertNow, type AlertKind } from './alerts';
+import { arrangeHand, moveCard, rememberOrder, type HandOrder, type HandSort } from './handOrder';
 import { deleteMusic, downloadMusic, fetchManifest, music, storedManifest, type MusicTrack } from './music';
 import { play, type RoundDef, type ScoreGame } from '@romme/core';
 import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
@@ -26,6 +27,8 @@ export type Screen =
   | { name: 'friends' }
   | { name: 'join'; code?: string }
   | { name: 'online'; code?: string }
+  /** A table link of this server opened without an account here (3.6.0). */
+  | { name: 'tableLink'; code: string; link: string }
   | { name: 'onlineTable'; id: string }
   | { name: 'play'; id: string };
 
@@ -154,7 +157,8 @@ export class AppState {
   plays = $state.raw<play.PlayGame[]>([]);
   cardColors = $state<'classic' | 'four'>('classic');
   cardFaces = $state<'own' | 'classic'>('own');
-  handSort = $state<'suit' | 'rank'>('suit');
+  handSort = $state<HandSort>('suit');
+  handOrders = $state<HandOrder[]>([]);
   error = $state<string | null>(null);
   /** Positive confirmation shown at the top (e.g. "account deleted"). */
   notice = $state<string | null>(null);
@@ -170,6 +174,8 @@ export class AppState {
   /** Set by the web host when a new version was loaded in the background. */
   webUpdateReady = $state(false);
   serverUrl = $state('');
+  /** The user chose a server (settings) – otherwise the start screen offers the public list (3.6.0). */
+  serverChosen = $state(false);
   account = $state.raw<StoredAccount | null>(null);
 
   constructor(readonly config: AppConfig) {
@@ -202,6 +208,7 @@ export class AppState {
 
   async setServerUrl(url: string): Promise<void> {
     this.serverUrl = url;
+    this.serverChosen = true;
     this.compat = null;
     await this.updateSettings({ serverUrl: url });
     void this.checkServer(url);
@@ -273,7 +280,9 @@ export class AppState {
     this.pushEndpoint = s.pushEndpoint ?? null;
     this.landscapeHintOff = s.landscapeHintOff ?? false;
     this.handSort = s.handSort ?? 'suit';
+    this.handOrders = s.handOrders ?? [];
     if (s.serverUrl) this.serverUrl = s.serverUrl;
+    this.serverChosen = !!s.serverUrl;
     if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
     this.betaUpdates = s.betaUpdates ?? false;
     void this.refreshAccount().then(() => this.uploadFinishedGames());
@@ -382,7 +391,8 @@ export class AppState {
   /** Mutual friends' status (3.4), null until the server answered. */
   liveFriends = $state.raw<import('@romme/api').FriendStatus[] | null>(null);
   /** Invitations to tables (3.4). */
-  liveInvites = $state.raw<{ tableId: string; from: string }[]>([]);
+  /** Invitations to tables; `server` for tables on a partner server (3.6.0). */
+  liveInvites = $state.raw<{ tableId: string; from: string; server?: string }[]>([]);
   /** Automatic search (3.5). */
   liveSearch = $state.raw<import('@romme/api').SearchState>({ status: 'idle' });
   liveParty = $state.raw<import('@romme/api').PartyState | null>(null);
@@ -578,6 +588,16 @@ export class AppState {
     return server ? `${name} · ${server.replace(/:\d+$/, '')}` : name;
   }
 
+  /** Take a seat at a public table of a partner server from the lobby (3.6). */
+  sitRemote(server: string, tableId: string) {
+    const conn = this.startRemote(server);
+    if (!conn) return;
+    this.liveError = null;
+    this.openNext = true;
+    const msg = { t: 'sit', tableId } as const;
+    if (!conn.send(msg)) setTimeout(() => conn.send(msg), 1500);
+  }
+
   /** Join a table on another server with its code (link …/?table=CODE of that server). */
   joinRemote(server: string, code: string) {
     const conn = this.startRemote(server);
@@ -630,6 +650,14 @@ export class AppState {
     } else if (m.t === 'search') {
       this.liveSearch = m.state;
     } else if (m.t === 'matched') {
+      if (m.server) {
+        // The table is on a partner server (search across servers, 3.6.0): connect there.
+        const key = AppState.remoteKey(m.tableId, m.server);
+        this.startRemote(m.server)?.openTables.add(m.tableId);
+        this.tableSend(key, { t: 'open', tableId: key });
+        this.go({ name: 'onlineTable', id: key });
+        return;
+      }
       this.live?.openTables.add(m.tableId);
       this.go({ name: 'onlineTable', id: m.tableId });
     } else if (m.t === 'party') {
@@ -639,7 +667,10 @@ export class AppState {
     } else if (m.t === 'friends') {
       this.liveFriends = m.list;
     } else if (m.t === 'invited') {
-      this.liveInvites = [...this.liveInvites.filter((i) => i.tableId !== m.tableId), { tableId: m.tableId, from: m.from }];
+      this.liveInvites = [
+        ...this.liveInvites.filter((i) => i.tableId !== m.tableId || i.server !== m.server),
+        { tableId: m.tableId, from: m.from, ...(m.server ? { server: m.server } : {}) },
+      ];
     } else if (m.t === 'latency') {
       this.livePing = m.ms;
     } else if (m.t === 'pings') {
@@ -798,9 +829,21 @@ export class AppState {
     return m ? m.tracks.reduce((s, t) => s + t.bytes, 0) : null;
   }
 
-  async setHandSort(sort: 'suit' | 'rank'): Promise<void> {
+  async setHandSort(sort: HandSort): Promise<void> {
     this.handSort = sort;
     await this.updateSettings({ handSort: sort });
+  }
+
+  /** The hand as shown; `key` names the game, round and player of the own order. */
+  arrangeHand(cards: readonly number[], key: string): number[] {
+    return arrangeHand(cards, this.handSort, this.handOrders.find((o) => o.key === key)?.order);
+  }
+
+  /** The player dragged a card: switch to the own order and keep it on this device. */
+  async moveHandCard(key: string, shown: readonly number[], from: number, to: number): Promise<void> {
+    this.handOrders = rememberOrder(this.handOrders, key, moveCard(shown, from, to));
+    this.handSort = 'custom';
+    await this.updateSettings({ handSort: 'custom', handOrders: $state.snapshot(this.handOrders) });
   }
 
   async remove(id: string): Promise<void> {

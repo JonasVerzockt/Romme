@@ -328,6 +328,16 @@ Built in stages: **3.5.0** – the foundation (keys, `/.well-known/romme`, pass,
 | Partners visible | server info shows the partner servers (name and address) |
 | Protocol | new server-to-server requests as protocol 2; partners on protocol 1 keep stage 1 without the new features |
 
+Implemented in **3.6.0**: signed endpoints `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` also reports `protocolMax: 2`. Also in 3.6.0: **sorting cards by hand** (drag, "own" mode, new cards on the right, order kept on the device only).
+
+#### Planned: device sync (after 3.6.0, own version)
+
+| Topic | Decision |
+|---|---|
+| Scope | everything local: score-keeper games, local rulebook games, settings, local statistics |
+| Way | through the own account, **end-to-end encrypted** (the server cannot read the data; the key stays on the devices) |
+| Conflicts | per entry, the newest version wins |
+
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 
 ## Accounts and statistics (server)

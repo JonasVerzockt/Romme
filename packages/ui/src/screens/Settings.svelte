@@ -80,7 +80,12 @@
         : '';
       if (c.appTooOld) message = { ok: false, text: app.t('compat.appTooOld', { min: c.minAppVersion ?? '', version: app.config.version }) };
       else if (c.serverTooOld) message = { ok: false, text: app.t('compat.serverTooOld', { version: c.serverVersion, min: app.minServerVersion }) };
-      else message = { ok: true, text: ok + needs + owner };
+      else {
+        const partners = (await app.client(url).servers().catch(() => null))?.partners ?? [];
+        const list = partners.map((p) => (p.name ? `${p.name} (${p.server})` : p.server)).join(', ');
+        const partnerText = ` ${list ? app.t('settings.testPartners', { list }) : app.t('settings.testNoPartners')}`;
+        message = { ok: true, text: ok + needs + owner + partnerText };
+      }
     } catch (e) {
       message = { ok: false, text: app.errorText(e) };
     } finally {

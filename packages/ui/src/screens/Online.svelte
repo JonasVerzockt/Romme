@@ -13,6 +13,9 @@
 
   /** Online play: create a private table or join one with its code. */
   let { app, code: initial = '' }: { app: AppState; code?: string } = $props();
+  /** Crossplay (3.6): hide tables of partner servers. */
+  let onlyHome = $state(false);
+  const lobby = $derived((app.liveLobby ?? []).filter((t) => !onlyHome || !t.server));
 
   // svelte-ignore state_referenced_locally
   let code = $state(initial);
@@ -75,17 +78,18 @@
         {app.t('live.serverTooOld', { version: app.compat.serverVersion, needed: MIN_LIVE_SERVER_VERSION })}
       </p>
     {/if}
-    {#each app.liveInvites as inv (inv.tableId)}
+    {#each app.liveInvites as inv (`${inv.tableId}@${inv.server ?? ''}`)}
       <div class="banner ok row wrap" role="status">
-        <span>{app.t('follow.invited', { name: inv.from })}</span>
+        <span>{app.t('follow.invited', { name: inv.from })}{#if inv.server} <span class="server-tag">{inv.server.replace(/:\d+$/, '')}</span>{/if}</span>
         <button
           class="primary"
           onclick={() => {
-            app.liveInvites = app.liveInvites.filter((i) => i.tableId !== inv.tableId);
-            app.liveSend({ t: 'sit', tableId: inv.tableId }, true);
+            app.liveInvites = app.liveInvites.filter((i) => i !== inv);
+            if (inv.server) app.sitRemote(inv.server, inv.tableId);
+            else app.liveSend({ t: 'sit', tableId: inv.tableId }, true);
           }}>{app.t('live.sit')}</button
         >
-        <button class="link" onclick={() => (app.liveInvites = app.liveInvites.filter((i) => i.tableId !== inv.tableId))}>
+        <button class="link" onclick={() => (app.liveInvites = app.liveInvites.filter((i) => i !== inv))}>
           {app.t('follow.decline')}
         </button>
       </div>
@@ -114,16 +118,24 @@
       <h2>{app.t('live.lobby')}</h2>
       {#if app.liveLobby === null}
         <p class="muted">…</p>
-      {:else if app.liveLobby.length === 0}
-        <p class="muted">{app.t('live.lobbyEmpty')}</p>
       {:else}
+        {#if app.liveLobby.some((t) => t.server)}
+          <label class="switch">
+            <input type="checkbox" bind:checked={onlyHome} />
+            <span>{app.t('live.onlyHome')}</span>
+          </label>
+        {/if}
+        {#if lobby.length === 0}
+          <p class="muted">{app.t('live.lobbyEmpty')}</p>
+        {:else}
         <ul class="cards lobby">
-          {#each app.liveLobby as t (t.id)}
+          {#each lobby as t (t.server ? `${t.id}@${t.server}` : t.id)}
             <li class="card">
               <div class="card-main">
                 <strong>
                   {t.hostName}{#if t.hostRole === 'owner'} <OwnerBadge {app} />{/if}
                   · {app.t('live.seatsTaken', { n: t.players, max: t.maxPlayers })}
+                  {#if t.server}<span class="server-tag" title={app.t('live.otherServerHint')}>{t.server.replace(/:\d+$/, '')}</span>{/if}
                 </strong>
                 <span class="muted">
                   {app.t(`ranking.list.${t.list}` as MessageKey)} ·
@@ -134,10 +146,13 @@
                   {#each optionNames(t.options) as o (o)}<br />{o}{/each}
                 </span>
               </div>
-              <button class="primary" onclick={() => app.liveSend({ t: 'sit', tableId: t.id }, true)}>{app.t('live.sit')}</button>
+              <button class="primary" onclick={() => (t.server ? app.sitRemote(t.server, t.id) : app.liveSend({ t: 'sit', tableId: t.id }, true))}>
+                {app.t('live.sit')}
+              </button>
             </li>
           {/each}
         </ul>
+        {/if}
       {/if}
     </section>
 

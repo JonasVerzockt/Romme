@@ -328,11 +328,19 @@ export async function accountRoutes(
   // ---- rankings (phase 3.2) ----
   await rankingRoutes(app, db, authed);
   // ---- blocking (phase 3.3) ----
-  await blockRoutes(app, db, authed);
-  // ---- following and notifications (phase 3.4) ----
-  await followRoutes(app, db, authed, () => {
+  await blockRoutes(app, db, authed, federation, () => {
     if (app.hasDecorator('liveFriendsChanged')) app.liveFriendsChanged();
   });
+  // ---- following and notifications (phase 3.4) ----
+  await followRoutes(
+    app,
+    db,
+    authed,
+    () => {
+      if (app.hasDecorator('liveFriendsChanged')) app.liveFriendsChanged();
+    },
+    federation,
+  );
   await pushRoutes(app, db, authed);
   // ---- crossplay (phase 3.6) ----
   await crossplayRoutes(app, db, authed, federation);

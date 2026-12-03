@@ -25,10 +25,10 @@ export type LiveServerMessage =
   /** Mutual friends' status (3.4). */
   | { t: 'friends'; list: FriendStatus[] }
   /** A friend invites this user to a table. */
-  | { t: 'invited'; tableId: string; from: string }
+  | { t: 'invited'; tableId: string; from: string; server?: string }
   /** Automatic search (3.5). */
   | { t: 'search'; state: SearchState }
-  | { t: 'matched'; tableId: string }
+  | { t: 'matched'; tableId: string; server?: string }
   | { t: 'party'; party: PartyState | null }
   | { t: 'partyInvited'; partyId: string; from: string };
 

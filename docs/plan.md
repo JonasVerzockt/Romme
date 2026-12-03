@@ -328,6 +328,16 @@ Umsetzung in Stufen: **3.5.0** – Grundlage (Schlüssel, `/.well-known/romme`, 
 | Partner sichtbar | Server-Info zeigt die Partnerserver (Name und Adresse) |
 | Protokoll | neue Server-zu-Server-Anfragen als Protokoll 2; mit Partnern auf Protokoll 1 weiter Stufe 1, ohne die neuen Funktionen |
 
+Umgesetzt in **3.6.0**: signierte Endpunkte `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` meldet zusätzlich `protocolMax: 2`. Außerdem in 3.6.0: **Karten selbst sortieren** (ziehen, Modus „Eigene“, neue Karten rechts, Reihenfolge nur auf dem Gerät).
+
+#### Geplant: Geräte-Sync (nach 3.6.0, eigene Version)
+
+| Thema | Entscheidung |
+|---|---|
+| Umfang | alles Lokale: Punktezähler-Spiele, lokale Partien nach Regeln, Einstellungen, lokale Statistik |
+| Weg | über das eigene Konto, **Ende-zu-Ende-verschlüsselt** (der Server kann die Daten nicht lesen, der Schlüssel liegt nur auf den Geräten) |
+| Konflikte | je Eintrag gewinnt der neueste Stand |
+
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 
 ## Konten und Statistik (Server)

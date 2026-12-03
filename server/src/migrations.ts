@@ -286,4 +286,23 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('trusted_servers').execute();
     },
   },
+  '0010_remote_follows': {
+    // Following players of partner servers (crossplay stage 2, 3.6.0). One row per direction:
+    // outgoing = this server's user follows the remote account; otherwise the remote account
+    // follows this user (told by its home server, signed). Mutual = both rows.
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('remote_follows')
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('remote_id', 'text', (c) => c.notNull())
+        .addColumn('outgoing', 'boolean', (c) => c.notNull())
+        .addColumn('display_name', 'text', (c) => c.notNull())
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .addPrimaryKeyConstraint('remote_follows_pk', ['user_id', 'remote_id', 'outgoing'])
+        .execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('remote_follows').execute();
+    },
+  },
 };

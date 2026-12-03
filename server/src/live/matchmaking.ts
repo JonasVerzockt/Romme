@@ -11,6 +11,11 @@
  * - Found: everyone accepts within 20 s (leisurely: 30 minutes). Whoever
  *   declines or does not answer leaves the search with their group; the
  *   others search on. 3 declines in 10 minutes lock the search for 5 minutes.
+ * - Crossplay (3.6.0): tickets with `partners` also match tickets of partner
+ *   servers ("foreign" tickets, members "id@server"). Such matches ignore the
+ *   rating range (not rated across servers) and are always led by a ticket of
+ *   this server; the table is opened here. A ticket of this server can also be
+ *   held by another server's match (`external`).
  */
 
 export type MatchList = 'standard' | 'robber';
@@ -42,6 +47,8 @@ export interface SearchRequest {
   turn: number;
   /** Also match other turn times. */
   anyTime: boolean;
+  /** Crossplay (3.6.0): also match players of partner servers. */
+  partners?: boolean;
 }
 
 export interface Ticket extends SearchRequest {
@@ -51,8 +58,22 @@ export interface Ticket extends SearchRequest {
   /** Average shown rating of the members in this list. */
   value: number;
   createdAt: number;
-  /** In a proposed match right now. */
+  /** In a proposed match right now (here, or held by another server: see `external`). */
   matchId: string | null;
+  /** Ticket of a partner server (its server id); members are "id@server". */
+  foreign?: string;
+  /** The id of the ticket on its own server (foreign tickets). */
+  remoteId?: string;
+}
+
+/** A match of another server that holds one of our tickets (3.6.0). */
+export interface ExternalMatch {
+  id: string;
+  server: string;
+  /** The match id on the leading server. */
+  remoteMatchId: string;
+  ticketId: string;
+  deadline: number;
 }
 
 export interface Match {
@@ -75,6 +96,11 @@ export interface MatchEvents {
   ready(match: Match): void;
   /** Never together (blocked in either direction). */
   blocked(a: string, b: string): boolean;
+  /**
+   * A proposed match ended without a table (3.6.0): `dropped` tickets left the search,
+   * `kept` ones search on. Used to tell partner servers about their tickets.
+   */
+  ended?(match: Match, dropped: Ticket[], kept: Ticket[]): void;
 }
 
 export class MatchFailure extends Error {
@@ -88,9 +114,10 @@ export class Matchmaker {
   private readonly matches = new Map<string, Match>();
   private readonly declines = new Map<string, number[]>();
   private readonly locks = new Map<string, number>();
+  private readonly externals = new Map<string, ExternalMatch>();
   private next = 1;
 
-  constructor(private readonly events: MatchEvents) {}
+  constructor(readonly events: MatchEvents) {}
 
   ticketOf(userId: string): Ticket | undefined {
     return [...this.tickets.values()].find((t) => t.members.includes(userId));
@@ -137,7 +164,12 @@ export class Matchmaker {
   cancel(userId: string, now: number): void {
     const t = this.ticketOf(userId);
     if (!t) return;
-    if (t.matchId) this.decline(t.matchId, userId, now, false);
+    if (t.matchId && this.externals.has(t.matchId)) {
+      // Held by another server's match: leave it there (the socket tells that server).
+      this.externals.delete(t.matchId);
+      this.tickets.delete(t.id);
+      this.events.changed(t.members);
+    } else if (t.matchId) this.decline(t.matchId, userId, now, false);
     else {
       this.tickets.delete(t.id);
       this.events.changed(t.members);
@@ -162,10 +194,18 @@ export class Matchmaker {
     if (!m || !m.players.includes(userId)) throw new MatchFailure('not_found');
     this.matches.delete(m.id);
     if (penalty) this.countDecline(userId, now);
+    const dropped: Ticket[] = [];
+    const kept: Ticket[] = [];
     for (const t of m.tickets) {
-      if (t.members.includes(userId)) this.tickets.delete(t.id);
-      else t.matchId = null; // the others search on, keeping their place
+      if (t.members.includes(userId)) {
+        this.tickets.delete(t.id);
+        dropped.push(t);
+      } else {
+        t.matchId = null; // the others search on, keeping their place
+        kept.push(t);
+      }
     }
+    this.events.ended?.(m, dropped, kept);
     this.events.changed(m.players);
   }
 
@@ -176,6 +216,76 @@ export class Matchmaker {
       this.locks.set(userId, now + MATCH.lockMs);
       this.declines.delete(userId);
     }
+  }
+
+  // ---- crossplay (3.6.0) ----
+
+  /** Tickets of this server that partner servers may see (waiting, `partners` on). */
+  shareable(): Ticket[] {
+    return [...this.tickets.values()].filter((t) => !t.foreign && t.partners && !t.matchId);
+  }
+
+  /**
+   * The waiting tickets a partner server sent: replaces its earlier ones (those in a match
+   * here stay until the match ends).
+   */
+  setForeign(server: string, list: Omit<Ticket, 'id' | 'matchId' | 'foreign'>[]): void {
+    const incoming = new Map(list.map((t) => [t.remoteId!, t]));
+    for (const t of [...this.tickets.values()]) {
+      if (t.foreign !== server || t.matchId) continue;
+      const fresh = incoming.get(t.remoteId!);
+      if (fresh) {
+        Object.assign(t, { ...fresh, id: t.id, foreign: server, matchId: null, createdAt: t.createdAt });
+        incoming.delete(t.remoteId!);
+      } else this.tickets.delete(t.id);
+    }
+    for (const t of incoming.values()) {
+      if ([...this.tickets.values()].some((x) => x.foreign === server && x.remoteId === t.remoteId)) continue;
+      // A member who already searches here (e.g. in a match) is not added twice.
+      if (t.members.some((u) => this.ticketOf(u))) continue;
+      const id = `f${this.next++}`;
+      this.tickets.set(id, { ...t, id, foreign: server, matchId: null });
+    }
+  }
+
+  /** A foreign ticket in one of our matches, found by its id on the other server. */
+  foreignTicket(server: string, remoteId: string): Ticket | undefined {
+    return [...this.tickets.values()].find((t) => t.foreign === server && t.remoteId === remoteId);
+  }
+
+  /**
+   * Another server proposes a match with one of our tickets: hold it (true) if it still waits.
+   * The members then accept or decline as usual; the answers go to that server.
+   */
+  holdExternal(ticketId: string, server: string, remoteMatchId: string, deadline: number): ExternalMatch | null {
+    const t = this.tickets.get(ticketId);
+    if (!t || t.foreign || t.matchId || !t.partners) return null;
+    const x: ExternalMatch = { id: `x${this.next++}`, server, remoteMatchId, ticketId, deadline };
+    this.externals.set(x.id, x);
+    t.matchId = x.id;
+    this.events.changed(t.members);
+    return x;
+  }
+
+  external(id: string): ExternalMatch | undefined {
+    return this.externals.get(id);
+  }
+
+  externalOf(server: string, remoteMatchId: string, ticketId: string): ExternalMatch | undefined {
+    return [...this.externals.values()].find((x) => x.server === server && x.remoteMatchId === remoteMatchId && x.ticketId === ticketId);
+  }
+
+  /** The other server's match ended: our ticket searches on (`drop` false) or leaves the search. */
+  releaseExternal(id: string, drop: boolean): Ticket | undefined {
+    const x = this.externals.get(id);
+    if (!x) return undefined;
+    this.externals.delete(id);
+    const t = this.tickets.get(x.ticketId);
+    if (!t) return undefined;
+    if (drop) this.tickets.delete(t.id);
+    else t.matchId = null;
+    this.events.changed(t.members);
+    return t;
   }
 
   /** A live player lost the connection: out of the search at once. */
@@ -191,16 +301,28 @@ export class Matchmaker {
         const silent = m.players.filter((p) => !m.accepted.has(p));
         this.matches.delete(m.id);
         for (const u of silent) this.countDecline(u, now);
+        const dropped: Ticket[] = [];
+        const kept: Ticket[] = [];
         for (const t of m.tickets) {
-          if (t.members.some((u) => silent.includes(u))) this.tickets.delete(t.id);
-          else t.matchId = null;
+          if (t.members.some((u) => silent.includes(u))) {
+            this.tickets.delete(t.id);
+            dropped.push(t);
+          } else {
+            t.matchId = null;
+            kept.push(t);
+          }
         }
+        this.events.ended?.(m, dropped, kept);
         this.events.changed(m.players);
       }
     }
+    // A partner server that never reports back: our ticket searches on after the deadline (+1 min).
+    for (const x of [...this.externals.values()]) {
+      if (now >= x.deadline + 60_000) this.releaseExternal(x.id, false);
+    }
     // Leisurely searches end after 24 hours.
     for (const t of [...this.tickets.values()]) {
-      if (t.mode === 'slow' && !t.matchId && now - t.createdAt >= MATCH.slowMaxMs) {
+      if (t.mode === 'slow' && !t.matchId && !t.foreign && now - t.createdAt >= MATCH.slowMaxMs) {
         this.tickets.delete(t.id);
         this.events.changed(t.members);
       }
@@ -212,7 +334,8 @@ export class Matchmaker {
   private findMatches(now: number) {
     const waiting = () => [...this.tickets.values()].filter((t) => !t.matchId).sort((a, b) => a.createdAt - b.createdAt);
     for (const first of waiting()) {
-      if (first.matchId) continue;
+      if (first.matchId || first.foreign) continue; // matches are led by tickets of this server
+      if (this.otherServerLeads(first, now)) continue;
       for (const n of [...first.counts].sort((a, b) => b - a)) {
         const group = this.fill(first, n, waiting(), now);
         if (group) {
@@ -223,11 +346,32 @@ export class Matchmaker {
     }
   }
 
+  /** This server's id; decides who leads when two tickets of different servers are equally old. */
+  selfServer = '';
+
+  /**
+   * The server of the longest-waiting player opens the table (3.6.0): a waiting, compatible
+   * foreign ticket that is older leaves the match to its server. Within 2 s (clocks, delays)
+   * the smaller server id leads, so both never lead at once.
+   */
+  private otherServerLeads(first: Ticket, now: number): boolean {
+    return [...this.tickets.values()].some((t) => {
+      if (!t.foreign || t.matchId || !this.compatible(first, t, now)) return false;
+      const diff = first.createdAt - t.createdAt;
+      return diff > 2000 || (Math.abs(diff) <= 2000 && t.foreign < this.selfServer);
+    });
+  }
+
   private compatible(a: Ticket, b: Ticket, now: number): boolean {
     if (a.list !== b.list || a.mode !== b.mode) return false;
     if (a.turn !== b.turn && !(a.anyTime && b.anyTime)) return false;
-    const d = Math.abs(a.value - b.value);
-    if (d > this.range(a, now) || d > this.range(b, now)) return false;
+    if (a.foreign !== b.foreign) {
+      // Across servers: both must want it; ratings are not compared (not rated).
+      if (!a.partners || !b.partners) return false;
+    } else {
+      const d = Math.abs(a.value - b.value);
+      if (d > this.range(a, now) || d > this.range(b, now)) return false;
+    }
     return !a.members.some((x) => b.members.some((y) => this.events.blocked(x, y) || this.events.blocked(y, x)));
   }
 

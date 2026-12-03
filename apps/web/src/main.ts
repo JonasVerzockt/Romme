@@ -70,7 +70,15 @@ async function main() {
   const open = params.get('open');
   if (join || table || open) history.replaceState(null, '', location.pathname);
   if (join) state.go({ name: 'join', code: join });
-  else if (table) state.go({ name: 'online', code: table });
+  else if (table) {
+    // Without an account on this server, the link is probably meant for a player of a partner
+    // server: explain how to open it in their own app (3.6.0).
+    const link = `${location.origin}/?table=${encodeURIComponent(table)}`;
+    if (platform.kind === 'web' && !state.account) state.go({ name: 'tableLink', code: table, link });
+    // Signed in on another server: join from there (with a pass of that server).
+    else if (platform.kind === 'web' && new URL(state.account!.serverUrl).origin !== location.origin) state.go({ name: 'join', code: link });
+    else state.go({ name: 'online', code: table });
+  }
   else if (open) state.openTableFromNotification(open);
   // Notification tapped while the web app is open (service worker message).
   navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {

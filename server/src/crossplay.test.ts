@@ -49,6 +49,7 @@ describe.skipIf(!TEST_DB)('crossplay between two servers (3.6)', () => {
   let appA: FastifyInstance;
   let appB: FastifyInstance;
   let portA = 0;
+  let portB = 0;
   const A = 'a.test:7843';
   const B = 'b.test:7843';
 
@@ -79,8 +80,9 @@ describe.skipIf(!TEST_DB)('crossplay between two servers (3.6)', () => {
     appA = buildApp({ config: { ...base, publicUrl: `https://${A}` }, db: dbA, tls: null, disableRateLimit: true, federationFetch: fetchVia });
     appB = buildApp({ config: { ...base, publicUrl: `https://${B}` }, db: dbB, tls: null, disableRateLimit: true, federationFetch: fetchVia });
     await appA.listen({ host: '127.0.0.1', port: 0 });
-    await appB.ready();
+    await appB.listen({ host: '127.0.0.1', port: 0 });
     portA = (appA.server.address() as { port: number }).port;
+    portB = (appB.server.address() as { port: number }).port;
   });
   afterAll(async () => {
     await appA.close();
@@ -193,5 +195,152 @@ describe.skipIf(!TEST_DB)('crossplay between two servers (3.6)', () => {
     expect((await runAdmin(dbA, ['trust-list'])).output).toMatch(/b\.test:7843[\s\S]*c\.test:9000/);
     expect((await runAdmin(dbA, ['trust-remove', 'c.test:9000'])).exitCode).toBe(0);
     expect((await runAdmin(dbA, ['trust-add', 'not a server'])).exitCode).toBe(2);
+  });
+
+  it('the lobby shows public tables of partner servers (stage 2), without value limits; unsigned requests are refused', async () => {
+    const unsigned = await appA.inject({ method: 'POST', url: '/federation/v1/lobby', payload: {} });
+    expect(unsigned.statusCode).toBe(401);
+    expect((await appA.inject({ method: 'GET', url: '/.well-known/romme' })).json()).toMatchObject({ protocol: 1, protocolMax: 2 });
+    expect((await appA.inject({ method: 'GET', url: '/api/v1/servers' })).json().partners).toEqual([{ server: B, name: null }]);
+
+    const dora = await register(appA, 'Dora');
+    const emil = await register(appB, 'Emil');
+    const a = connect(portA);
+    const b = connect(portB);
+    await Promise.all([a.opened, b.opened]);
+    a.send({ t: 'auth', token: dora.session.token, appVersion: '3.6.0' });
+    await a.next((m) => m.t === 'hello');
+    a.send({ t: 'create', public: true, minValue: 900 });
+    const table = (await a.next((m) => m.t === 'table')).table as { id: string };
+
+    b.send({ t: 'auth', token: emil.session.token, appVersion: '3.6.0' });
+    await b.next((m) => m.t === 'hello');
+    b.send({ t: 'lobby', on: true });
+    const lobby = await b.next((m) => m.t === 'lobby' && (m.tables as { server?: string }[]).some((t) => t.server === A));
+    const remote = (lobby.tables as { id: string; server?: string; hostName: string; minValue: number | null }[]).find((t) => t.server === A)!;
+    expect(remote).toMatchObject({ id: table.id, hostName: 'Dora', minValue: null });
+
+    // Emil blocks Dora: her table disappears from his lobby.
+    await appB.inject({
+      method: 'PUT',
+      url: `/api/v1/me/blocks/${encodeURIComponent(`${dora.accountId}@${A}`)}`,
+      headers: { authorization: `Bearer ${emil.session.token}` },
+    });
+    b.send({ t: 'lobby', on: true });
+    const after = await b.next((m) => m.t === 'lobby');
+    expect((after.tables as { server?: string }[]).some((t) => t.server === A)).toBe(false);
+    a.ws.close();
+    b.ws.close();
+  });
+
+  it('friends across servers: mutual following, live status, invitation and seat; blocking ends it', async () => {
+    const fiona = await register(appA, 'Fiona');
+    const gus = await register(appB, 'Gus');
+    const auth = (app: FastifyInstance, token: string) => ({ authorization: `Bearer ${token}` });
+    const follow = (app: FastifyInstance, token: string, id: string, method: 'PUT' | 'DELETE' = 'PUT') =>
+      app.inject({ method, url: `/api/v1/me/follows/${encodeURIComponent(id)}`, headers: auth(app, token) });
+
+    expect((await follow(appA, fiona.session.token, `nobody-here@${B}`)).statusCode).toBe(404);
+    expect((await follow(appA, fiona.session.token, `${gus.accountId}@evil.test`)).json()).toEqual({ error: 'not_trusted' });
+    expect((await follow(appA, fiona.session.token, `${gus.accountId}@${B}`)).statusCode).toBe(204);
+    // Gus sees "follows you" with Fiona's name, told by her server.
+    const gusView = (await appB.inject({ method: 'GET', url: '/api/v1/me/follows', headers: auth(appB, gus.session.token) })).json();
+    expect(gusView.followers).toEqual([{ accountId: `${fiona.accountId}@${A}`, displayName: 'Fiona', mutual: false }]);
+    expect((await follow(appB, gus.session.token, `${fiona.accountId}@${A}`)).statusCode).toBe(204);
+    const fionaView = (await appA.inject({ method: 'GET', url: '/api/v1/me/follows', headers: auth(appA, fiona.session.token) })).json();
+    expect(fionaView.following).toEqual([{ accountId: `${gus.accountId}@${B}`, displayName: 'Gus', mutual: true }]);
+
+    const a = connect(portA);
+    const b = connect(portB);
+    await Promise.all([a.opened, b.opened]);
+    a.send({ t: 'auth', token: fiona.session.token, appVersion: '3.6.0' });
+    await a.next((m) => m.t === 'hello');
+    b.send({ t: 'auth', token: gus.session.token, appVersion: '3.6.0' });
+    await b.next((m) => m.t === 'hello');
+    b.send({ t: 'friends', on: true });
+    const seen = await b.next((m) => m.t === 'friends' && (m.list as { status: string }[]).some((f) => f.status === 'online'));
+    expect(seen.list).toEqual([{ accountId: `${fiona.accountId}@${A}`, displayName: 'Fiona', status: 'online', tableId: null, server: A }]);
+
+    a.send({ t: 'create' });
+    const table = (await a.next((m) => m.t === 'table')).table as { id: string };
+    a.send({ t: 'invite', tableId: table.id, userId: `${gus.accountId}@${B}` });
+    const invited = await b.next((m) => m.t === 'invited');
+    expect(invited).toMatchObject({ tableId: table.id, from: 'Fiona', server: A });
+    // Gus sits down with a pass of his server (the invitation lets him in).
+    const { pass } = (
+      await appB.inject({ method: 'GET', url: `/api/v1/crossplay/pass?server=${encodeURIComponent(A)}`, headers: auth(appB, gus.session.token) })
+    ).json() as { pass: string };
+    const g = connect(portA);
+    await g.opened;
+    g.send({ t: 'auth', pass, appVersion: '3.6.0' });
+    await g.next((m) => m.t === 'hello');
+    g.send({ t: 'sit', tableId: table.id });
+    const sat = (await g.next((m) => m.t === 'table')).table as { seats: { userId: string }[] };
+    expect(sat.seats.map((x) => x.userId)).toContain(`${gus.accountId}@${B}`);
+
+    // Fiona blocks Gus: following ends on both servers.
+    await appA.inject({ method: 'PUT', url: `/api/v1/me/blocks/${encodeURIComponent(`${gus.accountId}@${B}`)}`, headers: auth(appA, fiona.session.token) });
+    const afterA = (await appA.inject({ method: 'GET', url: '/api/v1/me/follows', headers: auth(appA, fiona.session.token) })).json();
+    expect(afterA).toEqual({ following: [], followers: [] });
+    const afterB = (await appB.inject({ method: 'GET', url: '/api/v1/me/follows', headers: auth(appB, gus.session.token) })).json();
+    expect(afterB.following).toEqual([{ accountId: `${fiona.accountId}@${A}`, displayName: 'Fiona', mutual: false }]);
+    a.ws.close();
+    b.ws.close();
+    g.ws.close();
+  });
+
+  it('search across servers: a player of A and one of B find each other; the table opens on the server of the longest-waiting player', async () => {
+    const hana = await register(appA, 'Hana');
+    const ivo = await register(appB, 'Ivo');
+    const a = connect(portA);
+    const b = connect(portB);
+    await Promise.all([a.opened, b.opened]);
+    a.send({ t: 'auth', token: hana.session.token, appVersion: '3.6.0' });
+    await a.next((m) => m.t === 'hello');
+    b.send({ t: 'auth', token: ivo.session.token, appVersion: '3.6.0' });
+    await b.next((m) => m.t === 'hello');
+    const req = { t: 'search', list: 'standard', mode: 'live', counts: [2], turn: 60, anyTime: false, partners: true };
+    const searchingP = a.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'searching');
+    a.send(req);
+    const searching = await searchingP;
+    expect((searching.state as { request: { partners?: boolean } }).request.partners).toBe(true);
+    b.send(req);
+    // Hana waits longer: A leads and asks B to hold Ivo's ticket.
+    const [foundA, foundB] = await Promise.all([
+      a.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'found', 8000),
+      b.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'found', 8000),
+    ]);
+    const matchB = (foundB.state as { match: { id: string; players: { userId: string; name: string }[] } }).match;
+    const matchA = (foundA.state as { match: { id: string; players: { userId: string; name: string }[] } }).match;
+    expect(matchB.players.map((p) => p.userId).sort()).toEqual([`${hana.accountId}@${A}`, ivo.accountId].sort());
+    expect(matchA.players.map((p) => p.userId).sort()).toEqual([hana.accountId, `${ivo.accountId}@${B}`].sort());
+    a.send({ t: 'accept', matchId: matchA.id });
+    b.send({ t: 'accept', matchId: matchB.id });
+    const [matchedA, matchedB] = await Promise.all([a.next((m) => m.t === 'matched', 8000), b.next((m) => m.t === 'matched', 8000)]);
+    expect(matchedA.server).toBeUndefined();
+    expect(matchedB).toMatchObject({ tableId: matchedA.tableId, server: A });
+    a.ws.close();
+    b.ws.close();
+  }, 20_000);
+
+  it('search across servers only with the switch on', async () => {
+    const jan = await register(appA, 'Jan');
+    const kim = await register(appB, 'Kim');
+    const a = connect(portA);
+    const b = connect(portB);
+    await Promise.all([a.opened, b.opened]);
+    a.send({ t: 'auth', token: jan.session.token, appVersion: '3.6.0' });
+    await a.next((m) => m.t === 'hello');
+    b.send({ t: 'auth', token: kim.session.token, appVersion: '3.6.0' });
+    await b.next((m) => m.t === 'hello');
+    a.send({ t: 'search', list: 'robber', mode: 'live', counts: [2], turn: 60, anyTime: false, partners: true });
+    await a.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'searching');
+    b.send({ t: 'search', list: 'robber', mode: 'live', counts: [2], turn: 60, anyTime: false });
+    await b.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'searching');
+    await expect(b.next((m) => m.t === 'search' && (m.state as { status: string }).status === 'found', 1500)).rejects.toThrow('timeout');
+    a.send({ t: 'cancelSearch' });
+    b.send({ t: 'cancelSearch' });
+    a.ws.close();
+    b.ws.close();
   });
 });

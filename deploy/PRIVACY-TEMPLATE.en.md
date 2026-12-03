@@ -31,6 +31,7 @@ This server provides accounts for the Rommé app. **Only** the following is stor
 | Notifications (from app 3.3.0): push address of the browser or the UnifiedPush app, its public keys, chosen kinds; notifications held back until 08:00 | notifications about online games; content only kind, table and the display name of the host or inviter, encrypted (RFC 8291) | until switched off, until the device signs out (also "sign out everywhere", a password change, the sign-in expiring), until the push service declares the address invalid, or until the account is deleted |
 | Online tables with the game state (from app 3.3.0) | games survive server restarts | until the game ends (finished tables are removed after 10 minutes) |
 | Crossplay (from app 3.5.0, only when switched on): partner servers (address, time); the server's key pair; blocked players of other servers (full id `id@server`); results of games on partner servers as above (players of other servers by `id@server`) | Playing at tables of other, trusted servers with your own account | partner servers until removed; results until the account is deleted |
+| Crossplay stage 2 (from app 3.6.0): following between you and players of other servers (full id `id@server`, display name, time, direction) | Friends across servers, online status and invitations | until unfollowing, blocking or deleting the account |
 | Ping (response time to the server) in online games | shown to the other players at the table | not stored, only in memory during the connection |
 | "Left a game" timestamps (from a later version) | fairness flag (more than 6 times in 3 months) | [set a period] |
 
@@ -56,8 +57,15 @@ Rommé server, **that server** gets a short-lived signed pass from your home ser
 account ID, your display name and your home server's address; it also sees your IP address
 and your ping while connected. After the game it sends the result (as in section 2), signed,
 to the home servers of all players. This server issues passes only for partner servers its
-operator trusts: [list of partner servers, or "the Rommé project's public list"]. The
-operator of the other server is responsible for the processing on that server.
+operator trusts: [list of partner servers, or "the Rommé project's public list"].
+From app 3.6.0 also: the lobbies of partner servers show this server's public tables (host's
+display name, account IDs of the seated players, settings). If you follow a player of a
+partner server (`id@server`), their server learns your account ID and display name; if you
+follow each other, both servers exchange your online status and an open table every 15
+seconds (not if you chose "hide online status") and pass on invitations. If you search with
+"Also search on partner servers", the partner servers see your account ID, display name and
+search settings while you search.
+The operator of the other server is responsible for the processing on that server.
 
 ## 5. Your rights
 

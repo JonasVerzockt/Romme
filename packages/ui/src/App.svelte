@@ -20,6 +20,7 @@
   import Rankings from './screens/Rankings.svelte';
   import Friends from './screens/Friends.svelte';
   import OnlineTable from './screens/OnlineTable.svelte';
+  import TableLink from './screens/TableLink.svelte';
 
   let { app }: { app: AppState } = $props();
   const screen = $derived(app.screen);
@@ -89,6 +90,8 @@
       <Online {app} code={screen.code} />
     {:else if screen.name === 'onlineTable'}
       <OnlineTable {app} id={screen.id} />
+    {:else if screen.name === 'tableLink'}
+      <TableLink {app} code={screen.code} link={screen.link} />
     {/if}
   {/key}
 </div>

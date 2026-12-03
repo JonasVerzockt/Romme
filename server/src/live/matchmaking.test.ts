@@ -129,3 +129,66 @@ describe('matchmaking (3.5)', () => {
     expect(mm.ticketOf('cem')).toBeUndefined();
   });
 });
+
+describe('search across servers (3.6.0)', () => {
+  const foreign = (id: string, over: Partial<SearchRequest> = {}, createdAt = T0 - 60_000) => ({
+    ...live(over),
+    remoteId: id,
+    members: [`${id}@b.test`],
+    partners: true,
+    value: 0,
+    createdAt,
+  });
+
+  it('foreign tickets never lead; the server of the longest-waiting player opens the table', () => {
+    const { mm, proposed } = setup();
+    mm.selfServer = 'a.test';
+    mm.setForeign('b.test', [foreign('xa'), foreign('xb')]);
+    mm.tick(T0);
+    expect(proposed).toHaveLength(0); // two foreign tickets alone: nothing here
+    mm.search(['lena'], live({ partners: true }), 2500, T0);
+    mm.tick(T0);
+    expect(proposed).toHaveLength(0); // xa waits longer: b.test opens the table
+    // Only younger foreign tickets: this server leads, ratings aside.
+    const n = setup();
+    n.mm.selfServer = 'a.test';
+    n.mm.search(['lena'], live({ partners: true }), 2500, T0 - 120_000);
+    n.mm.setForeign('b.test', [foreign('xa'), foreign('xb')]);
+    n.mm.tick(T0);
+    expect(n.proposed).toHaveLength(1);
+    expect(n.proposed[0]!.players).toEqual(['lena', 'xa@b.test']);
+    // Equally old: the smaller server id leads.
+    const t = setup();
+    t.mm.selfServer = 'c.test';
+    t.mm.search(['lena'], live({ partners: true }), 0, T0 - 60_000);
+    t.mm.setForeign('b.test', [foreign('xa', {}, T0 - 59_000)]);
+    t.mm.tick(T0);
+    expect(t.proposed).toHaveLength(0);
+  });
+
+  it('without the switch no foreign ticket is taken; foreign tickets are replaced on each sync', () => {
+    const { mm, proposed } = setup();
+    mm.setForeign('b.test', [foreign('xa')]);
+    mm.search(['max'], live(), 0, T0);
+    mm.tick(T0);
+    expect(proposed).toHaveLength(0);
+    mm.setForeign('b.test', []);
+    expect(mm.all().map((t) => t.members[0])).toEqual(['max']);
+  });
+
+  it('holds a local ticket for another server and lets it go again', () => {
+    const changed: string[][] = [];
+    const mm = new Matchmaker({ changed: (u) => changed.push(u), proposed: () => {}, ready: () => {}, blocked: () => false });
+    const t = mm.search(['nora'], live({ partners: true }), 0, T0);
+    expect(mm.shareable()).toHaveLength(1);
+    const x = mm.holdExternal(t.id, 'b.test', 'm7', T0 + 20_000)!;
+    expect(mm.shareable()).toHaveLength(0);
+    expect(mm.holdExternal(t.id, 'b.test', 'm8', T0 + 20_000)).toBeNull(); // already held
+    mm.releaseExternal(x.id, false);
+    expect(mm.ticketOf('nora')?.matchId).toBeNull();
+    const y = mm.holdExternal(t.id, 'b.test', 'm9', T0 + 20_000)!;
+    mm.tick(T0 + 20_000 + 60_000); // the other server never answered
+    expect(mm.external(y.id)).toBeUndefined();
+    expect(mm.ticketOf('nora')?.matchId).toBeNull();
+  });
+});

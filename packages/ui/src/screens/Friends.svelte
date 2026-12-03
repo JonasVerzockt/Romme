@@ -68,7 +68,9 @@
               <span class="friend-status {f.status}">{app.t(`follow.status.${f.status}` as MessageKey)}</span>
               <span class="seat-actions">
                 {#if f.tableId}
-                  <button class="link" onclick={() => app.liveSend({ t: 'sit', tableId: f.tableId! }, true)}>{app.t('live.sit')}</button>
+                  <button class="link" onclick={() => (f.server ? app.sitRemote(f.server, f.tableId!) : app.liveSend({ t: 'sit', tableId: f.tableId! }, true))}>
+                    {app.t('live.sit')}
+                  </button>
                 {/if}
                 <button class="link" disabled={busy} onclick={() => run(() => app.setFollow(f.accountId, false))}>{app.t('follow.unfollow')}</button>
               </span>
@@ -122,11 +124,12 @@
       >
         <label class="field">
           <span>{app.t('follow.accountId')}</span>
-          <input type="text" autocomplete="off" autocapitalize="none" placeholder="bako-tiru-57" maxlength="40" bind:value={addId} />
+          <input type="text" autocomplete="off" autocapitalize="none" placeholder="bako-tiru-57" maxlength="300" bind:value={addId} />
         </label>
         <button class="secondary" disabled={busy || !addId.trim()}>{app.t('follow.follow')}</button>
       </form>
       <p class="hint">{app.t('follow.limit', { n: MAX_FOLLOWS })}</p>
+      <p class="hint">{app.t('follow.otherServer')}</p>
     </section>
   {/if}
 </main>

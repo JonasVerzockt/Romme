@@ -268,6 +268,7 @@ export type ErrorCode =
   | 'follow_limit'
   | 'not_trusted'
   | 'crossplay_off'
+  | 'server_unreachable'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
@@ -430,6 +431,8 @@ export interface LobbyTable {
   /** Average shown ranking value of the seated players in that list (all-time), null without ratings. */
   avgValue: number | null;
   createdAt: string;
+  /** Crossplay (3.6): the partner server the table lives on ("host:port"); absent for own tables. */
+  server?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -473,7 +476,7 @@ export const SEARCH_LIVE_TURNS = [30, 60, 90, 120] as const;
 export interface SearchState {
   status: 'idle' | 'searching' | 'found' | 'locked';
   /** While searching: what and since when; the current value range (null = any). */
-  request?: { list: 'standard' | 'robber'; mode: 'live' | 'slow'; counts: number[]; turn: number; anyTime: boolean };
+  request?: { list: 'standard' | 'robber'; mode: 'live' | 'slow'; counts: number[]; turn: number; anyTime: boolean; partners?: boolean };
   since?: string;
   range?: number | null;
   /** Found: accept until the deadline. */
@@ -501,6 +504,8 @@ export interface FriendStatus {
   status: 'offline' | 'online' | 'waiting' | 'playing';
   /** A table the viewer may sit down at (public or invited, not full). */
   tableId: string | null;
+  /** Crossplay (3.6): the friend's home server, where that table lives; absent for own friends. */
+  server?: string;
 }
 
 /** How often the server measures each connection's round-trip time (ping). */
@@ -578,13 +583,15 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     counts: z.array(z.number().int().min(2).max(6)).min(1).max(5),
     turn: z.number().int().min(1).max(300),
     anyTime: z.boolean(),
+    /** Crossplay (3.6): also search on partner servers (off by default; such games are not rated). */
+    partners: z.boolean().optional(),
   }),
   z.object({ t: z.literal('cancelSearch') }),
   z.object({ t: z.literal('accept'), matchId: z.string().max(40) }),
   z.object({ t: z.literal('decline'), matchId: z.string().max(40) }),
   /** Groups for the search (3.5): up to 3 mutual friends. */
   z.object({ t: z.literal('partyCreate') }),
-  z.object({ t: z.literal('partyInvite'), userId: z.string().min(1).max(40) }),
+  z.object({ t: z.literal('partyInvite'), userId: z.string().min(1).max(300) }),
   z.object({ t: z.literal('partyJoin'), partyId: z.string().max(40) }),
   z.object({ t: z.literal('partyLeave') }),
   z.object({ t: z.literal('join'), code: z.string().min(1).max(20) }),
@@ -596,9 +603,9 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
   /** Friends (3.4): receive the mutual friends' status live (on) or stop (off). */
   z.object({ t: z.literal('friends'), on: z.boolean() }),
   /** Invite a mutual friend to one's table (before the start). */
-  z.object({ t: z.literal('invite'), tableId: TableId, userId: z.string().min(1).max(40) }),
+  z.object({ t: z.literal('invite'), tableId: TableId, userId: z.string().min(1).max(300) }),
   /** Host only, before the start. */
-  z.object({ t: z.literal('kick'), tableId: TableId, userId: z.string().min(1).max(40) }),
+  z.object({ t: z.literal('kick'), tableId: TableId, userId: z.string().min(1).max(300) }),
   z.object({
     t: z.literal('settings'),
     tableId: TableId,

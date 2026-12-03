@@ -17,6 +17,9 @@
   import TopBar from '../components/TopBar.svelte';
   import { layoffItems, meldItems, type PlacementItem } from '../placement';
   import type { AppState, OnlineTable } from '../state.svelte';
+  import { tick } from 'svelte';
+  import HandSortBar from '../components/HandSortBar.svelte';
+  import { dragSort } from '../dragSort';
 
   let { app, id }: { app: AppState; id: string } = $props();
 
@@ -24,6 +27,8 @@
   /** Own id at this table (players of another server's table are "id@home" there, 3.6). */
   const me = $derived(app.meAt(id));
   const remote = $derived(id.includes('@'));
+  /** Players of several servers: the game counts in the statistics only, not in the rankings (3.6). */
+  const crossServer = $derived(remote || (table?.seats ?? []).some((x) => app.fullIdAt(id, x.userId).includes('@')));
   const g = $derived(table?.game ?? null);
   const name = (uid: string | null | undefined) => {
     const seat = table?.seats.find((s) => s.userId === uid);
@@ -142,7 +147,27 @@
       return null;
     }
   });
-  const hand = $derived(play.sortHand(preview?.hand ?? g?.hand ?? [], app.handSort));
+  /** Own hand order is kept per table, round and player (3.6.0). */
+  const handKey = $derived(`table:${id}:${g?.roundIndex ?? 0}:${me}`);
+  const hand = $derived(app.arrangeHand(preview?.hand ?? g?.hand ?? [], handKey));
+  // ---- Own hand order (3.6.0) ----
+  let focusedCard = $state<number | null>(null);
+  async function moveHand(from: number, to: number) {
+    const card = hand[from];
+    // Moving the button in the page loses its focus: give it back (keyboard use).
+    const hadFocus = !!handEl && handEl.contains(document.activeElement);
+    await app.moveHandCard(handKey, hand, from, to);
+    await tick();
+    if (card !== undefined && hadFocus) handEl?.querySelector<HTMLElement>(`[data-card="${card}"]`)?.focus();
+  }
+  function arrowMove(dir: -1 | 1) {
+    if (focusedCard === null) return;
+    const from = hand.indexOf(focusedCard);
+    const to = from + dir;
+    if (from >= 0 && to >= 0 && to < hand.length) void app.moveHandCard(handKey, hand, from, to);
+  }
+  let handEl = $state<HTMLElement | null>(null);
+
   const melds = $derived(preview?.melds ?? g?.melds ?? []);
   const bench = $derived(preview?.bench ?? []);
   // `now` ticks every 500 ms, so clamp to the timer length (never shows 61 s of 60).
@@ -378,6 +403,7 @@
       {/if}
       {#if table.public}<p class="hint">{app.t('live.isPublic')}</p>{/if}
       {#if table.mode === 'slow'}<p class="hint">{app.t('live.slowMark', { h: table.turnHours ?? 24 })} · {app.t('live.slowHint')}</p>{/if}
+      {#if crossServer}<p class="hint">{app.t('live.unrated')}</p>{/if}
       {#if invitable.length && !remote}
         <h2>{app.t('follow.inviteTitle')}</h2>
         <ul class="seats">
@@ -504,16 +530,11 @@
 
       <div class="handbar">
         <span>{app.t('play.yourHand', { n: hand.length })}</span>
-        <span>
-          {app.t('play.sort')}:
-          <button class="link" aria-pressed={app.handSort === 'suit'} onclick={() => app.setHandSort('suit')}>{app.t('play.sortSuit')}</button>
-          ·
-          <button class="link" aria-pressed={app.handSort === 'rank'} onclick={() => app.setHandSort('rank')}>{app.t('play.sortRank')}</button>
-        </span>
+        <HandSortBar {app} canMove={focusedCard !== null && hand.includes(focusedCard)} onArrow={arrowMove} />
       </div>
-      <div class="hand" style:--n={hand.length}>
+      <div class="hand" style:--n={hand.length} bind:this={handEl} use:dragSort={{ onMove: moveHand }}>
         {#each hand as c (c)}
-          <button class="pc" class:sel={selected.includes(c)} class:drawn={c === drawnCard && !selected.includes(c)} class:combo={combos.has(c)} class:combo-joker={jokerCombos.has(c)} class:fits={fitsTable.has(c)} aria-pressed={selected.includes(c)} disabled={!myTurn || g.phase !== 'play'} onclick={() => toggle(c)}>
+          <button class="pc" data-card={c} onfocus={() => (focusedCard = c)} class:sel={selected.includes(c)} class:drawn={c === drawnCard && !selected.includes(c)} class:combo={combos.has(c)} class:combo-joker={jokerCombos.has(c)} class:fits={fitsTable.has(c)} aria-pressed={selected.includes(c)} aria-disabled={!myTurn || g.phase !== 'play'} onclick={() => myTurn && g.phase === 'play' && toggle(c)}>
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>
         {/each}

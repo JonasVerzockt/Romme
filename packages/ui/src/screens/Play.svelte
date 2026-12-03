@@ -12,6 +12,9 @@
   import TopBar from '../components/TopBar.svelte';
   import { layoffItems, meldItems, type PlacementItem } from '../placement';
   import type { AppState } from '../state.svelte';
+  import { tick } from 'svelte';
+  import HandSortBar from '../components/HandSortBar.svelte';
+  import { dragSort } from '../dragSort';
 
   let { app, id }: { app: AppState; id: string } = $props();
 
@@ -59,11 +62,32 @@
       return null;
     }
   });
+  /** Own hand order is kept per game, round and player (3.6.0). */
+  const keyOf = (playerId: string) => `play:${id}:${round?.index ?? 0}:${playerId}`;
+  const handKey = $derived(current ? keyOf(current.id) : '');
   const hand = $derived.by(() => {
     if (!round || !current) return [];
     const cards = preview?.hand ?? round.hands[current.id] ?? [];
-    return play.sortHand(cards, app.handSort);
+    return app.arrangeHand(cards, handKey);
   });
+  // ---- Own hand order (3.6.0) ----
+  let focusedCard = $state<number | null>(null);
+  async function moveHand(from: number, to: number) {
+    const card = hand[from];
+    // Moving the button in the page loses its focus: give it back (keyboard use).
+    const hadFocus = !!handEl && handEl.contains(document.activeElement);
+    await app.moveHandCard(handKey, hand, from, to);
+    await tick();
+    if (card !== undefined && hadFocus) handEl?.querySelector<HTMLElement>(`[data-card="${card}"]`)?.focus();
+  }
+  function arrowMove(dir: -1 | 1) {
+    if (focusedCard === null) return;
+    const from = hand.indexOf(focusedCard);
+    const to = from + dir;
+    if (from >= 0 && to >= 0 && to < hand.length) void app.moveHandCard(handKey, hand, from, to);
+  }
+  let handEl = $state<HTMLElement | null>(null);
+
   const melds = $derived(preview?.melds ?? round?.melds ?? []);
   /** Robber rummy: cards taken from the table this turn, still to be laid again. */
   const bench = $derived(preview?.bench ?? []);
@@ -503,7 +527,7 @@
         {#each play.activePlayers(game).filter((p) => p.id !== current.id) as p (p.id)}
           <div class="handbar"><span>{app.t('play.openHand', { name: p.name })}</span></div>
           <div class="hand open-hand">
-            {#each play.sortHand(round.hands[p.id] ?? [], app.handSort) as c (c)}
+            {#each app.arrangeHand(round.hands[p.id] ?? [], keyOf(p.id)) as c (c)}
               <div class="pc small"><PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
             {/each}
           </div>
@@ -512,17 +536,14 @@
 
       <div class="handbar">
         <span>{sharedDevice ? app.t('play.handOf', { name: current.name, n: hand.length }) : app.t('play.yourHand', { n: hand.length })}</span>
-        <span>
-          {app.t('play.sort')}:
-          <button class="link" aria-pressed={app.handSort === 'suit'} onclick={() => app.setHandSort('suit')}>{app.t('play.sortSuit')}</button>
-          ·
-          <button class="link" aria-pressed={app.handSort === 'rank'} onclick={() => app.setHandSort('rank')}>{app.t('play.sortRank')}</button>
-        </span>
+        <HandSortBar {app} canMove={focusedCard !== null && hand.includes(focusedCard)} onArrow={arrowMove} />
       </div>
-      <div class="hand" style:--n={hand.length}>
+      <div class="hand" style:--n={hand.length} bind:this={handEl} use:dragSort={{ onMove: moveHand }}>
         {#each hand as c (c)}
           <button
             class="pc"
+            data-card={c}
+            onfocus={() => (focusedCard = c)}
             class:sel={selected.includes(c)}
             class:combo={combos.has(c)}
             class:combo-joker={jokerCombos.has(c)}
@@ -530,8 +551,8 @@
             class:tip={tip === c}
             class:fits={fitsTable.has(c)}
             aria-pressed={selected.includes(c)}
-            disabled={round.phase !== 'play'}
-            onclick={() => toggle(c)}
+            aria-disabled={round.phase !== 'play'}
+            onclick={() => round.phase === 'play' && toggle(c)}
           >
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>

@@ -8,6 +8,7 @@ import { API_PREFIX } from '@romme/api';
 import type { FastifyInstance, RouteShorthandOptions } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { Database } from './db';
+import { splitAccount, type Federation } from './federation';
 
 /** At most this many blocked accounts per account. */
 export const MAX_BLOCKS = 500;
@@ -53,7 +54,14 @@ export async function blocksOf(db: Kysely<Database>, userId: string) {
   ];
 }
 
-export async function blockRoutes(app: FastifyInstance, db: Kysely<Database>, authed: RouteShorthandOptions) {
+export async function blockRoutes(
+  app: FastifyInstance,
+  db: Kysely<Database>,
+  authed: RouteShorthandOptions,
+  federation: () => Promise<Federation | null> = async () => null,
+  /** Friendships changed (live status). */
+  changed: () => void = () => {},
+) {
   app.get(`${API_PREFIX}/me/blocks`, authed, async (req) => blocksOf(db, req.userId!));
 
   app.put(`${API_PREFIX}/me/blocks/:accountId`, authed, async (req, reply) => {
@@ -67,6 +75,14 @@ export async function blockRoutes(app: FastifyInstance, db: Kysely<Database>, au
         .values({ blocker_id: req.userId!, blocked: accountId })
         .onConflict((oc) => oc.columns(['blocker_id', 'blocked']).doNothing())
         .execute();
+      // Blocking ends following in both directions (3.6.0); their home server is told.
+      const ended = await db.deleteFrom('remote_follows').where('user_id', '=', req.userId!).where('remote_id', '=', accountId).executeTakeFirst();
+      if (Number(ended.numDeletedRows) > 0) {
+        const [sub, server] = splitAccount(accountId);
+        const fed = await federation();
+        if (fed && server) await fed.call(server, '/federation/v1/follow', { follower: req.userId!, followed: sub, on: false }).catch(() => null);
+        changed();
+      }
       return reply.code(204).send();
     }
     const exists = await db.selectFrom('users').select('id').where('id', '=', accountId).executeTakeFirst();

@@ -4,6 +4,7 @@
   import CompatBanner from '../components/CompatBanner.svelte';
   import Confirm from '../components/Confirm.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
+  import PublicServerList from '../components/PublicServerList.svelte';
   import UpdateActions from '../components/UpdateActions.svelte';
   import type { AppState } from '../state.svelte';
 
@@ -98,6 +99,10 @@
       </ul>
     {/if}
   </section>
+
+  {#if !app.account && !app.serverChosen && app.config.platform.kind !== 'web'}
+    <PublicServerList {app} />
+  {/if}
 
   <section>
     <h2>{app.t('home.account')}</h2>

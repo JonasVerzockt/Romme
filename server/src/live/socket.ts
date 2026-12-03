@@ -25,13 +25,15 @@ import { isAppTooOld, VERSION_WITHOUT_HEADER } from '../compat';
 import type { Database } from '../db';
 import { storeGame } from '../games';
 import { blockedAmong } from '../blocks';
-import { mutualFriends } from '../follows';
+import { isRemoteMutual, mutualFriends, remoteMutuals } from '../follows';
 import { splitAccount } from '../federation';
 import { Notifier, type PushPayload } from '../push';
 import { rateOnlineGame } from '../ranking';
 import { resolveSession } from '../sessions';
 import { MATCH, MatchFailure, Matchmaker } from './matchmaking';
 import { LiveFailure, TableManager, type Table, type TableSnapshot } from './tables';
+import { RemoteLobby, type LobbyAnswer } from './remoteLobby';
+import { federationPost } from '../crossplay';
 
 interface Client {
   socket: WebSocket;
@@ -132,10 +134,10 @@ export async function liveRoutes(
 
   // ---- public lobby (3.3) ----
   /** The lobby as one viewer sees it: without tables where someone blocked them or they blocked someone. */
-  const buildLobby = async (viewers: Client[]) => {
+  /** Own public tables as lobby entries (also what partner servers get, 3.6). */
+  const lobbyEntries = async (viewerIds: string[]) => {
     const tables = manager.publicTables();
     const seated = [...new Set(tables.flatMap((t) => t.seats.map((s) => s.userId)))];
-    const viewerIds = [...new Set(viewers.map((c) => c.userId!))];
     const rated = [...new Set([...seated, ...viewerIds])];
     const [roles, ratings, blocks] = await Promise.all([
       seated.length ? db.selectFrom('users').select(['id', 'role']).where('id', 'in', seated).execute() : [],
@@ -173,6 +175,23 @@ export async function liveRoutes(
       })
       // Nearly full tables first, then the oldest.
       .sort((a, b) => b.entry.players - a.entry.players || a.entry.createdAt.localeCompare(b.entry.createdAt));
+    return { entries, ratings, blocks, seated };
+  };
+  const buildLobby = async (viewers: Client[]) => {
+    const viewerIds = [...new Set(viewers.map((c) => c.userId!))];
+    // Tables of partner servers (3.6) for viewers of this server; their players as this server knows them.
+    const fed = await federation();
+    const self = fed?.identity.server ?? '';
+    const fullId = (seat: string, server: string) => {
+      const [sub, at] = splitAccount(seat);
+      if (at === self) return sub;
+      return at ? seat : `${seat}@${server}`;
+    };
+    const remoteTables = remoteLobby.tables().map((r) => ({ ...r, full: r.seats.map((u) => fullId(u, r.server)) }));
+    const { entries, ratings, blocks: localBlocks } = await lobbyEntries(viewerIds);
+    const blocks = remoteTables.length
+      ? new Set([...localBlocks, ...(await blockedAmong(db, [...viewerIds, ...remoteTables.flatMap((r) => r.full)]))])
+      : localBlocks;
     for (const c of viewers) {
       const me = c.userId!;
       const valueIn = (list: string) => {
@@ -185,9 +204,24 @@ export async function liveRoutes(
           !e.seats.some((u) => blocks.has(`${me}|${u}`) || blocks.has(`${u}|${me}`)) &&
           (e.seats.includes(me) || manager.valueFits(e.table, valueIn(e.list))),
       );
-      send(c, { t: 'lobby', tables: visible.map((e) => e.entry) });
+      const remote = c.remote
+        ? []
+        : remoteTables.filter((r) => !r.full.some((u) => u === me || blocks.has(`${me}|${u}`) || blocks.has(`${u}|${me}`))).map((r) => r.entry);
+      send(c, { t: 'lobby', tables: [...visible.map((e) => e.entry), ...remote] });
     }
   };
+  const remoteLobby = new RemoteLobby(
+    federation,
+    () => [...clients].some((c) => c.lobby && c.userId && !c.remote),
+    () => lobbyChanged(),
+  );
+  remoteLobby.start();
+  // Partner servers ask for the public tables of this server (signed, 3.6).
+  await federationPost(app, federation, '/federation/v1/lobby', async () => {
+    const { entries } = await lobbyEntries([]);
+    const answer: LobbyAnswer = { tables: entries.map((e) => ({ entry: e.entry, seats: e.seats })) };
+    return answer;
+  });
   let lobbyTimer: ReturnType<typeof setTimeout> | null = null;
   const lobbyChanged = () => {
     if (lobbyTimer) return;
@@ -305,27 +339,115 @@ export async function liveRoutes(
       sendFriends([...clients].filter((c) => c.friends && c.userId)).catch((err) => app.log.warn({ err }, 'Friends update failed'));
     }, 500);
   }
+  /** Status of one of our players as a friend sees it (viewerId: the friend's id here). */
+  const friendStatus = (fid: string, viewerId: string, hidden: boolean): Pick<FriendStatus, 'status' | 'tableId'> => {
+    if (hidden) return { status: 'offline', tableId: null };
+    const online = [...clients].some((c) => c.userId === fid && !c.remote);
+    const tables = manager.activeSeats(fid);
+    const playing = tables.find((t) => t.status === 'playing');
+    const waiting = tables.find((t) => t.status === 'waiting');
+    const sit = tables.find((t) => manager.canSit(t, viewerId));
+    return { status: !online ? 'offline' : playing ? 'playing' : waiting ? 'waiting' : 'online', tableId: sit?.id ?? null };
+  };
+
+  // ---- friends on partner servers (3.6.0): their status comes from their home server ----
+  /** "viewer|remoteId" → status told by the friend's server. */
+  let remotePresence = new Map<string, Pick<FriendStatus, 'status' | 'tableId'>>();
+  let presenceBusy = false;
+  async function refreshPresence() {
+    const viewers = [...clients].filter((c) => c.friends && c.userId && !c.remote);
+    if (presenceBusy || !viewers.length) return;
+    presenceBusy = true;
+    try {
+      const fed = await federation();
+      if (!fed) return;
+      const mutual = await remoteMutuals(db, [...new Set(viewers.map((c) => c.userId!))]);
+      const byServer = new Map<string, { viewer: string; friend: string }[]>();
+      for (const [viewer, list] of mutual) {
+        for (const f of list) {
+          const [sub, server] = splitAccount(f.remoteId);
+          if (server) byServer.set(server, [...(byServer.get(server) ?? []), { viewer, friend: sub }]);
+        }
+      }
+      const next = new Map<string, Pick<FriendStatus, 'status' | 'tableId'>>();
+      await Promise.all(
+        [...byServer].map(async ([server, pairs]) => {
+          const answer = await fed
+            .call<{ list?: { viewer: string; friend: string; status: string; tableId: string | null }[] }>(server, '/federation/v1/presence', { pairs })
+            .catch(() => null);
+          for (const r of answer?.list ?? []) {
+            if (!pairs.some((p) => p.viewer === r.viewer && p.friend === r.friend)) continue;
+            const status = (['online', 'waiting', 'playing'] as const).find((x) => x === r.status) ?? 'offline';
+            const tableId = typeof r.tableId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(r.tableId) ? r.tableId : null;
+            next.set(`${r.viewer}|${r.friend}@${server}`, { status, tableId });
+          }
+        }),
+      );
+      const changed = JSON.stringify([...next]) !== JSON.stringify([...remotePresence]);
+      remotePresence = next;
+      if (changed) friendsChanged();
+    } finally {
+      presenceBusy = false;
+    }
+  }
+  const presenceTimer = setInterval(() => void refreshPresence().catch(() => undefined), 15_000);
+  presenceTimer.unref();
+
+  // A partner server asks for the status of our players its players are mutual friends with.
+  await federationPost(app, federation, '/federation/v1/presence', async (host, body) => {
+    const pairs = (Array.isArray(body.pairs) ? body.pairs : [])
+      .slice(0, 500)
+      .filter((p): p is { viewer: string; friend: string } => !!p && typeof p.viewer === 'string' && typeof p.friend === 'string' && /^[a-z0-9-]{3,40}$/.test(p.viewer));
+    if (!pairs.length) return { list: [] };
+    const remoteIds = [...new Set(pairs.map((p) => `${p.viewer}@${host}`))];
+    const friends = [...new Set(pairs.map((p) => p.friend))];
+    const [rows, users] = await Promise.all([
+      db.selectFrom('remote_follows').select(['user_id', 'remote_id', 'outgoing']).where('remote_id', 'in', remoteIds).where('user_id', 'in', friends).execute(),
+      db.selectFrom('users').select(['id', 'hide_online']).where('id', 'in', friends).execute(),
+    ]);
+    const list = pairs.flatMap((p) => {
+      const rid = `${p.viewer}@${host}`;
+      const both = rows.filter((r) => r.user_id === p.friend && r.remote_id === rid);
+      const u = users.find((x) => x.id === p.friend);
+      if (!u || !both.some((r) => r.outgoing) || !both.some((r) => !r.outgoing)) return [];
+      return [{ viewer: p.viewer, friend: p.friend, ...friendStatus(p.friend, rid, u.hide_online) }];
+    });
+    return { list };
+  });
+
+  // A friend on a partner server invites one of our players to a table there.
+  await federationPost(app, federation, '/federation/v1/invite', async (host, body) => {
+    const to = typeof body.to === 'string' ? body.to : '';
+    const from = typeof body.from === 'string' ? body.from : '';
+    const tableId = typeof body.tableId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(body.tableId) ? body.tableId : '';
+    if (!to || !tableId || !(await isRemoteMutual(db, to, `${from}@${host}`))) return { error: 'not_friends' };
+    const name = (typeof body.fromName === 'string' ? body.fromName : from).slice(0, 40);
+    for (const o of clients) if (o.userId === to && !o.remote) send(o, { t: 'invited', tableId, from: name, server: host });
+    return null;
+  });
+
   async function sendFriends(viewers: Client[]) {
     if (!viewers.length) return;
     const ids = [...new Set(viewers.map((c) => c.userId!))];
+    const remoteFriends = await remoteMutuals(db, ids);
     const mutual = await mutualFriends(db, ids);
     const friendIds = [...new Set([...mutual.values()].flat())];
     const users = friendIds.length
       ? await db.selectFrom('users').select(['id', 'display_name', 'hide_online']).where('id', 'in', friendIds).execute()
       : [];
-    const online = new Set([...clients].filter((c) => c.userId).map((c) => c.userId!));
     for (const c of viewers) {
       const list: FriendStatus[] = (mutual.get(c.userId!) ?? []).flatMap((fid) => {
         const u = users.find((x) => x.id === fid);
         if (!u) return [];
-        if (u.hide_online) return [{ accountId: fid, displayName: u.display_name, status: 'offline' as const, tableId: null }];
-        const tables = manager.activeSeats(fid);
-        const playing = tables.find((t) => t.status === 'playing');
-        const waiting = tables.find((t) => t.status === 'waiting');
-        const sit = tables.find((t) => manager.canSit(t, c.userId!));
-        const status: FriendStatus['status'] = !online.has(fid) ? 'offline' : playing ? 'playing' : waiting ? 'waiting' : 'online';
-        return [{ accountId: fid, displayName: u.display_name, status, tableId: sit?.id ?? null }];
+        return [{ accountId: fid, displayName: u.display_name, ...friendStatus(fid, c.userId!, u.hide_online) }];
       });
+      if (!c.remote) {
+        for (const f of remoteFriends.get(c.userId!) ?? []) {
+          const [, server] = splitAccount(f.remoteId);
+          const st = remotePresence.get(`${c.userId}|${f.remoteId}`) ?? { status: 'offline' as const, tableId: null };
+          list.push({ accountId: f.remoteId, displayName: f.displayName, ...st, server: server ?? undefined });
+        }
+      }
       send(c, { t: 'friends', list });
     }
   }
@@ -363,7 +485,9 @@ export async function liveRoutes(
     clearInterval(pinger);
     if (timer) clearInterval(timer);
     if (lobbyTimer) clearTimeout(lobbyTimer);
+    remoteLobby.stop();
     if (friendsTimer) clearTimeout(friendsTimer);
+    clearInterval(presenceTimer);
     notifier.stop();
     if (saveTimer) clearTimeout(saveTimer);
     await flushSaves();
@@ -396,6 +520,20 @@ export async function liveRoutes(
     if (lockedUntil) return { status: 'locked', lockedUntil: new Date(lockedUntil).toISOString() };
     const t = matchmaker.ticketOf(userId);
     const m = matchmaker.matchOf(userId);
+    const x = t?.matchId ? matchmaker.external(t.matchId) : undefined;
+    const info = x ? externalInfo.get(x.id) : undefined;
+    if (x && info) {
+      // Held by a partner server's match (3.6.0).
+      return {
+        status: 'found',
+        match: {
+          id: x.id,
+          deadline: new Date(x.deadline).toISOString(),
+          turn: info.turn,
+          players: info.players.map((p) => ({ userId: p.userId, name: p.name, accepted: info.accepted.has(p.userId) })),
+        },
+      };
+    }
     if (m) {
       return {
         status: 'found',
@@ -411,7 +549,7 @@ export async function liveRoutes(
     const range = matchmaker.range(t, now);
     return {
       status: 'searching',
-      request: { list: t.list, mode: t.mode, counts: t.counts, turn: t.turn, anyTime: t.anyTime },
+      request: { list: t.list, mode: t.mode, counts: t.counts, turn: t.turn, anyTime: t.anyTime, ...(t.partners ? { partners: true } : {}) },
       since: new Date(t.createdAt).toISOString(),
       range: Number.isFinite(range) ? range : null,
     };
@@ -421,9 +559,25 @@ export async function liveRoutes(
       for (const u of ids) sendTo(u, { t: 'search', state: searchState(u) });
     },
     proposed: (m) => {
+      // Tickets of partner servers: ask their servers to hold them (3.6.0); if one says no, the match ends.
+      for (const t of m.tickets.filter((x) => x.foreign)) {
+        void federation().then(async (fed) => {
+          const answer = await fed
+            ?.call<{ ok?: boolean }>(t.foreign!, '/federation/v1/search-claim', {
+              ticketId: t.remoteId,
+              matchId: m.id,
+              deadlineMs: m.deadline - Date.now(),
+              turn: m.turn,
+              // Ids as this server knows them; the other server maps them (idFrom).
+              players: m.players.map((p) => ({ userId: p, name: names.get(p) ?? p })),
+            })
+            .catch(() => null);
+          if (!answer?.ok && matchmaker.matchOf(t.members[0]!)?.id === m.id) matchmaker.decline(m.id, t.members[0]!, Date.now(), false);
+        });
+      }
       // Leisurely: players are usually not looking – a notification (night rest applies).
       if (m.mode !== 'slow') return;
-      for (const u of m.players) {
+      for (const u of m.players.filter((p) => !p.includes('@'))) {
         notifier
           // "online" instead of a table: tapping opens online play, where the match is accepted.
           .notify(u, { kind: 'match', tableId: 'online', name: names.get(m.players[0]!) ?? '' }, true)
@@ -442,13 +596,177 @@ export async function liveRoutes(
           send(o, { t: 'matched', tableId: table.id });
         }
       }
+      // Players of partner servers: their server tells them where the table is (3.6.0).
+      for (const t of m.tickets) if (t.foreign) tellResult(t, m.id, 'ready', table.id);
+    },
+    ended: (m, dropped, kept) => {
+      for (const t of dropped) if (t.foreign) tellResult(t, m.id, 'dropped');
+      for (const t of kept) if (t.foreign) tellResult(t, m.id, 'released');
     },
     blocked: (a, b) => blockPairs.has(`${a}|${b}`),
   });
+
+  // ---- search across partner servers (crossplay stage 2, 3.6.0) ----
+  /** Matches of partner servers holding our tickets: what the players see. */
+  const externalInfo = new Map<string, { turn: number; players: { userId: string; name: string }[]; accepted: Set<string> }>();
+  /** When each partner last sent its tickets. */
+  const searchHeard = new Map<string, number>();
+  let selfServer = '';
+  void federation().then((fed) => (selfServer = matchmaker.selfServer = fed?.identity.server ?? ''));
+
+  interface WireTicket {
+    id: string;
+    members: { id: string; name: string }[];
+    list: 'standard' | 'robber';
+    mode: 'live' | 'slow';
+    counts: number[];
+    turn: number;
+    anyTime: boolean;
+    ageMs: number;
+  }
+  const toWire = (now: number): WireTicket[] =>
+    matchmaker.shareable().map((t) => ({
+      id: t.id,
+      members: t.members.map((u) => ({ id: u, name: names.get(u) ?? u })),
+      list: t.list,
+      mode: t.mode,
+      counts: t.counts,
+      turn: t.turn,
+      anyTime: t.anyTime,
+      ageMs: now - t.createdAt,
+    }));
+  /** A player id sent by `host` as this server knows it. */
+  const idFrom = (host: string, id: string) => {
+    const [sub, at] = splitAccount(id);
+    if (!at) return `${id}@${host}`;
+    return at === selfServer ? sub : id;
+  };
+  async function takeForeign(server: string, list: unknown, now: number) {
+    searchHeard.set(server, now);
+    const tickets: Parameters<Matchmaker['setForeign']>[1] = [];
+    for (const w of (Array.isArray(list) ? list : []).slice(0, 200) as Partial<WireTicket>[]) {
+      if (!w || typeof w.id !== 'string' || !Array.isArray(w.members) || !w.members.length || w.members.length > MATCH.maxGroup) continue;
+      const counts = (Array.isArray(w.counts) ? w.counts : []).filter((n) => Number.isInteger(n) && n >= 2 && n <= 6);
+      if (!counts.length || typeof w.turn !== 'number') continue;
+      const members = w.members.filter((m) => m && typeof m.id === 'string' && /^[a-z0-9-]{3,40}$/.test(m.id));
+      if (members.length !== w.members.length) continue;
+      for (const m of members) names.set(`${m.id}@${server}`, String(m.name ?? m.id).slice(0, 40));
+      tickets.push({
+        remoteId: w.id.slice(0, 40),
+        members: members.map((m) => `${m.id}@${server}`),
+        list: w.list === 'robber' ? 'robber' : 'standard',
+        mode: w.mode === 'slow' ? 'slow' : 'live',
+        counts,
+        turn: w.turn,
+        anyTime: !!w.anyTime,
+        partners: true,
+        value: 0,
+        createdAt: now - Math.max(0, Math.min(Number(w.ageMs) || 0, MATCH.slowMaxMs)),
+      });
+    }
+    const local = matchmaker.all().filter((t) => !t.foreign).flatMap((t) => t.members);
+    const foreign = tickets.flatMap((t) => t.members);
+    if (local.length && foreign.length) for (const pair of await blockedAmong(db, [...local, ...foreign])) blockPairs.add(pair);
+    matchmaker.setForeign(server, tickets);
+  }
+  /** Tell a partner server how its ticket's match here ended. */
+  function tellResult(t: { foreign?: string; remoteId?: string }, matchId: string, outcome: 'ready' | 'dropped' | 'released', tableId?: string) {
+    void federation().then((fed) =>
+      fed?.call(t.foreign!, '/federation/v1/search-result', { matchId, ticketId: t.remoteId, outcome, tableId }).catch(() => null),
+    );
+  }
+  /** Send our searching tickets to the partners and take theirs (every 5 s while someone searches with partners). */
+  async function syncSearch() {
+    const now = Date.now();
+    for (const [server, at] of searchHeard) {
+      if (now - at > 20_000) {
+        matchmaker.setForeign(server, []);
+        searchHeard.delete(server);
+      }
+    }
+    const mine = toWire(now);
+    if (!mine.length) return;
+    const fed = await federation();
+    if (!fed) return;
+    const partners = await fed.crossPartners();
+    await Promise.all(
+      partners.map(async (server) => {
+        const answer = await fed.call<{ tickets?: unknown }>(server, '/federation/v1/search-sync', { tickets: mine }).catch(() => null);
+        if (answer) await takeForeign(server, answer.tickets, Date.now());
+      }),
+    );
+    matchmaker.tick(Date.now());
+  }
+  const syncTimer = manualTick ? null : setInterval(() => void syncSearch().catch((err) => app.log.warn({ err }, 'Search sync failed')), 5000);
+  syncTimer?.unref();
+
+  await federationPost(app, federation, '/federation/v1/search-sync', async (host, body) => {
+    await takeForeign(host, body.tickets, Date.now());
+    const answer = { tickets: toWire(Date.now()) };
+    setTimeout(() => matchmaker.tick(Date.now()), 0);
+    return answer;
+  });
+  // A partner server's match wants one of our tickets.
+  await federationPost(app, federation, '/federation/v1/search-claim', async (host, body) => {
+    const now = Date.now();
+    const ticketId = typeof body.ticketId === 'string' ? body.ticketId : '';
+    const matchId = typeof body.matchId === 'string' ? body.matchId.slice(0, 40) : '';
+    const t = matchmaker.all().find((x) => x.id === ticketId && !x.foreign);
+    if (!t || !matchId) return { ok: false };
+    const players = (Array.isArray(body.players) ? body.players : [])
+      .slice(0, 6)
+      .filter((p): p is { userId: string; name: string } => !!p && typeof p.userId === 'string')
+      .map((p) => ({ userId: idFrom(host, p.userId), name: String(p.name ?? '').slice(0, 40) }));
+    const others = players.map((p) => p.userId).filter((u) => !t.members.includes(u));
+    const blocks = await blockedAmong(db, [...t.members, ...others]);
+    if (t.members.some((m) => others.some((o) => blocks.has(`${m}|${o}`) || blocks.has(`${o}|${m}`)))) return { ok: false };
+    const ms = Math.max(5_000, Math.min(Number(body.deadlineMs) || 0, MATCH.slowAcceptMs));
+    const x = matchmaker.holdExternal(t.id, host, matchId, now + ms);
+    if (!x) return { ok: false };
+    externalInfo.set(x.id, { turn: Number(body.turn) || t.turn, players, accepted: new Set() });
+    matchmaker.events.changed(t.members);
+    return { ok: true };
+  });
+  // Leading server: a player of a partner server accepted or declined.
+  await federationPost(app, federation, '/federation/v1/search-answer', async (host, body) => {
+    const matchId = typeof body.matchId === 'string' ? body.matchId : '';
+    const user = typeof body.userId === 'string' ? `${body.userId}@${host}` : '';
+    const m = matchmaker.matchOf(user);
+    if (!m || m.id !== matchId) return null;
+    if (body.accept === true) matchmaker.accept(m.id, user);
+    else matchmaker.decline(m.id, user, Date.now());
+    return null;
+  });
+  // Our ticket's match on a partner server ended.
+  await federationPost(app, federation, '/federation/v1/search-result', async (host, body) => {
+    const x = matchmaker.externalOf(host, String(body.matchId ?? ''), String(body.ticketId ?? ''));
+    if (!x) return null;
+    externalInfo.delete(x.id);
+    if (body.outcome === 'ready' && typeof body.tableId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(body.tableId)) {
+      const t = matchmaker.releaseExternal(x.id, true);
+      for (const u of t?.members ?? []) sendTo(u, { t: 'matched', tableId: body.tableId, server: host });
+    } else matchmaker.releaseExternal(x.id, body.outcome !== 'released');
+    return null;
+  });
+  /** A player answers a partner server's match: pass it on there. */
+  async function answerExternal(xid: string, uid: string, accept: boolean) {
+    const x = matchmaker.external(xid);
+    if (!x) throw new MatchFailure('not_found');
+    const fed = await federation();
+    await fed?.call(x.server, '/federation/v1/search-answer', { matchId: x.remoteMatchId, userId: uid, accept }).catch(() => null);
+    if (accept) {
+      externalInfo.get(xid)?.accepted.add(`${uid}`);
+      matchmaker.events.changed(matchmaker.all().find((t) => t.matchId === xid)?.members ?? [uid]);
+    } else {
+      externalInfo.delete(xid);
+      matchmaker.releaseExternal(xid, true);
+    }
+  }
   const searchTimer = manualTick ? null : setInterval(() => matchmaker.tick(Date.now()), 1000);
   searchTimer?.unref();
   app.addHook('onClose', async () => {
     if (searchTimer) clearInterval(searchTimer);
+    if (syncTimer) clearInterval(syncTimer);
   });
 
   interface Party {
@@ -584,7 +902,8 @@ export async function liveRoutes(
             const table = manager.get(msg.tableId);
             await checkBlocks(table, uid);
             // Value range of a public table (3.5); an invitation lets you in anyway.
-            if (table && !table.invited.has(uid) && (table.minValue !== null || table.maxValue !== null)) {
+            // Guests of other servers are not rated here, so the range does not apply to them (3.6).
+            if (table && !c.remote && !table.invited.has(uid) && (table.minValue !== null || table.maxValue !== null)) {
               const [v] = await valuesOf([uid], rankingListOf(table.options));
               if (!manager.valueFits(table, v!)) throw new LiveFailure('value_range');
             }
@@ -598,20 +917,26 @@ export async function liveRoutes(
             for (const pair of await blockedAmong(db, [...members, ...matchmaker.all().flatMap((t) => t.members)])) blockPairs.add(pair);
             matchmaker.search(
               members,
-              { list: msg.list, mode: msg.mode, counts: msg.counts, turn: msg.turn, anyTime: msg.anyTime },
+              { list: msg.list, mode: msg.mode, counts: msg.counts, turn: msg.turn, anyTime: msg.anyTime, partners: !!msg.partners },
               Math.round(values.reduce((a, b) => a + b, 0) / values.length),
               now,
             );
             matchmaker.tick(now);
+            if (msg.partners) void syncSearch().catch(() => undefined);
             return;
           }
-          case 'cancelSearch':
+          case 'cancelSearch': {
+            const held = matchmaker.ticketOf(uid)?.matchId;
+            if (held && matchmaker.external(held)) return answerExternal(held, uid, false);
             matchmaker.cancel(uid, now);
             return;
+          }
           case 'accept':
+            if (matchmaker.external(msg.matchId)) return answerExternal(msg.matchId, uid, true);
             matchmaker.accept(msg.matchId, uid);
             return;
           case 'decline':
+            if (matchmaker.external(msg.matchId)) return answerExternal(msg.matchId, uid, false);
             matchmaker.decline(msg.matchId, uid, now);
             return;
           case 'partyCreate': {
@@ -650,13 +975,31 @@ export async function liveRoutes(
             return;
           case 'lobby':
             c.lobby = msg.on;
-            if (msg.on) await buildLobby([c]);
+            if (msg.on) {
+              await buildLobby([c]);
+              if (!c.remote) remoteLobby.poke();
+            }
             return;
           case 'friends':
             c.friends = msg.on;
-            if (msg.on) await sendFriends([c]);
+            if (msg.on) {
+              await sendFriends([c]);
+              void refreshPresence().catch(() => undefined);
+            }
             return;
           case 'invite': {
+            if (msg.userId.includes('@')) {
+              // A friend on a partner server (3.6.0): their server passes the invitation on.
+              if (!(await isRemoteMutual(db, uid, msg.userId))) return send(c, { t: 'error', code: 'not_friends' });
+              const table = manager.invite(msg.tableId, uid, msg.userId);
+              const [sub, server] = splitAccount(msg.userId);
+              const fed = await federation();
+              if (fed && server) {
+                await fed.call(server, '/federation/v1/invite', { to: sub, from: uid, fromName: c.name, tableId: table.id }).catch(() => null);
+              }
+              friendsChanged();
+              return;
+            }
             const friends = (await mutualFriends(db, [uid])).get(uid) ?? [];
             if (!friends.includes(msg.userId)) return send(c, { t: 'error', code: 'not_friends' });
             const table = manager.invite(msg.tableId, uid, msg.userId);
