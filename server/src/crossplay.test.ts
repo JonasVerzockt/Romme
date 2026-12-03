@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { sql, type Kysely } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { runAdmin } from './admin';
 import { buildApp } from './app';
 import { createDb, migrateToLatest, type Database } from './db';
+import { Notifier } from './push';
 
 const TEST_DB = process.env.ROMME_TEST_DATABASE_URL;
 const PW = 'ein langer sicherer satz';
@@ -263,9 +264,13 @@ describe.skipIf(!TEST_DB)('crossplay between two servers (3.6)', () => {
 
     a.send({ t: 'create' });
     const table = (await a.next((m) => m.t === 'table')).table as { id: string };
+    const pushed = vi.spyOn(Notifier.prototype, 'notify').mockResolvedValue();
     a.send({ t: 'invite', tableId: table.id, userId: `${gus.accountId}@${B}` });
     const invited = await b.next((m) => m.t === 'invited');
     expect(invited).toMatchObject({ tableId: table.id, from: 'Fiona', server: A });
+    // 3.6.1: the invitation also comes as a push from Gus' home server.
+    expect(pushed).toHaveBeenCalledWith(gus.accountId, { kind: 'invite', tableId: `invite:${table.id}@${A}`, name: 'Fiona' }, false);
+    pushed.mockRestore();
     // Gus sits down with a pass of his server (the invitation lets him in).
     const { pass } = (
       await appB.inject({ method: 'GET', url: `/api/v1/crossplay/pass?server=${encodeURIComponent(A)}`, headers: auth(appB, gus.session.token) })

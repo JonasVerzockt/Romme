@@ -672,6 +672,7 @@ export const en = {
   'follow.invite': 'Invite',
   'follow.inviteSent': 'Invited',
   'follow.invited': '{name} invites you to their table.',
+  'follow.invitedPush': 'You were invited to a table.',
   'follow.decline': 'Decline',
   'follow.hideOnline': 'Show my online status to nobody',
   'follow.hideOnlineHint': 'Then you appear offline to everyone and nobody sees your table in their friends list.',

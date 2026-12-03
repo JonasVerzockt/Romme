@@ -674,6 +674,7 @@ export const de: Messages = {
   'follow.invite': 'Einladen',
   'follow.inviteSent': 'Eingeladen',
   'follow.invited': '{name} lädt dich an den Tisch ein.',
+  'follow.invitedPush': 'Du wurdest an einen Tisch eingeladen.',
   'follow.decline': 'Ablehnen',
   'follow.hideOnline': 'Online-Status niemandem zeigen',
   'follow.hideOnlineHint': 'Dann erscheinst du für alle als offline und niemand sieht deinen Tisch in der Freundesliste.',

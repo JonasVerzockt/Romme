@@ -328,7 +328,7 @@ Umsetzung in Stufen: **3.5.0** – Grundlage (Schlüssel, `/.well-known/romme`, 
 | Partner sichtbar | Server-Info zeigt die Partnerserver (Name und Adresse) |
 | Protokoll | neue Server-zu-Server-Anfragen als Protokoll 2; mit Partnern auf Protokoll 1 weiter Stufe 1, ohne die neuen Funktionen |
 
-Umgesetzt in **3.6.0**: signierte Endpunkte `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` meldet zusätzlich `protocolMax: 2`. Außerdem in 3.6.0: **Karten selbst sortieren** (ziehen, Modus „Eigene“, neue Karten rechts, Reihenfolge nur auf dem Gerät).
+Umgesetzt in **3.6.0**: signierte Endpunkte `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` meldet zusätzlich `protocolMax: 2`. In **3.6.1**: Einladungen von Freunden auf Partner-Servern kommen auch als Push (Antippen zeigt die Einladung zum Annehmen oder Ablehnen). Außerdem in 3.6.0: **Karten selbst sortieren** (ziehen, Modus „Eigene“, neue Karten rechts, Reihenfolge nur auf dem Gerät).
 
 #### Geplant: Geräte-Sync (nach 3.6.0, eigene Version)
 

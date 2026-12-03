@@ -95,8 +95,10 @@ export async function liveRoutes(
   const hostName = (table: Table) => table.seats.find((s) => s.userId === table.hostId)?.name ?? '';
   const push = (table: Table, userId: string, kind: PushPayload['kind'], name = hostName(table)) => {
     if (watching(table, userId)) return;
+    // An invitation opens the invitation (to take a seat), not the table (3.6.1).
+    const tableId = kind === 'invite' ? `invite:${table.id}` : table.id;
     notifier
-      .notify(userId, { kind, tableId: table.id, name }, table.mode === 'slow')
+      .notify(userId, { kind, tableId, name }, table.mode === 'slow')
       .catch((err) => app.log.warn({ err }, 'Notification failed'));
   };
 
@@ -423,6 +425,10 @@ export async function liveRoutes(
     if (!to || !tableId || !(await isRemoteMutual(db, to, `${from}@${host}`))) return { error: 'not_friends' };
     const name = (typeof body.fromName === 'string' ? body.fromName : from).slice(0, 40);
     for (const o of clients) if (o.userId === to && !o.remote) send(o, { t: 'invited', tableId, from: name, server: host });
+    // A push as for invitations on this server, so it also reaches a closed app (3.6.1).
+    notifier
+      .notify(to, { kind: 'invite', tableId: `invite:${tableId}@${host}`, name }, false)
+      .catch((err) => app.log.warn({ err }, 'Notification failed'));
     return null;
   });
 

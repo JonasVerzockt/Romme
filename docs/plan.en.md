@@ -328,7 +328,7 @@ Built in stages: **3.5.0** – the foundation (keys, `/.well-known/romme`, pass,
 | Partners visible | server info shows the partner servers (name and address) |
 | Protocol | new server-to-server requests as protocol 2; partners on protocol 1 keep stage 1 without the new features |
 
-Implemented in **3.6.0**: signed endpoints `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` also reports `protocolMax: 2`. Also in 3.6.0: **sorting cards by hand** (drag, "own" mode, new cards on the right, order kept on the device only).
+Implemented in **3.6.0**: signed endpoints `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` also reports `protocolMax: 2`. Also in 3.6.0: **sorting cards by hand** (drag, "own" mode, new cards on the right, order kept on the device only). In **3.6.1**: invitations from friends on partner servers also arrive as a push (tapping shows the invitation to accept or decline).
 
 #### Planned: device sync (after 3.6.0, own version)
 

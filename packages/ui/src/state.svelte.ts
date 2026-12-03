@@ -455,6 +455,20 @@ export class AppState {
       this.go({ name: 'online' });
       return;
     }
+    if (tableId.startsWith('invite:')) {
+      // Invitation (3.6.1): show it in online play, where it can be accepted or declined.
+      const key = tableId.slice('invite:'.length);
+      const at = key.lastIndexOf('@');
+      const id = at < 0 ? key : key.slice(0, at);
+      const server = at < 0 ? undefined : key.slice(at + 1);
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || server === '') return;
+      if (!this.liveInvites.some((i) => i.tableId === id && i.server === server)) {
+        this.liveInvites = [...this.liveInvites, { tableId: id, from: '', ...(server ? { server } : {}) }];
+      }
+      this.startLive();
+      this.go({ name: 'online' });
+      return;
+    }
     this.startLive();
     this.live?.send({ t: 'open', tableId });
     this.go({ name: 'onlineTable', id: tableId });

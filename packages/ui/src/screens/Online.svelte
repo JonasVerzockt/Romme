@@ -80,7 +80,7 @@
     {/if}
     {#each app.liveInvites as inv (`${inv.tableId}@${inv.server ?? ''}`)}
       <div class="banner ok row wrap" role="status">
-        <span>{app.t('follow.invited', { name: inv.from })}{#if inv.server} <span class="server-tag">{inv.server.replace(/:\d+$/, '')}</span>{/if}</span>
+        <span>{inv.from ? app.t('follow.invited', { name: inv.from }) : app.t('follow.invitedPush')}{#if inv.server} <span class="server-tag">{inv.server.replace(/:\d+$/, '')}</span>{/if}</span>
         <button
           class="primary"
           onclick={() => {
