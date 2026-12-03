@@ -320,8 +320,16 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
     expect(s.ruleSets).toEqual(['standard']);
     expect(s.badges.find((b: { id: string }) => b.id === 'firstWin').reached).toBe(1);
 
+    // 3.8.0: a game against a computer opponent is marked and can be filtered.
+    const vsBot = summary('g6', 1, '2026-11-03T10:00:00Z');
+    vsBot.players[1] = { accountId: null, guest: null, place: 2, total: 20, left: false, bot: 'hard' } as (typeof vsBot.players)[number];
+    expect((await up(vsBot)).statusCode).toBe(201);
+    expect((await up({ ...summary('g7', 1), players: [vsBot.players[0], { ...vsBot.players[1], bot: 'genius' }] })).statusCode).toBe(400);
+    const games = async (o: string) => (await get(`/me/stats?opponents=${o}`, r.session.token)).json().stats.games;
+    expect([await games('all'), await games('bots'), await games('humans')]).toEqual([3, 1, 2]);
+
     const exp = ExportResponse.parse((await get('/me/export', r.session.token)).json());
-    expect(exp.games).toHaveLength(2);
+    expect(exp.games).toHaveLength(3);
     // Deleting the account removes its games too.
     expect((await app.inject({ method: 'DELETE', url: '/api/v1/me', payload: { password: PW }, headers: { authorization: `Bearer ${r.session.token}` } })).statusCode).toBe(204);
     expect(await db.selectFrom('games').selectAll().execute()).toHaveLength(0);

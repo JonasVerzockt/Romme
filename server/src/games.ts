@@ -140,12 +140,13 @@ export async function gameRoutes(app: FastifyInstance, db: Kysely<Database>, aut
   });
 
   app.get(`${API_PREFIX}/me/stats`, authed, async (req) => {
-    const q = req.query as { period?: string; ruleSet?: string };
+    const q = req.query as { period?: string; ruleSet?: string; opponents?: string };
     const period = StatsPeriod.catch('all').parse(q.period);
     const ruleSet = typeof q.ruleSet === 'string' && q.ruleSet.length <= 300 ? q.ruleSet : 'all';
     const userId = req.userId!;
     const summaries = await loadSummaries(db, userId);
-    const stats = play.computeStats(summaries, userId, { period, ruleSet });
+    const opponents = play.OPPONENT_FILTERS.find((o) => o === q.opponents) ?? 'all';
+    const stats = play.computeStats(summaries, userId, { period, ruleSet, opponents });
     // Names of other accounts in the statistics (head-to-head).
     const ids = stats.opponents.map((o) => o.accountId);
     const names = ids.length

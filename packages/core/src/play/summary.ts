@@ -5,7 +5,7 @@
 import { defaultOptions, type RuleOptions } from '../options';
 import { standardRounds, type RoundDef } from '../rounds';
 import type { CardId } from './cards';
-import { playStandings, type PlayGame, type RoundPlayerStats } from './game';
+import { playStandings, type BotLevel, type PlayGame, type RoundPlayerStats } from './game';
 
 export interface SummaryPlayer {
   /** Account on the server; null for guests. */
@@ -15,6 +15,8 @@ export interface SummaryPlayer {
   place: number;
   total: number;
   left: boolean;
+  /** A computer opponent and its level (3.8.0). */
+  bot?: BotLevel;
 }
 
 export interface SummaryRoundPlayer extends RoundPlayerStats {
@@ -91,10 +93,11 @@ export function summarizeGame(game: PlayGame): GameSummary | null {
     const s = standings.find((x) => x.playerId === p.id)!;
     return {
       accountId: p.accountId ?? null,
-      guest: p.accountId ? null : ++guest,
+      guest: p.accountId || p.bot ? null : ++guest,
       place: s.place,
       total: s.total,
       left: p.leftInRound !== undefined,
+      ...(p.bot ? { bot: p.bot } : {}),
     };
   });
   const index = new Map(game.players.map((p, i) => [p.id, i]));
@@ -140,4 +143,21 @@ export function summarizeGame(game: PlayGame): GameSummary | null {
     rounds,
     falseChallenges,
   };
+}
+
+/** Stands for the person on this device in local statistics (no account, 3.8.0). */
+export const LOCAL_ME = 'local';
+
+/** Summaries of the finished games played without an account; "me" counts as LOCAL_ME. */
+export function localSummaries(games: readonly PlayGame[]): GameSummary[] {
+  const out: GameSummary[] = [];
+  for (const g of games) {
+    const me = g.players.findIndex((p) => p.me);
+    if (me < 0) continue;
+    const s = summarizeGame(g);
+    if (!s) continue;
+    s.players[me] = { ...s.players[me]!, accountId: LOCAL_ME, guest: null };
+    out.push(s);
+  }
+  return out;
 }

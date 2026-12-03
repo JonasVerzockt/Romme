@@ -54,8 +54,17 @@
   const violationText = (v: play.Violation[]) =>
     v.map((x) => app.t(`violation.${x.code}` as MessageKey)).join('; ');
 
+  // ---- Computer opponents (3.8.0) ----
+  /** A bot is playing: the app makes its moves, people only watch. */
+  const botTurnNow = $derived(!!current?.bot && !!round && round.phase !== 'over');
+  const humans = $derived(game ? play.activePlayers(game).filter((p) => !p.bot) : []);
+  /** The only person on this device (with bots): no hand-over needed, the hand stays visible. */
+  const soloHuman = $derived(humans.length === 1 ? humans[0]! : null);
+  /** Whose hand is shown: the current player, or while a bot plays the only person at the device. */
+  const viewer = $derived(botTurnNow ? soloHuman : current);
+
   const preview = $derived.by(() => {
-    if (!game || !round || !current || round.phase !== 'play') return null;
+    if (!game || !round || !current || round.phase !== 'play' || botTurnNow) return null;
     try {
       return play.previewActions(game, current.id, staged);
     } catch {
@@ -64,10 +73,10 @@
   });
   /** Own hand order is kept per game, round and player (3.6.0). */
   const keyOf = (playerId: string) => `play:${id}:${round?.index ?? 0}:${playerId}`;
-  const handKey = $derived(current ? keyOf(current.id) : '');
+  const handKey = $derived(viewer ? keyOf(viewer.id) : '');
   const hand = $derived.by(() => {
-    if (!round || !current) return [];
-    const cards = preview?.hand ?? round.hands[current.id] ?? [];
+    if (!round || !viewer) return [];
+    const cards = (viewer.id === current?.id ? preview?.hand : undefined) ?? round.hands[viewer.id] ?? [];
     return app.arrangeHand(cards, handKey);
   });
   // ---- Own hand order (3.6.0) ----
@@ -127,11 +136,13 @@
     });
   });
   /** Several people play on this device: name whose hand is shown instead of "your hand". */
-  const sharedDevice = $derived(!!game && play.activePlayers(game).length > 1);
+  const sharedDevice = $derived(humans.length > 1);
   const owners = $derived(game ? game.players.filter((p) => melds.some((m) => m.owner === p.id)) : []);
   // Practice mode: open cards, no hiding between turns.
   const showHand = $derived(
-    !!current && (revealedFor === current.id || !!game?.options.practiceMode) && round?.phase !== 'over',
+    !!current &&
+      (botTurnNow || revealedFor === current.id || !!game?.options.practiceMode || soloHuman?.id === current.id) &&
+      round?.phase !== 'over',
   );
 
   // Turn timer (9.3): runs while the hand is shown; on expiry the app plays the turn (4.1).
@@ -140,7 +151,7 @@
   const timerSecs = $derived(game?.options.turnTimerSeconds ?? 0);
   /** Changes only when a new turn starts (not on the draw), so the timer is not reset mid-turn. */
   const turnKey = $derived(
-    showHand && current && round ? `${round.index}:${current.id}:${round.turns[current.id]}:${round.log.length}` : null,
+    showHand && !botTurnNow && current && round ? `${round.index}:${current.id}:${round.turns[current.id]}:${round.log.length}` : null,
   );
   $effect(() => {
     const secs = timerSecs;
@@ -179,6 +190,46 @@
     }
   }
 
+
+  // The bot moves after BOT_STEP_MS: first the draw, then laying down and discarding.
+  const botKey = $derived(
+    botTurnNow && round && current && !askChallenger && !askLeave && !leaveWho
+      ? `${round.index}:${current.id}:${round.phase}:${round.log.length}:${round.turns[current.id]}`
+      : null,
+  );
+  let botBusy = false;
+  $effect(() => {
+    if (botKey === null) return;
+    const timer = setTimeout(() => void botStep(), play.BOT_STEP_MS);
+    return () => clearTimeout(timer);
+  });
+  async function botStep() {
+    const g = app.playGame(id);
+    if (botBusy || !g?.round || g.finished) return;
+    const p = g.players[g.round.current]!;
+    if (!p.bot || g.round.phase === 'over') return;
+    botBusy = true;
+    try {
+      if (g.round.phase === 'draw') await save(play.draw(g, p.id, play.botDraw(g, p.id, play.secureRandom), play.secureRandom));
+      else await save(play.playTurn(g, p.id, play.botTurn(g, p.id, play.secureRandom), new Date().toISOString()));
+      message = null;
+    } catch {
+      // Should not happen (every bot turn is checked); play on like the turn timer does.
+      try {
+        await save(play.autoTurn(g, p.id, play.secureRandom));
+      } catch {
+        // nothing more to do
+      }
+    } finally {
+      botBusy = false;
+    }
+  }
+  const botStatus = $derived.by(() => {
+    if (!botTurnNow || !current || !round) return '';
+    if (round.phase === 'play' && round.drawnFromDiscard !== null) return app.t('bot.tookDiscard', { name: current.name });
+    if (round.phase === 'play' && round.lastDrawn != null) return app.t('bot.drew', { name: current.name });
+    return app.t('bot.turn', { name: current.name });
+  });
 
   async function save(next: play.PlayGame) {
     await app.savePlay({ ...next, updatedAt: new Date().toISOString() });
@@ -396,6 +447,9 @@
     {#if message}
       <p class="banner {message.ok ? 'ok' : 'error'}" role="status">{message.text}</p>
     {/if}
+    {#if botStatus}
+      <p class="banner ok bot-status" role="status">{botStatus}</p>
+    {/if}
 
     <LandscapeHint {app} cards={hand.length} />
     <div class="others">
@@ -455,13 +509,13 @@
     {:else}
       <section class="table" aria-label={app.t('play.drawPile')}>
         <div class="piles">
-          <button class="pile" disabled={round.phase !== 'draw'} onclick={() => doDraw('pile')} aria-label={app.t('play.drawPile')}>
+          <button class="pile" disabled={round.phase !== 'draw' || botTurnNow} onclick={() => doDraw('pile')} aria-label={app.t('play.drawPile')}>
             <div class="pc"><PlayingCard card={null} faceDown /></div>
             <span class="pilecount">{round.drawPile.length}</span>
           </button>
           <button
             class="pile"
-            disabled={round.phase !== 'draw' || round.discardPile.length === 0}
+            disabled={round.phase !== 'draw' || botTurnNow || round.discardPile.length === 0}
             onclick={() => doDraw('discard')}
             aria-label={app.t('play.discardPile')}
           >
@@ -524,7 +578,7 @@
       {/if}
 
       {#if practice}
-        {#each play.activePlayers(game).filter((p) => p.id !== current.id) as p (p.id)}
+        {#each play.activePlayers(game).filter((p) => p.id !== viewer?.id) as p (p.id)}
           <div class="handbar"><span>{app.t('play.openHand', { name: p.name })}</span></div>
           <div class="hand open-hand">
             {#each app.arrangeHand(round.hands[p.id] ?? [], keyOf(p.id)) as c (c)}
@@ -534,8 +588,9 @@
         {/each}
       {/if}
 
+      {#if viewer}
       <div class="handbar">
-        <span>{sharedDevice ? app.t('play.handOf', { name: current.name, n: hand.length }) : app.t('play.yourHand', { n: hand.length })}</span>
+        <span>{sharedDevice ? app.t('play.handOf', { name: viewer.name, n: hand.length }) : app.t('play.yourHand', { n: hand.length })}</span>
         <HandSortBar {app} canMove={focusedCard !== null && hand.includes(focusedCard)} onArrow={arrowMove} />
       </div>
       <div class="hand" style:--n={hand.length} bind:this={handEl} use:dragSort={{ onMove: moveHand }}>
@@ -551,15 +606,16 @@
             class:tip={tip === c}
             class:fits={fitsTable.has(c)}
             aria-pressed={selected.includes(c)}
-            aria-disabled={round.phase !== 'play'}
-            onclick={() => round.phase === 'play' && toggle(c)}
+            aria-disabled={round.phase !== 'play' || botTurnNow}
+            onclick={() => round.phase === 'play' && !botTurnNow && toggle(c)}
           >
             <PlayingCard card={c} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} />
           </button>
         {/each}
       </div>
+      {/if}
 
-      {#if practice && round.phase === 'play'}
+      {#if practice && round.phase === 'play' && !botTurnNow}
         <div class="practice-hints">
           {#if contractHint}<p>💡 {contractHint}</p>{/if}
           <ul class="legend" aria-label={app.t('hint.legend')}>
@@ -574,13 +630,15 @@
         </div>
       {/if}
 
-      {#if round.phase === 'draw'}
+      {#if botTurnNow}
+        <!-- the bot plays -->
+      {:else if round.phase === 'draw'}
         <p class="hint">{app.t('play.drawHint')}</p>
       {:else if round.turns[current.id] === 0 && round.discardPile.length === 0}
         <p class="hint">{app.t('play.firstTurnHint')}</p>
       {/if}
 
-      {#if round.phase === 'play'}
+      {#if round.phase === 'play' && !botTurnNow}
         <div class="actions row wrap">
           <button class="secondary" onclick={lay}>{app.t('play.lay')}</button>
           <button class="secondary" class:active={mode === 'layoff'} onclick={startLayoff}>{app.t('play.layOff')}</button>

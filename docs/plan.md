@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.23 · App: 3.7.1 (Beta, nach Phase 3) · Regeln: [regeln.md](regeln.md) (v0.6)
+> Status: Entwurf v0.23 · App: 3.8.0 (Beta, nach Phase 3) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -32,7 +32,7 @@
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
 | **4 – Store- und Desktop-Apps** | Android ggf. in Stores (vorerst nicht geplant), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computergegner** | KI-Gegner, ganz am Ende aller Phasen. | ja |
+| **5 – Computergegner** | Computergegner: lokal ab **3.8.0** (auch ohne Konto), an Online-Tischen und in der Suche ab **3.9.0**. | nein (lokal) |
 
 ## Phase 1a – Funktionsumfang Zähler
 
@@ -346,6 +346,23 @@ Umgesetzt in **3.6.0**: signierte Endpunkte `POST /federation/v1/lobby`, `follow
 Umgesetzt in **3.7.0**: `GET/PUT/DELETE /api/v1/me/sync` (Passphrasen-Parameter), `GET/PUT /api/v1/me/sync/items` (verschlüsselte Einträge, je Konto höchstens 10.000); im Datenexport enthalten, mit dem Konto gelöscht.
 
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
+
+## Phase 5 – Computergegner
+
+Umgesetzt **lokal in 3.8.0**; an Online-Tischen und in der Suche folgt **3.9.0**.
+
+- **Namen:** feste Namen aus einer Liste (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) mit 🤖 und sichtbarer Stufe, z. B. „🤖 Lotte (mittel)“.
+- **Tempo:** fest, etwa **2 Sekunden** je Schritt (erst ziehen, dann auslegen und abwerfen).
+- **Stärke** je Computergegner wählbar:
+  - **leicht:** legt aus, sobald es geht, wirft eher zufällig ab, nimmt selten von der Ablage.
+  - **mittel:** plant Kombinationen, tauscht Joker, wirft die unnützeste Karte ab.
+  - **schwer:** zusätzlich merkt er sich, was die anderen von der Ablage nehmen und abwerfen, und gibt ihnen ungern passende Karten; baut beim Räuber-Rommé (9.1) den Tisch um; wartet mit Sofort-Hand-Bonus (9.2) auf ein Handrommé, solange niemand kurz vor dem Ausmachen ist.
+- **Ohne Konto und offline** spielbar (dann mindestens ein Computergegner); die Statistik bleibt dann auf dem Gerät. Mit Konto wird die Partie wie jede andere hochgeladen.
+- **Mischen:** beliebig viele Menschen und Computergegner an einem Gerät, 2–8 Spieler (empfohlen bis 6). Mit nur einem Menschen entfällt die Geräteübergabe.
+- **Alle Regeloptionen** werden unterstützt. Jeder Zug eines Computergegners wird vor dem Spielen gegen die Regeln geprüft; er macht keine falschen Züge.
+- **Statistik:** Partien gegen Computer zählen in der persönlichen Statistik, sind in der Zusammenfassung markiert und filterbar („alle Partien“, „nur gegen Menschen“, „gegen Computer“).
+- **Fairness:** Ein Computergegner sieht nur, was ein Mensch an seinem Platz sähe: eigene Hand, Tisch, Ablage und was die anderen genommen oder abgeworfen haben – nie den Stapel oder fremde Hände.
+- **3.9.0 (geplant):** Gastgeber können freie Plätze mit Computergegnern füllen, die Suche kann auffüllen. In der Rangliste zählt nur die Platzierung der Menschen untereinander; die bisherigen Regeln (mindestens 2 Konten, höchstens 5 gewertete Partien pro Tag und Besetzung) bleiben.
 
 ## Konten und Statistik (Server)
 

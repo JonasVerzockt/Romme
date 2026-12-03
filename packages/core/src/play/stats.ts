@@ -7,11 +7,15 @@ import { cardOf } from './cards';
 import type { GameSummary } from './summary';
 
 export type Period = 'all' | 'year' | '3months';
+export type Opponents = 'all' | 'humans' | 'bots';
+export const OPPONENT_FILTERS: readonly Opponents[] = ['all', 'humans', 'bots'];
 
 export interface StatsFilter {
   period: Period;
   /** 'all' or a rule set key ('standard', …). */
   ruleSet: string;
+  /** Games against computer opponents (3.8.0): all, only without bots, only with bots. */
+  opponents?: Opponents;
   /** Reference time (ISO), default now. */
   now?: string;
 }
@@ -107,6 +111,10 @@ export function gamesOf(summaries: readonly GameSummary[], accountId: string, fi
   return summaries
     .filter((g) => g.players.some((p) => p.accountId === accountId))
     .filter((g) => !filter || filter.ruleSet === 'all' || g.ruleSet === filter.ruleSet)
+    .filter((g) => {
+      const o = filter?.opponents ?? 'all';
+      return o === 'all' || g.players.some((p) => p.bot) === (o === 'bots');
+    })
     .filter((g) => Date.parse(g.finishedAt) >= from)
     .sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
 }

@@ -367,6 +367,8 @@ export const GameSummarySchema = z.object({
         place: z.number().int().min(1).max(8),
         total: z.number().int().min(0).max(1_000_000),
         left: z.boolean(),
+        /** A computer opponent (3.8.0). */
+        bot: z.enum(['easy', 'medium', 'hard']).optional(),
       }),
     )
     .min(2)

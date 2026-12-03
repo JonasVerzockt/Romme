@@ -16,11 +16,13 @@
 
   let { app }: { app: AppState } = $props();
 
-  /** Seats in clockwise order; the account holder is one of them. */
+  /** Seats in clockwise order; the account holder (or, without an account, "me") is one of them. */
   type Seat =
     | { kind: 'account' }
+    | { kind: 'me'; name: string }
     | { kind: 'guest'; name: string }
-    | { kind: 'joined'; accountId: string; name: string };
+    | { kind: 'joined'; accountId: string; name: string }
+    | { kind: 'bot'; name: string; level: play.BotLevel };
 
   // ---- A player with an account joins from their own phone (2.7) ----
   let join = $state<{ code: string; expiresAt: number } | null>(null);
@@ -69,7 +71,17 @@
     }
   }
   const formatCode = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
-  let seats = $state<Seat[]>([{ kind: 'account' }, { kind: 'guest', name: '' }]);
+  /** The next free bot name (3.8.0). */
+  const nextBotName = () => play.BOT_NAMES.find((n) => !seats.some((s) => s.kind === 'bot' && s.name === n)) ?? play.BOT_NAMES[0];
+  // Without an account one plays against the computer (3.8.0).
+  // svelte-ignore state_referenced_locally
+  let seats = $state<Seat[]>(
+    app.account ? [{ kind: 'account' }, { kind: 'guest', name: '' }] : [{ kind: 'me', name: '' }, { kind: 'bot', name: 'Lotte', level: 'medium' }],
+  );
+  const botLabel = (seat: { name: string; level: play.BotLevel }) => play.botName(seat.name, app.t(`bot.${seat.level}`));
+  function addBot() {
+    seats.push({ kind: 'bot', name: nextBotName(), level: 'medium' });
+  }
   let firstDealer = $state(0);
   let autoCheck = $state(false);
   // Optional rules (rulebook 9).
@@ -133,7 +145,7 @@
   }
 
   function remove(i: number) {
-    if (seats.length <= MIN_PLAYERS || seats[i]!.kind === 'account') return;
+    if (seats.length <= MIN_PLAYERS || seats[i]!.kind === 'account' || seats[i]!.kind === 'me') return;
     seats.splice(i, 1);
     if (firstDealer >= seats.length) firstDealer = seats.length - 1;
     else if (firstDealer > i) firstDealer--;
@@ -142,8 +154,11 @@
   async function start() {
     error = null;
     const account = app.account;
-    if (!account) return;
-    const names = seats.map((s) => (s.kind === 'account' ? account.displayName : s.name.trim()));
+    if (!account && !seats.some((s) => s.kind === 'bot')) return (error = app.t('playSetup.needBot'));
+    if (!account && seats.some((s) => s.kind === 'account' || s.kind === 'joined')) return (error = app.t('playSetup.needBot'));
+    const names = seats.map((s) =>
+      s.kind === 'account' ? account!.displayName : s.kind === 'bot' ? botLabel(s) : s.name.trim(),
+    );
     stopJoin();
     if (names.some((n) => n === '')) return (error = app.t('setup.errorNames'));
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return (error = app.t('setup.errorDuplicate'));
@@ -154,13 +169,14 @@
       {
         id: app.newId(),
         now,
-        players: seats.map((s, i) =>
-          s.kind === 'account'
-            ? { id: app.newId(), name: names[i]!, accountId: account.accountId }
-            : s.kind === 'joined'
-              ? { id: app.newId(), name: names[i]!, accountId: s.accountId }
-              : { id: app.newId(), name: names[i]! },
-        ),
+        players: seats.map((s, i): play.PlayPlayer => {
+          const base = { id: app.newId(), name: names[i]! };
+          if (s.kind === 'account') return { ...base, accountId: account!.accountId };
+          if (s.kind === 'joined') return { ...base, accountId: s.accountId };
+          if (s.kind === 'bot') return { ...base, bot: s.level };
+          if (s.kind === 'me') return { ...base, me: true };
+          return base;
+        }),
         firstDealer,
         rounds: roundDefs,
         options: {
@@ -174,8 +190,8 @@
       },
       play.secureRandom,
     );
-    // The account's server receives the statistics of this game.
-    await app.savePlay({ ...game, serverUrl: account.serverUrl });
+    // The account's server receives the statistics of this game (without an account they stay here).
+    await app.savePlay(account ? { ...game, serverUrl: account.serverUrl } : game);
     app.replace({ name: 'play', id: game.id });
   }
 </script>
@@ -184,16 +200,32 @@
 
 <main class="content">
   {#if !app.account}
-    <p class="banner warn">{app.t('playSetup.needAccount')}</p>
-    <button class="primary" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>
-  {:else}
+    <p class="banner warn">{app.t('playSetup.noAccountBots')}</p>
+    <button class="link" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>
+  {/if}
     <section>
       <h2>{app.t('setup.players')}</h2>
       <ol class="players">
         {#each seats as seat, i (i)}
           <li>
             {#if seat.kind === 'account'}
-              <span class="seat-account">{app.t('playSetup.you', { name: app.account.displayName })}</span>
+              <span class="seat-account">{app.t('playSetup.you', { name: app.account?.displayName ?? '' })}</span>
+            {:else if seat.kind === 'me'}
+              <input
+                type="text"
+                autocomplete="off"
+                maxlength="16"
+                aria-label={app.t('playSetup.meName')}
+                placeholder={app.t('playSetup.meName')}
+                bind:value={seat.name}
+              />
+            {:else if seat.kind === 'bot'}
+              <span class="seat-account">{botLabel(seat)}</span>
+              <select bind:value={seat.level} aria-label={app.t('playSetup.botLevel', { name: seat.name })}>
+                {#each play.BOT_LEVELS as l (l)}
+                  <option value={l}>{app.t(`bot.${l}`)}</option>
+                {/each}
+              </select>
             {:else if seat.kind === 'joined'}
               <span class="seat-account">{app.t('playSetup.joinedSeat', { name: seat.name })}</span>
             {:else}
@@ -215,7 +247,7 @@
             <button
               class="icon small"
               aria-label={app.t('setup.removePlayer')}
-              disabled={seats.length <= MIN_PLAYERS || seat.kind === 'account'}
+              disabled={seats.length <= MIN_PLAYERS || seat.kind === 'account' || seat.kind === 'me'}
               onclick={() => remove(i)}>✕</button
             >
           </li>
@@ -226,10 +258,18 @@
         <button class="secondary" disabled={seats.length >= MAX_PLAYERS} onclick={() => seats.push({ kind: 'guest', name: '' })}>
           + {app.t('playSetup.addGuest')}
         </button>
-        <button class="secondary" disabled={seats.length >= MAX_PLAYERS || !!join} onclick={startJoin}>
-          + {app.t('playSetup.addAccount')}
+        <button class="secondary" disabled={seats.length >= MAX_PLAYERS} onclick={addBot}>
+          + {app.t('playSetup.addBot')}
         </button>
+        {#if app.account}
+          <button class="secondary" disabled={seats.length >= MAX_PLAYERS || !!join} onclick={startJoin}>
+            + {app.t('playSetup.addAccount')}
+          </button>
+        {/if}
       </div>
+      {#if seats.some((s) => s.kind === 'bot')}
+        <p class="hint">{app.t('playSetup.botHint')}</p>
+      {/if}
       {#if join}
         <div class="ask join-host">
           <p>{app.t('playSetup.joinScan')}</p>
@@ -328,5 +368,4 @@
 
     {#if error}<p class="banner error" role="alert">{error}</p>{/if}
     <button class="primary big" onclick={start}>{app.t('playSetup.start')}</button>
-  {/if}
 </main>

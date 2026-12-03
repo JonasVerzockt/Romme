@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.23 · App: 3.7.1 (beta, after phase 3) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.23 · App: 3.8.0 (beta, after phase 3) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -32,7 +32,7 @@
 | **2 – Local play** | The game by the rulebook on one device, only against **real people** (account + guest players). Cards, turns, challenge/automatic validation, timer, options. | yes |
 | **3 – Multiplayer** | Online via the Docker server; the server validates moves. | yes |
 | **4 – Store and desktop apps** | Android possibly in stores (not planned for now), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computer opponents** | AI opponents, at the very end of all phases. | yes |
+| **5 – Computer opponents** | Computer opponents: local from **3.8.0** (also without an account), at online tables and in the search from **3.9.0**. | no (local) |
 
 ## Phase 1a – Score keeper features
 
@@ -346,6 +346,23 @@ Implemented in **3.6.0**: signed endpoints `POST /federation/v1/lobby`, `follow`
 Implemented in **3.7.0**: `GET/PUT/DELETE /api/v1/me/sync` (passphrase parameters), `GET/PUT /api/v1/me/sync/items` (encrypted items, at most 10,000 per account); part of the data export, deleted with the account.
 
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
+
+## Phase 5 – Computer opponents
+
+Implemented **locally in 3.8.0**; online tables and the search follow in **3.9.0**.
+
+- **Names:** fixed names from a list (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) with 🤖 and the level shown, e.g. "🤖 Lotte (medium)".
+- **Pace:** fixed, about **2 seconds** per step (draw first, then lay down and discard).
+- **Strength** chosen per computer opponent:
+  - **easy:** lays down as soon as it can, discards rather at random, seldom takes from the discard pile.
+  - **medium:** plans combinations, swaps jokers, discards the least useful card.
+  - **hard:** also remembers what the others take from the discard pile and discard and avoids handing them fitting cards; rearranges the table in robber rummy (9.1); with the hand-rummy bonus (9.2) waits for a hand rummy while nobody is about to go out.
+- **Without an account and offline** (then at least one computer opponent); the statistics then stay on the device. With an account the game is uploaded like any other.
+- **Mixing:** any number of people and computer opponents on one device, 2–8 players (up to 6 recommended). With only one person the device does not need to be handed over.
+- **All rule options** are supported. Every move of a computer opponent is checked against the rules before it is played; it makes no wrong moves.
+- **Statistics:** games against the computer count in the personal statistics, are marked in the summary and can be filtered ("all games", "only against people", "against the computer").
+- **Fairness:** a computer opponent only sees what a person in its seat would see: its own hand, the table, the discard pile and what the others took or discarded – never the draw pile or other hands.
+- **3.9.0 (planned):** hosts can fill free seats with computer opponents, the search can fill up. In the ranking only the placement of the people among each other counts; the existing rules (at least 2 accounts, at most 5 rated games per day and line-up) stay.
 
 ## Accounts and statistics (server)
 

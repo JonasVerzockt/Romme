@@ -121,6 +121,9 @@
       </div>
     {:else}
       <button class="secondary" onclick={() => app.go({ name: 'auth' })}>{app.t('home.signIn')}</button>
+      {#if app.plays.some((g) => g.players.some((p) => p.me))}
+        <button class="secondary" onclick={() => app.go({ name: 'stats' })}>{app.t('stats.title')}</button>
+      {/if}
     {/if}
   </section>
 

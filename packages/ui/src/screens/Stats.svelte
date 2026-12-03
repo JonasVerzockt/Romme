@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { play } from '@romme/core';
+  import { play } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import { onMount } from 'svelte';
   import TopBar from '../components/TopBar.svelte';
@@ -10,6 +10,7 @@
   type Stats = play.PlayerStats;
   let period = $state<'all' | 'year' | '3months'>('all');
   let ruleSet = $state('all');
+  let opponents = $state<play.Opponents>('all');
   let data = $state<{ stats: Stats; badges: play.Badge[]; ruleSets: string[]; names: Record<string, string> } | null>(null);
   let error = $state<string | null>(null);
   let loading = $state(false);
@@ -18,14 +19,26 @@
     app.plays.filter((g) => g.finished && !g.uploadedAt && !g.options.practiceMode && g.players.some((p) => p.accountId === app.account?.accountId)).length,
   );
 
+  /** Without an account (3.8.0): statistics from the games played on this device. */
+  function loadLocal() {
+    const sums = play.localSummaries(app.plays);
+    data = {
+      stats: play.computeStats(sums, play.LOCAL_ME, { period, ruleSet, opponents }),
+      badges: play.computeBadges(sums, play.LOCAL_ME),
+      ruleSets: [...new Set(sums.map((x) => x.ruleSet))].sort(),
+      names: {},
+    };
+    games = [];
+  }
+
   async function load() {
-    if (!app.account) return;
+    if (!app.account) return loadLocal();
     loading = true;
     error = null;
     try {
       await app.uploadFinishedGames();
       const client = app.client(app.account.serverUrl);
-      const res = await client.stats(period, ruleSet);
+      const res = await client.stats(period, ruleSet, opponents);
       data = res as unknown as typeof data;
       games = await client.myGames();
     } catch (e) {
@@ -57,8 +70,8 @@
 
 <main class="content stats">
   {#if !app.account}
-    <p class="banner warn">{app.t('playSetup.needAccount')}</p>
-  {:else}
+    <p class="hint">{app.t('stats.localOnly')}</p>
+  {/if}
     <div class="row wrap filters">
       <label class="inline">
         {app.t('stats.period')}
@@ -77,8 +90,16 @@
           {/each}
         </select>
       </label>
+      <label class="inline">
+        {app.t('stats.vs')}
+        <select bind:value={opponents} onchange={load}>
+          <option value="all">{app.t('stats.oppAll')}</option>
+          <option value="humans">{app.t('stats.oppHumans')}</option>
+          <option value="bots">{app.t('stats.oppBots')}</option>
+        </select>
+      </label>
     </div>
-    {#if pending > 0}
+    {#if pending > 0 && app.account}
       <p class="hint">{app.t('stats.pending', { n: pending })}</p>
     {/if}
     {#if error}<p class="banner error">{error}</p>{/if}
@@ -206,5 +227,4 @@
         </ul>
       </section>
     {/if}
-  {/if}
 </main>

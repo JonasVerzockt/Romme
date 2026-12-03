@@ -199,9 +199,9 @@ export class RommeClient {
   removeMyGame(gameId: string) {
     return this.request('DELETE', `/me/games/${encodeURIComponent(gameId)}`, null, undefined, true);
   }
-  /** Personal statistics and badges. `ruleSet`: 'all', 'standard', … */
-  stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all') {
-    const q = new URLSearchParams({ period, ruleSet });
+  /** Personal statistics and badges. `ruleSet`: 'all', 'standard', …; `opponents`: with or without computer opponents. */
+  stats(period: 'all' | 'year' | '3months' = 'all', ruleSet = 'all', opponents: 'all' | 'humans' | 'bots' = 'all') {
+    const q = new URLSearchParams({ period, ruleSet, opponents });
     return this.request('GET', `/me/stats?${q}`, null, undefined, true) as Promise<StatsResponse>;
   }
   /** A ranking list (phase 3.2); `season`: 'all' or e.g. '2026-Q4'. */

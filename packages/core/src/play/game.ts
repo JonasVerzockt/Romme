@@ -41,7 +41,13 @@ export interface PlayPlayer {
   accountId?: string;
   /** Index of the round in which the player left the game (rulebook 8.1). */
   leftInRound?: number;
+  /** A computer opponent (3.8.0) and its level; the app plays its turns. */
+  bot?: BotLevel;
+  /** Without an account: the person who plays on this device (local statistics, 3.8.0). */
+  me?: true;
 }
+
+export type BotLevel = 'easy' | 'medium' | 'hard';
 
 /** Penalty for leaving (rulebook 8.1): this much more than the worst remaining player. */
 export const LEAVE_PENALTY = 500;
@@ -145,6 +151,12 @@ export interface RoundState {
   /** Penalty points for false challenges (option 9.10). */
   penalties: Record<string, number>;
   log: RoundEvent[];
+  /**
+   * What everyone could see at the table (3.8.0, for strong computer opponents): the cards each
+   * player took from the discard pile and the cards each player discarded in this round.
+   */
+  pickups?: Record<string, CardId[]>;
+  discards?: Record<string, CardId[]>;
   /** For statistics (phase 2.6). Optional: games saved before 2.3.0 lack it. */
   stats?: Record<string, RoundPlayerStats>;
   startedAt?: string;
@@ -355,6 +367,7 @@ export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard
     card = round.discardPile.pop()!;
     round.drawnFromDiscard = card;
     if (round.stats?.[playerId]) round.stats[playerId].drawDiscard += 1;
+    round.pickups = { ...round.pickups, [playerId]: [...(round.pickups?.[playerId] ?? []), card] };
   } else {
     const top = round.drawPile.pop();
     if (top === undefined) throw new TurnError('draw_pile_empty');
@@ -635,6 +648,7 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
   round.drawnFromDiscard = null;
   round.lastDrawn = null;
   round.log.push({ type: 'turn', player: playerId, cameOut: sim.cameOut, wentOut: sim.wentOut });
+  round.discards = { ...round.discards, [playerId]: [...(round.discards?.[playerId] ?? []), turn.discard] };
   const st = round.stats?.[playerId];
   if (st) {
     st.turns += 1;
