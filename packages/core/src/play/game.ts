@@ -228,6 +228,33 @@ export interface NewPlayGameInput {
 
 const clone = <T>(v: T): T => structuredClone(v);
 
+/**
+ * Copy of a round for a change (4.0.0: written out instead of structuredClone, many times
+ * faster – computer opponents think ahead with it). Log entries and the saved state of the last
+ * turn are never changed in place, so only their containers are copied.
+ * A new field in RoundState that holds an object or array must be copied here too.
+ */
+function cloneRound(r: RoundState): RoundState {
+  const copyLists = (o: Record<string, CardId[]>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [...v]]));
+  return {
+    ...r,
+    drawPile: [...r.drawPile],
+    discardPile: [...r.discardPile],
+    hands: copyLists(r.hands),
+    melds: r.melds.map((m) => ({ ...m, cards: [...m.cards], faces: m.faces.map((f) => (f ? { ...f } : f)) })),
+    turns: { ...r.turns },
+    cameOut: { ...r.cameOut },
+    penalties: { ...r.penalties },
+    lastTurn: r.lastTurn ? { ...r.lastTurn } : null,
+    log: [...r.log],
+    ...(r.pickups ? { pickups: copyLists(r.pickups) } : {}),
+    ...(r.discards ? { discards: copyLists(r.discards) } : {}),
+    ...(r.stats
+      ? { stats: Object.fromEntries(Object.entries(r.stats).map(([k, v]) => [k, { ...v, melds: v.melds.map((m) => ({ ...m })) }])) }
+      : {}),
+  };
+}
+
 function meldRules(options: RuleOptions): MeldRules {
   return { limitedRunLength: options.limitedRunLength };
 }
@@ -356,7 +383,9 @@ function requireTurn(game: PlayGame, playerId: string, phase: RoundState['phase'
 
 /** Draws from the draw pile or takes the top of the discard pile. Closes the challenge window. */
 export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard', rng: RandomSource): PlayGame {
-  const round = clone(requireTurn(game, playerId, 'draw'));
+  // The previous turn's saved state ends with the draw: not copied (4.0.0, much faster).
+  // The previous turn's saved state ends with the draw.
+  const round = cloneRound({ ...requireTurn(game, playerId, 'draw'), lastTurn: null });
   const opts = game.options;
   let card: CardId;
   if (source === 'discard') {
@@ -453,7 +482,7 @@ function takeFromMeld(round: RoundState, index: number, cards: readonly CardId[]
 
 /** Applies the lay-down part of a turn to a copy of the round. */
 function applyActions(game: PlayGame, round0: RoundState, playerId: string, actions: readonly TurnAction[]): ActionsResult {
-  const round = clone(round0);
+  const round = cloneRound(round0);
   const rules = meldRules(game.options);
   const hand = round.hands[playerId]!;
   const violations: Violation[] = [];
@@ -641,7 +670,7 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
   const sim = simulate(game, round0, playerId, turn);
   if (game.options.autoValidation && sim.violations.length > 0) throw new RuleViolationError(sim.violations);
   const round = sim.round;
-  const before = clone(round0);
+  const before = cloneRound(round0);
   before.lastTurn = null;
   round.lastTurn = { player: playerId, before, violations: sim.violations, challenged: false };
   round.turns[playerId]! += 1;
@@ -702,7 +731,7 @@ export function challenge(game: PlayGame, challengerId: string): { game: PlayGam
     round.penalties = { ...round0.penalties };
     return { game: { ...game, round }, result: { wrong: true, violations: last.violations } };
   }
-  const round = clone(round0);
+  const round = cloneRound(round0);
   round.lastTurn!.challenged = true;
   round.penalties[challengerId] = (round.penalties[challengerId] ?? 0) + game.options.falseChallengePenalty;
   round.log.push({ type: 'false_challenge', player: last.player, challenger: challengerId });

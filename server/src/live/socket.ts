@@ -566,6 +566,7 @@ export async function liveRoutes(
           deadline: new Date(x.deadline).toISOString(),
           turn: info.turn,
           players: info.players.map((p) => ({ userId: p.userId, name: p.name, accepted: info.accepted.has(p.userId) })),
+          ...(info.bots ? { bots: info.bots } : {}),
         },
       };
     }
@@ -614,6 +615,7 @@ export async function liveRoutes(
               turn: m.turn,
               // Ids as this server knows them; the other server maps them (idFrom).
               players: m.players.map((p) => ({ userId: p, name: names.get(p) ?? p })),
+              ...(m.bots ? { bots: m.bots.count } : {}),
             })
             .catch(() => null);
           if (!answer?.ok && matchmaker.matchOf(t.members[0]!)?.id === m.id) matchmaker.decline(m.id, t.members[0]!, Date.now(), false);
@@ -652,7 +654,7 @@ export async function liveRoutes(
 
   // ---- search across partner servers (crossplay stage 2, 3.6.0) ----
   /** Matches of partner servers holding our tickets: what the players see. */
-  const externalInfo = new Map<string, { turn: number; players: { userId: string; name: string }[]; accepted: Set<string> }>();
+  const externalInfo = new Map<string, { turn: number; players: { userId: string; name: string }[]; accepted: Set<string>; bots?: number }>();
   /** When each partner last sent its tickets. */
   const searchHeard = new Map<string, number>();
   let selfServer = '';
@@ -667,6 +669,8 @@ export async function liveRoutes(
     turn: number;
     anyTime: boolean;
     ageMs: number;
+    /** 4.0.0: the search may be filled with computer opponents of this level (older servers leave it out). */
+    bots?: play.BotLevel;
   }
   const toWire = (now: number): WireTicket[] =>
     matchmaker.shareable().map((t) => ({
@@ -678,6 +682,7 @@ export async function liveRoutes(
       turn: t.turn,
       anyTime: t.anyTime,
       ageMs: now - t.createdAt,
+      ...(t.bots ? { bots: t.bots } : {}),
     }));
   /** A player id sent by `host` as this server knows it. */
   const idFrom = (host: string, id: string) => {
@@ -704,6 +709,7 @@ export async function liveRoutes(
         turn: w.turn,
         anyTime: !!w.anyTime,
         partners: true,
+        ...(typeof w.bots === 'string' && play.BOT_LEVELS.includes(w.bots) ? { bots: w.bots } : {}),
         value: 0,
         createdAt: now - Math.max(0, Math.min(Number(w.ageMs) || 0, MATCH.slowMaxMs)),
       });
@@ -767,7 +773,8 @@ export async function liveRoutes(
     const ms = Math.max(5_000, Math.min(Number(body.deadlineMs) || 0, MATCH.slowAcceptMs));
     const x = matchmaker.holdExternal(t.id, host, matchId, now + ms);
     if (!x) return { ok: false };
-    externalInfo.set(x.id, { turn: Number(body.turn) || t.turn, players, accepted: new Set() });
+    const bots = Number.isInteger(body.bots) && (body.bots as number) > 0 && (body.bots as number) < 6 ? (body.bots as number) : 0;
+    externalInfo.set(x.id, { turn: Number(body.turn) || t.turn, players, accepted: new Set(), ...(bots ? { bots } : {}) });
     matchmaker.events.changed(t.members);
     return { ok: true };
   });

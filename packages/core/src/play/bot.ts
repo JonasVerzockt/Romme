@@ -9,9 +9,13 @@
  * - medium: plans its combinations, swaps jokers and discards the least useful card.
  * - hard: like medium, and it remembers what the others take and discard, does not hand them
  *   fitting cards, rearranges the table in robber rummy (9.1) and waits for a hand rummy
- *   when that pays (option 9.2).
+ *   when that pays (option 9.2). Since 4.0.0 it also counts cards (how many cards that would
+ *   complete a pair are still unseen) and thinks ahead: it deals the unseen cards at random
+ *   to the others and the draw pile many times, plays the next turns for every choice it
+ *   has and takes the choice that ends best on average ("determinization", Monte Carlo).
  */
-import { cardOf, isJoker, playingCardValue, rankIndex, type CardId } from './cards';
+import { SUITS } from '../cards';
+import { cardOf, fullDeck, isJoker, playingCardValue, rankIndex, type CardId } from './cards';
 import { requirementsOf, type Requirement } from './contract';
 import { meldOptions, layoffOptions } from './arrange';
 import {
@@ -19,7 +23,9 @@ import {
   discardWeight,
   draw,
   firstLapBlocksComeOut,
+  playTurn,
   previewActions,
+  scoreRound,
   TurnError,
   type BotLevel,
   type PlayGame,
@@ -28,7 +34,7 @@ import {
 } from './game';
 import { candidates, layoffTargets, type Candidate } from './hints';
 import type { Meld, MeldInput, MeldRules } from './melds';
-import type { RandomSource } from './random';
+import { seededRandom, shuffle, type RandomSource } from './random';
 
 export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard'];
 /** Fixed names of the computer opponents (shown with 🤖 and the level). */
@@ -50,11 +56,18 @@ function context(game: PlayGame, playerId: string) {
 // How useful a card is in a hand
 // ---------------------------------------------------------------------------
 
-/** Higher = keep. Jokers most, then cards in complete combinations, then cards with a partner. */
-function usefulness(hand: readonly CardId[], rules: MeldRules): Map<CardId, number> {
+/**
+ * Higher = keep. Jokers most, then cards in complete combinations, then cards with a partner.
+ * With `unseen` (hard level) a partner counts by how many completing cards are still unseen.
+ */
+function usefulness(hand: readonly CardId[], rules: MeldRules, unseen?: Map<number, number>): Map<CardId, number> {
   const out = new Map<CardId, number>();
   const cands = candidates(hand, rules);
-  for (const c of hand) out.set(c, isJoker(c) ? 100 : discardWeight(c, hand) === 2 ? 10 : 0);
+  for (const c of hand) {
+    if (isJoker(c)) out.set(c, 100);
+    else if (discardWeight(c, hand) !== 2) out.set(c, 0);
+    else out.set(c, unseen ? 4 + 2 * Math.min(4, liveOuts(c, hand, unseen)) : 10);
+  }
   for (const cand of cands) {
     const v = cand.jokers === 0 ? 50 : 30;
     for (const c of cand.cards) if ((out.get(c) ?? 0) < v) out.set(c, v);
@@ -68,6 +81,49 @@ function usefulness(hand: readonly CardId[], rules: MeldRules): Map<CardId, numb
     seen.add(face);
   }
   return out;
+}
+
+/** Card faces (0–51) that are not in sight: unseen copies per face, for counting cards. */
+function unseenFaces(game: PlayGame, playerId: string): Map<number, number> {
+  const round = game.round!;
+  const seen = new Set<CardId>([...(round.hands[playerId] ?? []), ...round.discardPile, ...round.melds.flatMap((m) => m.cards)]);
+  // Cards the others took from the discard pile are in their hands: not to be drawn either.
+  for (const [id, took] of Object.entries(round.pickups ?? {})) if (id !== playerId) for (const c of took) seen.add(c);
+  const out = new Map<number, number>();
+  for (const c of fullDeck()) if (!isJoker(c) && !seen.has(c)) out.set(c % 52, (out.get(c % 52) ?? 0) + 1);
+  return out;
+}
+
+const faceOf = (suit: number, rank: number) => suit * 13 + (((rank % 13) + 13) % 13);
+
+/** How many unseen cards would make a combination of `card` with a partner in the hand. */
+function liveOuts(card: CardId, hand: readonly CardId[], unseen: Map<number, number>): number {
+  const live = (f: number) => unseen.get(f) ?? 0;
+  const faces = new Set<number>();
+  const a = cardOf(card);
+  const ar = rankIndex(a.rank!);
+  const as = SUITS.indexOf(a.suit!);
+  for (const o of hand) {
+    if (o === card || isJoker(o)) continue;
+    const b = cardOf(o);
+    const br = rankIndex(b.rank!);
+    const bs = SUITS.indexOf(b.suit!);
+    if (ar === br && as !== bs) {
+      for (let s = 0; s < 4; s++) if (s !== as && s !== bs) faces.add(faceOf(s, ar));
+    } else if (as === bs && ar !== br) {
+      const lo = Math.min(ar, br);
+      const d = Math.abs(ar - br);
+      const dd = Math.min(d, 13 - d);
+      const start = d <= 6 ? lo : Math.max(ar, br);
+      if (dd === 1) {
+        faces.add(faceOf(as, start - 1));
+        faces.add(faceOf(as, start + 2));
+      } else if (dd === 2) faces.add(faceOf(as, start + 1));
+    }
+  }
+  let n = 0;
+  for (const f of faces) n += live(f);
+  return n;
 }
 
 /** Could `card` help a player who collects `other` (same rank, or same suit close by)? */
@@ -117,7 +173,7 @@ function discardOrder(game: PlayGame, playerId: string, hand: readonly CardId[],
     }
     return out;
   }
-  const use = usefulness(hand, rules);
+  const use = usefulness(hand, rules, level === 'hard' ? unseenFaces(game, playerId) : undefined);
   const out = round.cameOut[playerId];
   // After coming out a card that fits the table is laid off, not thrown away.
   const fitsTable = (c: CardId) => (out && !isJoker(c) && layoffTargets(melds, [c], rules).length > 0 ? 20 : 0);
@@ -365,6 +421,7 @@ function planActions(game: PlayGame, playerId: string): TurnAction[] {
 
 /** Turns the plan into a legal turn: the whole plan, else shorter ones, else only a discard. */
 function finalize(game: PlayGame, playerId: string, actions: TurnAction[], rng: RandomSource): TurnInput {
+  const hard = context(game, playerId).level === 'hard' && thinking.maxSamples > 0;
   for (let k = actions.length; k >= 0; k--) {
     const acts = actions.slice(0, k);
     let state: ReturnType<typeof previewActions>;
@@ -374,17 +431,151 @@ function finalize(game: PlayGame, playerId: string, actions: TurnAction[], rng: 
       continue;
     }
     if (state.bench.length || state.hand.length === 0) continue;
+    const legal: TurnInput[] = [];
+    const faces = new Set<number>();
     for (const d of discardOrder(game, playerId, state.hand, state.melds, rng)) {
+      // Two copies of the same card are the same choice.
+      const face = isJoker(d) ? -1 : d % 52;
+      if (faces.has(face)) continue;
       try {
-        if (checkTurn(game, playerId, { actions: acts, discard: d }).length === 0) return { actions: acts, discard: d };
+        if (checkTurn(game, playerId, { actions: acts, discard: d }).length === 0) {
+          legal.push({ actions: acts, discard: d });
+          faces.add(face);
+        }
       } catch {
         // impossible turn: try the next card
       }
+      if (!hard ? legal.length > 0 : legal.length >= thinking.discardChoices) break;
     }
+    if (legal.length === 0) continue;
+    if (!hard || legal.length === 1 || state.hand.length === 1) return legal[0]!;
+    return legal[thinkAhead(game, playerId, legal.map((t) => (g: PlayGame) => playTurn(g, playerId, t)), rng)]!;
   }
   // No legal turn at all (e.g. only jokers under option 9.8): discard as well as possible.
   const hand = game.round!.hands[playerId]!;
   return { actions: [], discard: discardOrder(game, playerId, hand, game.round!.melds, rng)[0]! };
+}
+
+// ---------------------------------------------------------------------------
+// Thinking ahead (hard level, 4.0.0)
+// ---------------------------------------------------------------------------
+
+/**
+ * How long the hard level thinks. The app may think longer than the server, which plays the
+ * bots of many tables at once. `maxSamples: 0` turns thinking ahead off.
+ */
+export interface BotThinking {
+  /** Time budget per decision in milliseconds (at least `minSamples` are played anyway). */
+  maxMs: number;
+  minSamples: number;
+  maxSamples: number;
+  /** How many of the best discards (by the quick rating) are compared. */
+  discardChoices: number;
+}
+
+// Measured (4.0.0, 45 games hard against medium, 4 players): 16 imagined tables per decision
+// cost about 75 ms on a desktop CPU and gave hard about 27 % fewer points than medium (counting
+// cards alone: about 6 %). A phone manages about 10–16 tables in 250 ms.
+const thinking: BotThinking = { maxMs: 250, minSamples: 4, maxSamples: 24, discardChoices: 4 };
+
+export function setBotThinking(t: Partial<BotThinking>): void {
+  Object.assign(thinking, t);
+}
+
+/**
+ * The table as the bot could imagine it: its own hand, the table and the discard pile as they
+ * are; the cards it cannot see dealt at random to the others (cards they visibly took from the
+ * discard pile stay with them) and to the draw pile. All seats are then played by the medium
+ * level, and nobody can challenge.
+ */
+function imagine(game: PlayGame, playerId: string, rng: RandomSource): PlayGame {
+  const round = structuredClone(game.round!);
+  const mine = new Set(round.hands[playerId] ?? []);
+  const seen = new Set<CardId>([...mine, ...round.discardPile, ...round.melds.flatMap((m) => m.cards)]);
+  const pool = new Set(fullDeck().filter((c) => !seen.has(c)));
+  const others = Object.keys(round.hands).filter((id) => id !== playerId);
+  const hands: Record<string, CardId[]> = {};
+  for (const id of others) {
+    const size = round.hands[id]!.length;
+    const kept = (round.pickups?.[id] ?? []).filter((c) => pool.has(c)).slice(-size);
+    for (const c of kept) pool.delete(c);
+    hands[id] = kept;
+  }
+  const rest = shuffle([...pool], rng);
+  for (const id of others) {
+    const size = round.hands[id]!.length;
+    while (hands[id]!.length < size) hands[id]!.push(rest.pop()!);
+    round.hands[id] = hands[id]!;
+  }
+  round.drawPile = rest;
+  round.lastTurn = null;
+  // Not needed by the medium level: left out so playing on is quicker.
+  round.log = [];
+  round.stats = undefined;
+  round.pickups = undefined;
+  round.discards = undefined;
+  const players = game.players.map((p) => ({ ...p, bot: 'medium' as const }));
+  return { ...game, players, round, options: { ...game.options, autoValidation: false } };
+}
+
+/** Plays on with medium bots for a few laps; how good the outcome is for `playerId`. */
+function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
+  let g = game;
+  const seats = g.players.filter((p) => p.leftInRound === undefined).length;
+  for (let turns = 0; g.round!.phase !== 'over' && turns < seats * 3; ) {
+    const r = g.round!;
+    const p = g.players[r.current]!;
+    if (r.phase === 'draw') g = draw(g, p.id, botDraw(g, p.id, rng), rng);
+    else {
+      g = playTurn(g, p.id, botTurn(g, p.id, rng));
+      turns++;
+    }
+  }
+  const r = g.round!;
+  let points: Record<string, number>;
+  if (r.phase === 'over') points = scoreRound(g, r).points;
+  else {
+    // Not over yet: the cards in the hand count, a little less for whoever is closer to going out.
+    points = {};
+    for (const p of g.players) {
+      if (p.leftInRound !== undefined) continue;
+      const hand = r.hands[p.id] ?? [];
+      points[p.id] = hand.reduce((s, c) => s + playingCardValue(c), 0) * (r.cameOut[p.id] ? 0.8 : 1);
+    }
+  }
+  const mine = points[playerId] ?? 0;
+  const theirs = Object.entries(points).filter(([id]) => id !== playerId).map(([, v]) => v);
+  return (theirs.length ? theirs.reduce((a, b) => a + b, 0) / theirs.length : 0) - mine;
+}
+
+const clock = () => (globalThis.performance ?? Date).now();
+
+/**
+ * Compares the choices (each turns the game into the state after the bot's move) on the same
+ * imagined tables and returns the index of the best; ties keep the earlier (quickly rated
+ * better) choice.
+ */
+function thinkAhead(game: PlayGame, playerId: string, choices: ((g: PlayGame, rng: RandomSource) => PlayGame)[], rng: RandomSource): number {
+  const sums = choices.map(() => 0);
+  const start = clock();
+  let n = 0;
+  while (n < thinking.maxSamples && (n < thinking.minSamples || clock() - start < thinking.maxMs)) {
+    const table = imagine(game, playerId, rng);
+    const seed = rng.int(2 ** 31);
+    choices.forEach((choose, i) => {
+      const r = seededRandom(seed);
+      try {
+        sums[i]! += playOn(choose(table, r), playerId, r);
+      } catch {
+        sums[i]! -= 1000;
+      }
+    });
+    n++;
+  }
+  let best = 0;
+  // The first choice gets a small head start: the quick rating already preferred it.
+  for (let i = 1; i < sums.length; i++) if (sums[i]! > sums[best]! + n * 0.5) best = i;
+  return best;
 }
 
 /** The bot's turn after its draw: what it lays down and what it discards. */
@@ -418,7 +609,7 @@ export function botDraw(game: PlayGame, playerId: string, rng: RandomSource): 'p
     const fitsTable = !!round.cameOut[playerId] && !handRound && !isJoker(top) && layoffTargets(round.melds, [top], rules).length > 0;
     want = isJoker(top) || value >= 30 || fitsTable;
   }
-  if (!want) return 'pile';
+  if (!want && level !== 'hard') return 'pile';
   // The taken card may have to be used at once (9.7): only take it if the plan uses it.
   if (opts.discardMustBeUsed) {
     try {
@@ -429,7 +620,38 @@ export function botDraw(game: PlayGame, playerId: string, rng: RandomSource): 'p
       return 'pile';
     }
   }
-  return 'discard';
+  if (level !== 'hard' || thinking.maxSamples === 0) return want ? 'discard' : 'pile';
+  // Hard: a card without any use is never worth showing interest in.
+  if (!want && value === 0) return 'pile';
+  const sources = want ? (['discard', 'pile'] as const) : (['pile', 'discard'] as const);
+  const turnAfter = (source: 'pile' | 'discard') => (g: PlayGame, r: RandomSource) => {
+    const drawn = draw(g, playerId, source, r);
+    return playTurn(drawn, playerId, botTurn(drawn, playerId, r));
+  };
+  return sources[thinkAhead(game, playerId, sources.map(turnAfter), rng)]!;
+}
+
+/** Out of 10: how likely a bot notices a wrong turn of a person (4.0.0). */
+const NOTICE: Record<BotLevel, number> = { easy: 3, medium: 7, hard: 10 };
+
+/**
+ * 4.0.0: whether a computer opponent challenges the last turn (rulebook 7, only without automatic
+ * checking): the turn of a person broke a rule and a bot notices it. The bots after that person
+ * are asked in seat order; the first that notices challenges. Call it once per turn: every
+ * call rolls the dice anew. A bot never challenges a correct turn (no penalty risk).
+ */
+export function botChallenger(game: PlayGame, rng: RandomSource): string | null {
+  const round = game.round;
+  const last = round?.lastTurn;
+  if (!round || !last || last.challenged || last.violations.length === 0 || game.options.autoValidation) return null;
+  const seat = game.players.findIndex((p) => p.id === last.player);
+  if (seat < 0 || game.players[seat]!.bot) return null;
+  const n = game.players.length;
+  for (let k = 1; k < n; k++) {
+    const p = game.players[(seat + k) % n]!;
+    if (p.bot && p.leftInRound === undefined && rng.int(10) < NOTICE[p.bot]) return p.id;
+  }
+  return null;
 }
 
 /** Display name of a bot, e.g. "🤖 Lotte (mittel)"; `levelName` comes from the app's language. */

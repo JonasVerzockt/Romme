@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.23 · App: 3.9.0 (Beta, nach Phase 3) · Regeln: [regeln.md](regeln.md) (v0.6)
+> Status: Entwurf v0.24 · App: 4.0.0 (erste stabile Version, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -32,7 +32,7 @@
 | **2 – Lokal spielen** | Das Spiel nach dem Regelwerk auf einem Gerät, nur gegen **echte Personen** (Konto + Gastspieler). Karten, Züge, Melden/automatische Prüfung, Timer, Optionen. | ja |
 | **3 – Multiplayer** | Online über den Docker-Server; der Server prüft die Züge. | ja |
 | **4 – Store- und Desktop-Apps** | Android ggf. in Stores (vorerst nicht geplant), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computergegner** | Computergegner: lokal ab **3.8.0** (auch ohne Konto), an Online-Tischen und in der Suche ab **3.9.0**. | nein (lokal) |
+| **5 – Computergegner** | Computergegner: lokal ab **3.8.0** (auch ohne Konto), an Online-Tischen und in der Suche ab **3.9.0**; stärkeres „schwer“, Einspruch, Übernahme lokaler Partien und Auffüllen im Crossplay ab **4.0.0**. | nein (lokal) |
 
 ## Phase 1a – Funktionsumfang Zähler
 
@@ -349,7 +349,7 @@ Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Serve
 
 ## Phase 5 – Computergegner
 
-Umgesetzt **lokal in 3.8.0**, an Online-Tischen und in der Suche in **3.9.0**.
+Umgesetzt **lokal in 3.8.0**, an Online-Tischen und in der Suche in **3.9.0**, erweitert in **4.0.0**.
 
 - **Namen:** feste Namen aus einer Liste (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) mit 🤖 und sichtbarer Stufe, z. B. „🤖 Lotte (mittel)“.
 - **Tempo:** fest, etwa **2 Sekunden** je Schritt (erst ziehen, dann auslegen und abwerfen).
@@ -362,7 +362,11 @@ Umgesetzt **lokal in 3.8.0**, an Online-Tischen und in der Suche in **3.9.0**.
 - **Alle Regeloptionen** werden unterstützt. Jeder Zug eines Computergegners wird vor dem Spielen gegen die Regeln geprüft; er macht keine falschen Züge.
 - **Statistik:** Partien gegen Computer zählen in der persönlichen Statistik, sind in der Zusammenfassung markiert und filterbar („alle Partien“, „nur gegen Menschen“, „gegen Computer“).
 - **Fairness:** Ein Computergegner sieht nur, was ein Mensch an seinem Platz sähe: eigene Hand, Tisch, Ablage und was die anderen genommen oder abgeworfen haben – nie den Stapel oder fremde Hände.
-- **Online (3.9.0):** Gastgeber füllen freie Plätze im Warteraum mit Computergegnern (Stufe wählbar, jederzeit wieder entfernbar); der Server spielt ihre Züge und prüft jeden. In der Suche gibt es den Schalter „Mit Computergegnern auffüllen“: Kommt nach 1 Minute (gemütlich: 2 Stunden) kein voller Tisch zustande, füllen Computergegner bis zur größten gewählten Spielerzahl auf; andere Suchende mit demselben Schalter kommen mit an den Tisch. Nicht mit Partner-Servern (Crossplay). Verlässt der letzte Mensch die Partie, endet sie.
+- **Online (3.9.0):** Gastgeber füllen freie Plätze im Warteraum mit Computergegnern (Stufe wählbar, jederzeit wieder entfernbar); der Server spielt ihre Züge und prüft jeden. In der Suche gibt es den Schalter „Mit Computergegnern auffüllen“: Kommt nach 1 Minute (gemütlich: 2 Stunden) kein voller Tisch zustande, füllen Computergegner bis zur größten gewählten Spielerzahl auf; andere Suchende mit demselben Schalter kommen mit an den Tisch. Verlässt der letzte Mensch die Partie, endet sie.
+- **4.0.0 – stärkeres „schwer“:** zählt Karten (wie viele Karten, die ein Paar ergänzen, noch ungesehen sind) und denkt voraus: Es verteilt die ungesehenen Karten viele Male zufällig auf die anderen Hände und den Stapel (Karten, die jemand sichtbar von der Ablage nahm, bleiben bei ihm), spielt für jeden der besten Abwürfe und für „Stapel oder Ablage“ die nächsten Runden mit „mittel“ durch und wählt, was im Schnitt am besten endet („Determinisierung“, Monte-Carlo; vgl. Cowling, Powley, Whitehouse 2012, *Information Set Monte Carlo Tree Search*, IEEE TCIAIG 4(2)). Bedenkzeit je Entscheidung höchstens 250 ms in der App, 80 ms auf dem Server (er spielt die Bots aller Tische).
+- **4.0.0 – Einspruch:** Ohne automatische Prüfung legen Computergegner Einspruch gegen falsche Züge von Menschen ein (leicht mit 30 %, mittel mit 70 %, schwer immer), nie gegen richtige Züge. Online gibt es keinen Einspruch (der Server prüft jeden Zug).
+- **4.0.0 – Übernahme:** Nach Registrierung oder Anmeldung fragt die App, ob die ohne Konto gespielten Partien ins Konto übernommen werden; sie zählen dann in der Statistik (nicht in der Rangliste).
+- **4.0.0 – Crossplay:** Suchen von Partner-Servern mit eingeschaltetem Auffüllen kommen mit an den Tisch; ihn öffnet der Server der am längsten Wartenden mit Auffüllen, er spielt auch die Computergegner. Partner-Server vor 4.0.0 kennen das Auffüllen nicht; ihre Suchen kommen dann nicht an solche Tische.
 - **Rangliste:** Es zählt nur die Platzierung der Menschen untereinander (Computergegner werden herausgerechnet); die bisherigen Regeln (mindestens 2 Konten, höchstens 5 gewertete Partien pro Tag und Besetzung) bleiben.
 
 ## Konten und Statistik (Server)

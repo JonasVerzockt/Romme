@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.23 · App: 3.9.0 (beta, after phase 3) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.24 · App: 4.0.0 (first stable version, on `main`) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -32,7 +32,7 @@
 | **2 – Local play** | The game by the rulebook on one device, only against **real people** (account + guest players). Cards, turns, challenge/automatic validation, timer, options. | yes |
 | **3 – Multiplayer** | Online via the Docker server; the server validates moves. | yes |
 | **4 – Store and desktop apps** | Android possibly in stores (not planned for now), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computer opponents** | Computer opponents: local from **3.8.0** (also without an account), at online tables and in the search from **3.9.0**. | no (local) |
+| **5 – Computer opponents** | Computer opponents: local from **3.8.0** (also without an account), at online tables and in the search from **3.9.0**; stronger "hard", challenges, moving local games into an account and filling up in crossplay from **4.0.0**. | no (local) |
 
 ## Phase 1a – Score keeper features
 
@@ -349,7 +349,7 @@ Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since
 
 ## Phase 5 – Computer opponents
 
-Implemented **locally in 3.8.0**, at online tables and in the search in **3.9.0**.
+Implemented **locally in 3.8.0**, at online tables and in the search in **3.9.0**, extended in **4.0.0**.
 
 - **Names:** fixed names from a list (Lotte, Anton, Greta, Emil, Frieda, Karl, Mila, Oskar) with 🤖 and the level shown, e.g. "🤖 Lotte (medium)".
 - **Pace:** fixed, about **2 seconds** per step (draw first, then lay down and discard).
@@ -362,7 +362,11 @@ Implemented **locally in 3.8.0**, at online tables and in the search in **3.9.0*
 - **All rule options** are supported. Every move of a computer opponent is checked against the rules before it is played; it makes no wrong moves.
 - **Statistics:** games against the computer count in the personal statistics, are marked in the summary and can be filtered ("all games", "only against people", "against the computer").
 - **Fairness:** a computer opponent only sees what a person in its seat would see: its own hand, the table, the discard pile and what the others took or discarded – never the draw pile or other hands.
-- **Online (3.9.0):** hosts fill free seats in the waiting room with computer opponents (level chosen, can be removed again); the server plays their moves and checks each one. The search has the switch "Fill up with computer opponents": without a full table after 1 minute (leisurely: 2 hours), computer opponents fill up to the largest chosen number of players; others searching with the same switch join the table. Not with partner servers (crossplay). When the last person leaves the game, it ends.
+- **Online (3.9.0):** hosts fill free seats in the waiting room with computer opponents (level chosen, can be removed again); the server plays their moves and checks each one. The search has the switch "Fill up with computer opponents": without a full table after 1 minute (leisurely: 2 hours), computer opponents fill up to the largest chosen number of players; others searching with the same switch join the table. When the last person leaves the game, it ends.
+- **4.0.0 – stronger "hard":** counts cards (how many cards that would complete a pair are still unseen) and thinks ahead: it deals the unseen cards at random to the other hands and the draw pile many times (cards someone visibly took from the discard pile stay with them), plays the next laps with "medium" for each of the best discards and for "draw pile or discard pile", and picks what ends best on average ("determinization", Monte Carlo; cf. Cowling, Powley, Whitehouse 2012, *Information Set Monte Carlo Tree Search*, IEEE TCIAIG 4(2)). At most 250 ms per decision in the app, 80 ms on the server (it plays the bots of all tables).
+- **4.0.0 – challenges:** without automatic checking, computer opponents challenge wrong turns of people (easy 30 %, medium 70 %, hard always), never correct ones. Online there are no challenges (the server checks every move).
+- **4.0.0 – moving games:** after registering or signing in, the app asks whether the games played without an account should go into the account; they then count in the statistics (not in the ranking).
+- **4.0.0 – crossplay:** searches on partner servers with filling switched on join the table; the server of the longest-waiting player with filling opens it and also plays the bots. Partner servers before 4.0.0 do not know about filling; their searches then do not join such tables.
 - **Ranking:** only the placement of the people among each other counts (computer opponents are left out); the existing rules (at least 2 accounts, at most 5 rated games per day and line-up) stay.
 
 ## Accounts and statistics (server)

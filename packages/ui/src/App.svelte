@@ -36,6 +36,13 @@
       <button class="link" onclick={() => location.reload()}>{app.t('web.reload')}</button>
     </p>
   {/if}
+  {#if app.claimOffer > 0 && app.account}
+    <div class="banner ok row wrap" role="status">
+      <span>{app.claimOffer === 1 ? app.t('claim.askOne') : app.t('claim.ask', { n: app.claimOffer })}</span>
+      <button class="primary" onclick={() => void app.claimLocalGames(true)}>{app.t('claim.yes')}</button>
+      <button class="link" onclick={() => void app.claimLocalGames(false)}>{app.t('claim.no')}</button>
+    </div>
+  {/if}
   {#if app.notice}
     <p class="banner ok" role="status">
       {app.notice}

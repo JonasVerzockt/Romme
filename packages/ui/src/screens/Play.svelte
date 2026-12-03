@@ -208,6 +208,8 @@
     if (botBusy || !g?.round || g.finished) return;
     const p = g.players[g.round.current]!;
     if (!p.bot || g.round.phase === 'over') return;
+    // A wrong turn before: the bots decide about a challenge before the next one draws.
+    if (challengeKey !== null && challengeKey !== challengeDecided && (await botChallenge(challengeKey))) return;
     botBusy = true;
     try {
       if (g.round.phase === 'draw') await save(play.draw(g, p.id, play.botDraw(g, p.id, play.secureRandom), play.secureRandom));
@@ -380,6 +382,31 @@
 
   const canChallenge = $derived(!!round?.lastTurn && !round.lastTurn.challenged && !game?.options.autoValidation);
 
+  // 4.0.0: computer opponents challenge wrong turns of people (only without automatic checking).
+  const challengeKey = $derived(
+    round?.lastTurn && canChallenge && round.lastTurn.violations.length > 0 && game?.players.some((p) => p.bot)
+      ? `${round.index}:${round.log.length}:${round.lastTurn.player}`
+      : null,
+  );
+  let challengeDecided = '';
+  $effect(() => {
+    const key = challengeKey;
+    if (key === null || key === challengeDecided) return;
+    const timer = setTimeout(() => void botChallenge(key), play.BOT_STEP_MS / 2);
+    return () => clearTimeout(timer);
+  });
+  /** Decides once per turn whether a bot challenges it; true if one did. */
+  async function botChallenge(key: string): Promise<boolean> {
+    if (challengeDecided === key) return false;
+    challengeDecided = key;
+    const g = app.playGame(id);
+    if (!g) return false;
+    const who = play.botChallenger(g, play.secureRandom);
+    if (!who) return false;
+    await doChallenge(who);
+    return true;
+  }
+
   async function doChallenge(challenger: string) {
     if (!game || !round?.lastTurn) return;
     askChallenger = false;
@@ -388,9 +415,10 @@
     await save(next);
     revealedFor = null;
     resetTurnUi();
+    const byBot = game.players.find((p) => p.id === challenger)?.bot ? `${app.t('bot.challenges', { name: name(challenger) })} ` : '';
     message = result.wrong
-      ? { ok: false, text: `${app.t('play.challengeWrong', { name: name(player) })} (${violationText(result.violations)})` }
-      : { ok: true, text: app.t('play.challengeRight', { name: name(player) }) };
+      ? { ok: false, text: `${byBot}${app.t('play.challengeWrong', { name: name(player) })} (${violationText(result.violations)})` }
+      : { ok: true, text: `${byBot}${app.t('play.challengeRight', { name: name(player) })}` };
   }
 
   async function nextRound() {

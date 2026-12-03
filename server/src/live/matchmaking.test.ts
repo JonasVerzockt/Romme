@@ -214,3 +214,42 @@ describe('filling up with computer opponents (3.9.0)', () => {
     expect(proposed).toHaveLength(0);
   });
 });
+
+describe('filling up with computer opponents across servers (4.0.0)', () => {
+  const foreign = (id: string, over: Partial<SearchRequest> = {}, createdAt = T0) => ({
+    ...live(over),
+    remoteId: id,
+    members: [`${id}@b.test`],
+    partners: true,
+    value: 0,
+    createdAt,
+  });
+
+  it('searches of partner servers that allow bots join the table opened here', () => {
+    const { mm, proposed } = setup();
+    mm.selfServer = 'a.test';
+    mm.search(['lena'], live({ counts: [4], partners: true, bots: 'hard' }), 2500, T0);
+    mm.setForeign('b.test', [foreign('xa', { counts: [4], bots: 'easy' }, T0 + 5000)]);
+    mm.tick(T0 + MATCH.liveBotFillMs);
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0]!.players).toEqual(['lena', 'xa@b.test']);
+    expect(proposed[0]!.bots).toEqual({ count: 2, level: 'hard' });
+  });
+
+  it('an older partner search without bots does not hold ours back; one with bots leads', () => {
+    const a = setup();
+    a.mm.selfServer = 'a.test';
+    a.mm.search(['lena'], live({ counts: [3], partners: true, bots: 'medium' }), 2500, T0);
+    a.mm.setForeign('b.test', [foreign('xa', { counts: [4] }, T0 - 30_000)]);
+    a.mm.tick(T0 + MATCH.liveBotFillMs);
+    expect(a.proposed).toHaveLength(1);
+    expect(a.proposed[0]!.players).toEqual(['lena']);
+    expect(a.proposed[0]!.bots).toEqual({ count: 2, level: 'medium' });
+    const b = setup();
+    b.mm.selfServer = 'a.test';
+    b.mm.search(['lena'], live({ counts: [3, 4], partners: true, bots: 'medium' }), 2500, T0);
+    b.mm.setForeign('b.test', [foreign('xa', { counts: [4], bots: 'hard' }, T0 - 30_000)]);
+    b.mm.tick(T0 + MATCH.liveBotFillMs);
+    expect(b.proposed).toHaveLength(0); // b.test fills and takes our search along
+  });
+});

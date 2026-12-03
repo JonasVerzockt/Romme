@@ -163,6 +163,8 @@ export class AppState {
   error = $state<string | null>(null);
   /** Positive confirmation shown at the top (e.g. "account deleted"). */
   notice = $state<string | null>(null);
+  /** 4.0.0: number of local games (played without an account) offered to the account after sign-in. */
+  claimOffer = $state(0);
   /** Newer app version found by the update check (Android). */
   update = $state.raw<AvailableUpdate | null>(null);
   updateDismissed = $state(false);
@@ -269,7 +271,33 @@ export class AppState {
     if (!account || account.token !== this.account?.token) this.stopLive();
     this.account = account;
     await this.updateSettings({ account: account ?? undefined });
-    if (signedIn) void this.uploadFinishedGames();
+    if (signedIn) {
+      this.claimOffer = this.claimableGames().length;
+      void this.uploadFinishedGames();
+    }
+  }
+
+  /** Games played on this device without an account (seat marked `me`, 3.8.0), not practice. */
+  claimableGames(): play.PlayGame[] {
+    return this.plays.filter(play.isClaimable);
+  }
+
+  /**
+   * 4.0.0: the person takes their local games into the account (asked after registering or
+   * signing in). Their seat gets the account, so finished games go into the account's
+   * statistics (never into the ranking: games against computer opponents cannot be checked).
+   */
+  async claimLocalGames(take: boolean): Promise<void> {
+    const acc = this.account;
+    this.claimOffer = 0;
+    if (!take || !acc) return;
+    let n = 0;
+    for (const g of this.claimableGames()) {
+      await this.savePlay({ ...play.claimGame(g, acc.accountId, acc.serverUrl, acc.displayName), updatedAt: new Date().toISOString() });
+      n++;
+    }
+    this.notice = n === 1 ? this.t('claim.doneOne') : this.t('claim.done', { n });
+    await this.uploadFinishedGames();
   }
 
   get screen(): Screen {

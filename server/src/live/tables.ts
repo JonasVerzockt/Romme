@@ -208,6 +208,13 @@ function botSeat(table: { seats: Seat[] }, level: play.BotLevel): Seat {
   return { userId: `bot~${k}`, name, connections: 1, awaySince: null, missed: 0, ready: true, bot: level };
 }
 
+/**
+ * 4.0.0: the hard computer opponents think ahead (see core `bot.ts`). The server plays the bots
+ * of all tables in one process, so each decision gets less time here than in the app.
+ */
+export const SERVER_BOT_THINKING_MS = 80;
+play.setBotThinking({ maxMs: SERVER_BOT_THINKING_MS, minSamples: 2 });
+
 export class TableManager {
   private readonly tables = new Map<string, Table>();
   private readonly byCode = new Map<string, string>();

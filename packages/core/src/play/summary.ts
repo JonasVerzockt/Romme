@@ -161,3 +161,17 @@ export function localSummaries(games: readonly PlayGame[]): GameSummary[] {
   }
   return out;
 }
+
+/** 4.0.0: whether a game was played on this device without an account (seat marked `me`) and can go to an account. */
+export function isClaimable(game: PlayGame): boolean {
+  return !game.options.practiceMode && game.players.some((p) => p.me && !p.accountId) && !game.players.some((p) => p.accountId);
+}
+
+/**
+ * 4.0.0: the person takes a local game into their account: their seat (`me`) gets the account,
+ * so the game is uploaded like any other and counts in the account's statistics.
+ */
+export function claimGame(game: PlayGame, accountId: string, serverUrl: string, name?: string): PlayGame {
+  const players = game.players.map(({ me, ...p }) => (me && !p.accountId ? { ...p, accountId, ...(name ? { name } : {}) } : me ? { ...p, me } : p));
+  return { ...game, players, serverUrl };
+}

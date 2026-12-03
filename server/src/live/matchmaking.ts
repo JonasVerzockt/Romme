@@ -344,7 +344,11 @@ export class Matchmaker {
     const waiting = () => [...this.tickets.values()].filter((t) => !t.matchId).sort((a, b) => a.createdAt - b.createdAt);
     for (const first of waiting()) {
       if (first.matchId || first.foreign) continue; // matches are led by tickets of this server
-      if (this.otherServerLeads(first, now)) continue;
+      if (this.otherServerLeads(first, now)) {
+        // 4.0.0: the leading partner server does not fill with computer opponents: we may.
+        if (!this.otherServerLeads(first, now, true)) this.fillWithBots(first, waiting(), now);
+        continue;
+      }
       let found = false;
       for (const n of [...first.counts].sort((a, b) => b - a)) {
         const group = this.fill(first, n, waiting(), now);
@@ -361,10 +365,11 @@ export class Matchmaker {
   /**
    * 3.9.0: a search that allows computer opponents and has waited long enough gets a table of
    * the largest wanted size; other waiting searches that allow bots join, bots fill the rest.
-   * Only searches of this server (no crossplay with bots).
+   * 4.0.0: searches of partner servers that allow bots may join too (crossplay); the table is
+   * opened here, so this server plays the bots.
    */
   private fillWithBots(first: Ticket, pool: Ticket[], now: number) {
-    if (!first.bots || first.foreign) return;
+    if (!first.bots || first.foreign || first.matchId) return;
     const wait = first.mode === 'live' ? MATCH.liveBotFillMs : MATCH.slowBotFillMs;
     if (now - first.createdAt < wait) return;
     const n = Math.max(...first.counts);
@@ -372,7 +377,7 @@ export class Matchmaker {
     let size = first.members.length;
     for (const t of pool) {
       if (size >= n - 1) break;
-      if (t === first || t.matchId || t.foreign || !t.bots || !t.counts.includes(n) || size + t.members.length > n - 1) continue;
+      if (t === first || t.matchId || !t.bots || !t.counts.includes(n) || size + t.members.length > n - 1) continue;
       if (chosen.every((c) => this.compatible(c, t, now))) {
         chosen.push(t);
         size += t.members.length;
@@ -390,9 +395,11 @@ export class Matchmaker {
    * foreign ticket that is older leaves the match to its server. Within 2 s (clocks, delays)
    * the smaller server id leads, so both never lead at once.
    */
-  private otherServerLeads(first: Ticket, now: number): boolean {
+  private otherServerLeads(first: Ticket, now: number, withBots = false): boolean {
     return [...this.tickets.values()].some((t) => {
       if (!t.foreign || t.matchId || !this.compatible(first, t, now)) return false;
+      // With bots the other server fills a table of its largest size: only if ours wants it too.
+      if (withBots && !(t.bots && first.bots && first.counts.includes(Math.max(...t.counts)))) return false;
       const diff = first.createdAt - t.createdAt;
       return diff > 2000 || (Math.abs(diff) <= 2000 && t.foreign < this.selfServer);
     });

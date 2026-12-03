@@ -40,28 +40,23 @@ export function candidates(hand: readonly CardId[], rules: MeldRules): Candidate
       if (pc.suit === suit && !byRank.has(rankIndex(pc.rank!))) byRank.set(rankIndex(pc.rank!), c);
     }
     if (byRank.size === 0) continue;
+    // Each start once, the run grown card by card (4.0.0: same result, much faster).
     for (let s = 0; s < 13; s++) {
-      for (let len = 3; len <= (rules.limitedRunLength ? 13 : 13); len++) {
-        const cards: CardId[] = [];
-        let gaps = 0;
-        let prevGap = false;
-        let ok = true;
-        for (let k = 0; k < len; k++) {
-          const c = byRank.get((s + k) % 13);
-          if (c === undefined) {
-            if (prevGap) {
-              ok = false;
-              break;
-            }
-            gaps++;
-            prevGap = true;
-          } else {
-            cards.push(c);
-            prevGap = false;
-          }
+      const cards: CardId[] = [];
+      let gaps = 0;
+      let prevGap = false;
+      for (let k = 0; k < 13; k++) {
+        const c = byRank.get((s + k) % 13);
+        if (c === undefined) {
+          if (prevGap) break;
+          gaps++;
+          prevGap = true;
+        } else {
+          cards.push(c);
+          prevGap = false;
         }
-        if (!ok || gaps > jokers.length || cards.length === 0) continue;
-        add({ kind: 'run', cards, jokers: gaps, length: len });
+        if (gaps > jokers.length) break;
+        if (k >= 2 && cards.length > 0) add({ kind: 'run', cards: [...cards], jokers: gaps, length: k + 1 });
       }
     }
   }
