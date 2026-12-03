@@ -38,6 +38,18 @@ function webPush(): PlatformPush | undefined {
   };
 }
 
+/**
+ * Why Web Push is missing here. On iPhone and iPad it only works in a web app added to the
+ * home screen (iOS 16.4+, https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/);
+ * some browsers (e.g. DuckDuckGo on Android) have no Web Push at all.
+ */
+function webPushMissing(): 'ios-home-screen' | 'browser' {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone =
+    window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  return ios && !standalone ? 'ios-home-screen' : 'browser';
+}
+
 /** UnifiedPush in the Android app (own plugin, android/app/src/main/java/…/RommePushPlugin.java). */
 async function unifiedPush(): Promise<PlatformPush> {
   const { registerPlugin } = await import('@capacitor/core');
@@ -64,6 +76,13 @@ async function unifiedPush(): Promise<PlatformPush> {
       return (await native.takeOpenTable()).tableId;
     },
   };
+}
+
+/** Alert tone and vibration in the Android app (own plugin, …/RommeAlertPlugin.java). */
+async function nativeAlert(): Promise<NonNullable<Platform['alert']>> {
+  const { registerPlugin } = await import('@capacitor/core');
+  const native = registerPlugin<{ alert(o: { kind: string; vibrate: boolean; sound: boolean }): Promise<void> }>('RommeAlert');
+  return (kind, opts) => void native.alert({ kind, ...opts }).catch(() => undefined);
 }
 
 /** True inside the Linux app (Tauri). */
@@ -135,6 +154,7 @@ export async function createPlatform(): Promise<Platform> {
       kind: 'android',
       updates: { assetPattern: /\.apk$/i, obtainium: true },
       push: await unifiedPush(),
+      alert: await nativeAlert(),
       async openExternal(url) {
         await AppLauncher.openUrl({ url });
       },
@@ -171,10 +191,12 @@ export async function createPlatform(): Promise<Platform> {
       },
     };
   }
+  const push = webPush();
   return {
     kind: 'web',
     updates: null, // the service worker loads new versions by itself
-    push: webPush(),
+    push,
+    pushMissing: push ? undefined : webPushMissing(),
     async openExternal(url) {
       window.open(url, '_blank', 'noopener');
     },

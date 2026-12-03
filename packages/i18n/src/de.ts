@@ -658,6 +658,8 @@ export const de: Messages = {
   'notify.on': 'Benachrichtigungen für Online-Partien',
   'notify.enabled': 'Benachrichtigungen sind an.',
   'notify.notHere': 'Auf diesem Gerät gibt es keine Benachrichtigungen (nur in der Web-App und der Android-App).',
+  'notify.iosHomeScreen': 'Auf iPhone und iPad gibt es Benachrichtigungen nur, wenn du Rommé zum Home-Bildschirm hinzufügst (in Safari: Teilen → „Zum Home-Bildschirm“) und von dort öffnest. Danach kannst du sie hier einschalten.',
+  'notify.otherBrowser': 'Dieser Browser kann keine Benachrichtigungen von Webseiten empfangen (z. B. DuckDuckGo). Nutze dafür Chrome, Firefox, Edge oder Samsung Internet – oder die Android-App.',
   'notify.hintWebPush': 'Über den Push-Dienst deines Browsers (z. B. Google bei Chrome, Mozilla bei Firefox). Er erfährt nur, dass eine Nachricht kommt – der Inhalt ist verschlüsselt und enthält keine Karten.',
   'notify.hintUnifiedPush': 'Über UnifiedPush – ohne Google. Dafür brauchst du eine Verteiler-App wie ntfy (z. B. aus F-Droid). Die Nachrichten sind verschlüsselt und enthalten keine Karten.',
   'notify.kind.turn': 'Du bist am Zug',

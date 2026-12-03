@@ -27,11 +27,55 @@ const TONES: Record<AlertKind, [number, number][]> = {
 
 let ctx: AudioContext | null = null;
 
+const audioContextClass = () => (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
+
+/**
+ * Browsers only let audio start after the user touched the page (Chrome autoplay policy):
+ * a context created later, e.g. when the turn comes, stays "suspended" and silent. So the
+ * context is created on the first tap or key press and kept; after that, alerts can sound.
+ * Between alerts it is suspended again, so it does not hold the device's audio.
+ */
+function unlockOnFirstGesture(): void {
+  if (typeof document === 'undefined') return;
+  // The Android app plays alerts natively (RommeAlertPlugin): no Web Audio there, so it never
+  // holds the device's audio focus.
+  const native = () => (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
+  const go = () => {
+    if (native()) {
+      document.removeEventListener('pointerdown', go, true);
+      document.removeEventListener('keydown', go, true);
+      return;
+    }
+    const AC = audioContextClass();
+    if (!AC) return;
+    try {
+      ctx ??= new AC();
+      void ctx.resume().then(() => (pending ? undefined : ctx?.suspend()));
+    } catch {
+      return;
+    }
+    document.removeEventListener('pointerdown', go, true);
+    document.removeEventListener('keydown', go, true);
+  };
+  document.addEventListener('pointerdown', go, true);
+  document.addEventListener('keydown', go, true);
+}
+unlockOnFirstGesture();
+
+/** Alerts still sounding (the context is suspended again when the last one ended). */
+let pending = 0;
+
 function playTones(kind: AlertKind): void {
-  const AC = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
+  const AC = audioContextClass();
   if (!AC) return;
   ctx ??= new AC();
-  if (ctx.state === 'suspended') void ctx.resume();
+  pending++;
+  const total = TONES[kind].reduce((s, [, ms]) => s + ms, 0);
+  void ctx.resume();
+  setTimeout(() => {
+    pending--;
+    if (pending === 0) void ctx?.suspend();
+  }, total + 150);
   let t = ctx.currentTime;
   for (const [hz, ms] of TONES[kind]) {
     const dur = ms / 1000;

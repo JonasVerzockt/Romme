@@ -50,7 +50,8 @@
 {#if !app.account}
   <p class="hint">{app.t('live.needAccount')}</p>
 {:else if !push}
-  <p class="hint">{app.t('notify.notHere')}</p>
+  {@const missing = app.config.platform.pushMissing}
+  <p class="hint">{app.t(missing === 'ios-home-screen' ? 'notify.iosHomeScreen' : missing === 'browser' ? 'notify.otherBrowser' : 'notify.notHere')}</p>
 {:else}
   <label class="switch">
     <input type="checkbox" checked={!!app.pushEndpoint} disabled={busy} onchange={(e) => toggle((e.currentTarget as HTMLInputElement).checked)} />

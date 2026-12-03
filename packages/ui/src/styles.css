@@ -1565,7 +1565,9 @@ input[type='password'] {
 }
 .content.play .hand {
   container-type: inline-size;
-  padding-top: calc(var(--card-w) * 0.28);
+  /* Room for the drawn card, raised by a fifth of its height (the row scrolls sideways, so
+     anything above its padding would be cut off). */
+  padding-top: calc(var(--card-h) * 0.2 + 6px);
 }
 .content.play .hand:not(.open-hand) .pc + .pc {
   /* Spread the cards over the width; at most ~62 % covered, at least a small gap. */
@@ -1614,7 +1616,7 @@ input[type='password'] {
     height: calc(var(--card-h) * 0.69);
   }
   .content.play .hand {
-    padding-top: calc(var(--card-w) * 0.22);
+    padding-top: calc(var(--card-h) * 0.2 + 4px);
     padding-bottom: 2px;
   }
   .content.play .actions button {

@@ -45,6 +45,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Vibration for "your turn" and the timer warning (navigator.vibrate in the WebView). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only for scanning the QR code when joining a game (asked when the camera is used). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

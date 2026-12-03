@@ -113,6 +113,10 @@ export interface Platform {
   saveJsonFile(fileName: string, json: string): Promise<boolean>;
   /** Notifications; missing where not possible (Linux app). */
   push?: PlatformPush;
+  /** Why there is no `push` in this browser: iPhone/iPad outside the home screen, or a browser without Web Push. */
+  pushMissing?: 'ios-home-screen' | 'browser';
+  /** Native alert tone and vibration (Android app); otherwise the browser APIs are used. */
+  alert?(kind: AlertKind, opts: { vibrate: boolean; sound: boolean }): void;
 }
 
 export interface AppConfig {
@@ -742,7 +746,10 @@ export class AppState {
   /** "Your turn" or timer warning, as the settings allow. */
   notifyAlert(kind: AlertKind): void {
     if (this.alertSound) music.duck();
-    alertNow(kind, { vibrate: this.alertVibrate, sound: this.alertSound });
+    const opts = { vibrate: this.alertVibrate, sound: this.alertSound };
+    const native = this.config.platform.alert;
+    if (native) native(kind, opts);
+    else alertNow(kind, opts);
   }
 
   private async applyMusic(): Promise<void> {

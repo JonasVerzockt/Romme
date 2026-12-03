@@ -656,6 +656,8 @@ export const en = {
   'notify.on': 'Notifications for online games',
   'notify.enabled': 'Notifications are on.',
   'notify.notHere': 'No notifications on this device (only in the web app and the Android app).',
+  'notify.iosHomeScreen': 'On iPhone and iPad, notifications only work if you add Rommé to the Home Screen (in Safari: Share → “Add to Home Screen”) and open it from there. Then you can switch them on here.',
+  'notify.otherBrowser': 'This browser cannot receive notifications from websites (e.g. DuckDuckGo). Use Chrome, Firefox, Edge or Samsung Internet for that – or the Android app.',
   'notify.hintWebPush': 'Through your browser\'s push service (e.g. Google for Chrome, Mozilla for Firefox). It only learns that a message comes – the content is encrypted and holds no cards.',
   'notify.hintUnifiedPush': 'Through UnifiedPush – without Google. You need a distributor app such as ntfy (e.g. from F-Droid). Messages are encrypted and hold no cards.',
   'notify.kind.turn': 'Your turn',
