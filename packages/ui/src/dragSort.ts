@@ -4,6 +4,10 @@
  * - Touch/pen: hold still for a moment, then move (a quick swipe still scrolls the row).
  * - Keyboard: Alt + ←/→ on a focused card.
  * The click that ends a drag does not select the card.
+ *
+ * 4.0.1: Android cancels the pointer when it sees its own long press (about 0.5 s), while the
+ * finger still holds the card. A touch drag therefore ignores that cancel and follows the
+ * finger with touch events until it is lifted.
  */
 export interface DragSortOptions {
   /** Move the card at index `from` so that it ends up at index `to`. */
@@ -17,7 +21,7 @@ const EDGE_PX = 36;
 export function dragSort(node: HTMLElement, options: DragSortOptions) {
   let opts = options;
   let pending: { el: HTMLElement; index: number; x: number; y: number; id: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
-  let drag: { el: HTMLElement; index: number; startX: number; centers: number[]; target: number; id: number } | null = null;
+  let drag: { el: HTMLElement; index: number; startX: number; centers: number[]; target: number; id: number; touch: boolean } | null = null;
   let marker: HTMLElement | null = null;
   let scrollTimer: ReturnType<typeof setInterval> | null = null;
   let lastX = 0;
@@ -27,6 +31,7 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
   function start() {
     if (!pending) return;
     const { el, index, x, id } = pending;
+    const touch = pending.timer !== null;
     if (pending.timer) clearTimeout(pending.timer);
     pending = null;
     const all = items();
@@ -35,7 +40,7 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
       const r = e.getBoundingClientRect();
       return r.left + r.width / 2 + node.scrollLeft;
     });
-    drag = { el, index, startX: x + node.scrollLeft, centers, target: index, id };
+    drag = { el, index, startX: x + node.scrollLeft, centers, target: index, id, touch };
     try {
       el.setPointerCapture(id);
     } catch {
@@ -123,10 +128,24 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
   const up = (e: PointerEvent) => {
     if ((drag && e.pointerId === drag.id) || (pending && e.pointerId === pending.id)) stop(true);
   };
-  const cancel = () => stop(false);
-  // While dragging, the touch must not scroll the row (pointer events alone cannot stop that).
+  // A touch drag is not ended by a cancelled pointer (Android long press): the touch events end it.
+  const cancel = () => {
+    if (drag?.touch) return;
+    stop(false);
+  };
+  // While dragging, the touch must not scroll the row (pointer events alone cannot stop that);
+  // the touch events also move the card when the pointer was cancelled.
   const touchMove = (e: TouchEvent) => {
-    if (drag) e.preventDefault();
+    if (!drag) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    if (drag.touch && t) {
+      lastX = t.clientX;
+      update(t.clientX);
+    }
+  };
+  const touchEnd = (e: TouchEvent) => {
+    if (drag?.touch && e.touches.length === 0) stop(e.type === 'touchend');
   };
   const contextMenu = (e: Event) => {
     if (drag || pending) e.preventDefault();
@@ -149,6 +168,8 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
   node.addEventListener('pointercancel', cancel);
   node.addEventListener('lostpointercapture', cancel);
   node.addEventListener('touchmove', touchMove, { passive: false });
+  node.addEventListener('touchend', touchEnd);
+  node.addEventListener('touchcancel', touchEnd);
   node.addEventListener('contextmenu', contextMenu);
   node.addEventListener('keydown', key);
 
@@ -164,6 +185,8 @@ export function dragSort(node: HTMLElement, options: DragSortOptions) {
       node.removeEventListener('pointercancel', cancel);
       node.removeEventListener('lostpointercapture', cancel);
       node.removeEventListener('touchmove', touchMove);
+      node.removeEventListener('touchend', touchEnd);
+      node.removeEventListener('touchcancel', touchEnd);
       node.removeEventListener('contextmenu', contextMenu);
       node.removeEventListener('keydown', key);
     },

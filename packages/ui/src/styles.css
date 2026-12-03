@@ -1778,7 +1778,9 @@ input[type='password'] {
 /* Own hand order (3.6.0): dragging a card. */
 .content.play .hand .pc {
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-user-drag: none; /* 4.0.1: no native drag or long-press action on Android */
 }
 .hand .pc[aria-disabled='true'] {
   cursor: default;
