@@ -8,6 +8,7 @@ const KNOWN_ERRORS = new Set([
   'discard_pile_empty',
   'discard_draw_not_allowed',
   'joker_pickup_not_allowed',
+  'unknown_meld',
 ]);
 
 /** A readable "not allowed" message for a turn error code (unknown codes are shown as such). */

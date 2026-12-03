@@ -98,11 +98,29 @@
     if (e.code === 'rule_violation' && Array.isArray(e.detail)) {
       const reasons = (e.detail as play.Violation[]).map((v) => app.t(`violation.${v.code}` as MessageKey)).join('; ');
       message = { ok: false, text: app.t('play.wrongTurn', { reasons }) };
+    } else if (e.code === 'invalid_move' && typeof e.detail === 'string') {
+      // Say why, and start the turn afresh from the server's table (4.0.4).
+      message = { ok: false, text: `${turnErrorText(app, e.detail)} ${app.t('live.error.reloaded')}` };
+      staged = [];
+      selected = [];
+      mode = 'normal';
+      placement = null;
+      app.tableSend(id, { t: 'open', tableId: id });
     } else {
       message = { ok: false, text: app.t(`live.error.${e.code}` as MessageKey) };
     }
     app.liveError = null;
   });
+
+  /** Older servers do not send nextMeldNo: continue after the highest `m<n>` on the table. */
+  function nextMeldNoFrom(melds: play.Meld[]): number {
+    let n = 0;
+    for (const m of melds) {
+      const k = /^m(\d+)$/.exec(m.id);
+      if (k) n = Math.max(n, Number(k[1]));
+    }
+    return n + 1;
+  }
 
   /** A minimal local game around my own hand, to preview what I lay before sending it. */
   const previewGame = $derived.by((): play.PlayGame | null => {
@@ -126,7 +144,9 @@
         discardPile: [],
         hands: { [me]: [...g.hand] },
         melds: g.melds,
-        nextMeldNo: 1000,
+        // Must match the server: melds laid this turn are referenced by these ids
+        // (e.g. robber rummy rearranging them before discarding).
+        nextMeldNo: g.nextMeldNo ?? nextMeldNoFrom(g.melds),
         current: players.findIndex((p) => p.id === me),
         phase: 'play',
         turns: { [me]: 1 },

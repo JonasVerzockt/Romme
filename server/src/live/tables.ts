@@ -132,6 +132,8 @@ export interface PlayerView {
   melds: play.Meld[];
   discardTop: number | null;
   drawPileSize: number;
+  /** Number of the next meld the server creates (meld ids are `m<n>`), so previews match. */
+  nextMeldNo?: number;
   /** The card this player just drew (only during their own turn). */
   lastDrawn?: number | null;
   /** Points per round so far (by user id). */
@@ -877,6 +879,7 @@ function playerView(g: PlayGame, userId: string): PlayerView {
     melds: r.melds,
     discardTop: r.discardPile.at(-1) ?? null,
     drawPileSize: r.drawPile.length,
+    nextMeldNo: r.nextMeldNo,
     lastDrawn: r.phase === 'play' && g.players[r.current]?.id === userId ? (r.lastDrawn ?? null) : null,
     results,
     standings,

@@ -10,7 +10,7 @@
 import { APP_VERSION_HEADER, compareVersions, VERSION_PATTERN } from '@romme/api';
 
 export const MIN_APP_VERSION = '1.0.0';
-export const RECOMMENDED_APP_VERSION = '4.0.3';
+export const RECOMMENDED_APP_VERSION = '4.0.4';
 /**
  * Online play (socket) needs at least this app: 3.2.0 brought the ready check,
  * 3.3.0 leisurely tables, invitations and friends. Older apps keep account,

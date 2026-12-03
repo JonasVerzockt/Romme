@@ -65,6 +65,8 @@ export interface OnlineTable {
     melds: play.Meld[];
     discardTop: number | null;
     drawPileSize: number;
+    /** Number of the next meld the server creates (meld ids are `m<n>`). */
+    nextMeldNo?: number;
     /** The card this player just drew (only during their own turn). */
     lastDrawn?: number | null;
     results: { winnerId: string | null; points: Record<string, number> }[];

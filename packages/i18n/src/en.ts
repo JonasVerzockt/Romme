@@ -437,6 +437,8 @@ export const en = {
   'hint.targets': 'Combinations on the table with a blue frame: your selection fits there (appears once you tap cards).',
   'violation.joker_moved': 'a joker may not be moved and must keep its card',
   'turnError.table_cards_left': 'there are still cards on the workbench',
+  'turnError.unknown_meld': 'a combination on the table is no longer as shown on your device',
+  'live.error.reloaded': 'The table is being reloaded – please lay your turn again.',
   'stats.title': 'Statistics',
   'stats.period': 'Period',
   'stats.periodAll': 'all time',

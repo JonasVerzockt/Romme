@@ -439,6 +439,8 @@ export const de: Messages = {
   'hint.targets': 'Blau umrandete Kombinationen auf dem Tisch: dort passt deine Auswahl (erscheint, sobald du Karten antippst).',
   'violation.joker_moved': 'ein Joker darf nicht bewegt werden und muss seine Karte behalten',
   'turnError.table_cards_left': 'auf der Werkbank liegen noch Karten',
+  'turnError.unknown_meld': 'eine Kombination auf dem Tisch ist nicht mehr so wie bei dir angezeigt',
+  'live.error.reloaded': 'Der Tisch wird neu geladen – bitte lege deinen Zug noch einmal.',
   'stats.title': 'Statistik',
   'stats.period': 'Zeitraum',
   'stats.periodAll': 'immer',

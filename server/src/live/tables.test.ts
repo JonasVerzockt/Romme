@@ -147,6 +147,26 @@ describe('online tables (3.1)', () => {
     expect(m.view(t, 'anna').reviewUntil).toBeNull();
   });
 
+  it('a meld laid this turn can be changed in the same turn: preview ids match the server (4.0.4)', () => {
+    const { m, t } = started(['anna', 'ben']);
+    const p = current(t);
+    const run = [29, 30, 31];
+    const r = t.game!.round!;
+    for (const id of Object.keys(r.hands)) if (id !== p) r.hands[id] = r.hands[id]!.filter((c) => ![...run, 32, 0, 5].includes(c));
+    r.hands[p] = [...run, 32, 5, 0];
+    r.turns = Object.fromEntries(Object.keys(r.hands).map((id) => [id, 1]));
+    r.phase = 'play';
+    // The client builds its preview from what the server sends, as OnlineTable does.
+    const view = m.view(t, p).game!;
+    const preview: play.PlayGame = { ...t.game!, round: { ...r, melds: view.melds, nextMeldNo: view.nextMeldNo! } };
+    const meld: play.TurnAction = { type: 'meld', meld: { kind: 'run', cards: run } };
+    const laid = play.previewActions(preview, p, [meld]).melds.at(-1)!;
+    const actions: play.TurnAction[] = [meld, { type: 'layoff', layoff: { meldId: laid.id, cards: [32] } }];
+    expect(play.previewActions(preview, p, actions).violations).toEqual([]);
+    m.turn(t.id, p, { actions, discard: 5 }, T0);
+    expect(t.game!.round!.melds.find((x) => x.id === laid.id)!.cards).toHaveLength(4);
+  });
+
   it('quick messages: only known keys, at most 1 every 3 s and 10 per minute', () => {
     const { m, t, quick } = started(['anna', 'ben']);
     m.quick(t.id, 'anna', 'goodLuck', T0);
