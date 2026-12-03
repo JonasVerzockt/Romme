@@ -155,6 +155,25 @@ export interface RemoteBlocksTable {
   created_at: Generated<Date>;
 }
 
+export interface SyncKeysTable {
+  user_id: string;
+  salt: string;
+  iterations: number;
+  check_value: string;
+  created_at: Generated<Date>;
+}
+
+export interface SyncItemsTable {
+  user_id: string;
+  /** Keyed hash of the item's name (the server never sees which game it is). */
+  id: string;
+  /** bigint: pg returns it as text. */
+  seq: ColumnType<string, string | number, string | number>;
+  modified: ColumnType<string, string | number, string | number>;
+  deleted: boolean;
+  data: string;
+}
+
 export interface RemoteFollowsTable {
   user_id: string;
   /** "account-id@server" */
@@ -184,6 +203,8 @@ export interface Database {
   trusted_servers: TrustedServersTable;
   remote_blocks: RemoteBlocksTable;
   remote_follows: RemoteFollowsTable;
+  sync_keys: SyncKeysTable;
+  sync_items: SyncItemsTable;
 }
 
 export function createDb(databaseUrl: string): Kysely<Database> {

@@ -330,13 +330,20 @@ Umsetzung in Stufen: **3.5.0** – Grundlage (Schlüssel, `/.well-known/romme`, 
 
 Umgesetzt in **3.6.0**: signierte Endpunkte `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` meldet zusätzlich `protocolMax: 2`. In **3.6.1**: Einladungen von Freunden auf Partner-Servern kommen auch als Push (Antippen zeigt die Einladung zum Annehmen oder Ablehnen). Außerdem in 3.6.0: **Karten selbst sortieren** (ziehen, Modus „Eigene“, neue Karten rechts, Reihenfolge nur auf dem Gerät).
 
-#### Geplant: Geräte-Sync (nach 3.6.0, eigene Version)
+#### Geräte-Sync (umgesetzt in 3.7.0)
 
 | Thema | Entscheidung |
 |---|---|
 | Umfang | alles Lokale: Punktezähler-Spiele, lokale Partien nach Regeln, Einstellungen, lokale Statistik |
 | Weg | über das eigene Konto, **Ende-zu-Ende-verschlüsselt** (der Server kann die Daten nicht lesen, der Schlüssel liegt nur auf den Geräten) |
 | Konflikte | je Eintrag gewinnt der neueste Stand |
+| Schlüssel | eigene **Sync-Passphrase** (nicht das Login-Passwort): erstes Gerät wählt sie, jedes weitere gibt dieselbe ein; PBKDF2-HMAC-SHA256 mit 600.000 Iterationen (OWASP), AES-256-GCM, Kennungen per HMAC-SHA256 – alles mit der Web Crypto API, ohne neues Paket |
+| Ablauf | immer im Hintergrund, in beide Richtungen: nach jeder Änderung (2 s), beim Start, beim Zurückkehren in die App und jede Minute; zusätzlich Knopf „Jetzt synchronisieren“ |
+| Löschen | wird mit übertragen (Lösch-Markierung, das Neueste gewinnt) |
+| Passphrase vergessen | „Sync neu beginnen“: Daten auf dem Server werden gelöscht und vom Gerät neu hochgeladen; andere Geräte behalten ihre Daten und brauchen die neue Passphrase |
+| Nicht synchronisiert | Server-Adresse, Anmeldung, Push, Update-Prüfung, Hintergrundmusik (Download je Gerät), eigene Kartenreihenfolge |
+
+Umgesetzt in **3.7.0**: `GET/PUT/DELETE /api/v1/me/sync` (Passphrasen-Parameter), `GET/PUT /api/v1/me/sync/items` (verschlüsselte Einträge, je Konto höchstens 10.000); im Datenexport enthalten, mit dem Konto gelöscht.
 
 Hinweis zu 3.1: Laufende Tische lagen bis 3.2.0 nur im Arbeitsspeicher des Servers. Seit 3.3.0 (Schritt 3.4) werden alle Tische in der Datenbank gespeichert; ein Neustart oder Update beendet keine Partie mehr.
 

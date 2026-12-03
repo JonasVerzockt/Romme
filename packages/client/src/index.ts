@@ -13,6 +13,10 @@ import {
   ExportResponse,
   UploadGameResponse,
   RankingResponse,
+  SyncKeyInfo,
+  SyncPullResponse,
+  SyncPushResponse,
+  type SyncPushRequest,
   type GameSummaryInput,
   type ChangePasswordRequest,
   type DeleteAccountRequest,
@@ -220,6 +224,23 @@ export class RommeClient {
   }
   setNotifySettings(settings: Record<string, boolean>) {
     return this.request('PUT', '/me/notify', null, settings, true);
+  }
+  // ---- device sync (3.7.0) ----
+  syncKey() {
+    return this.request('GET', '/me/sync', SyncKeyInfo, undefined, true);
+  }
+  startSync(info: SyncKeyInfo) {
+    return this.request('PUT', '/me/sync', null, info, true);
+  }
+  resetSync() {
+    return this.request('DELETE', '/me/sync', null, undefined, true);
+  }
+  syncPull(salt: string, since: number) {
+    const q = new URLSearchParams({ salt, since: String(since) });
+    return this.request('GET', `/me/sync/items?${q}`, SyncPullResponse, undefined, true);
+  }
+  syncPush(body: SyncPushRequest) {
+    return this.request('PUT', '/me/sync/items', SyncPushResponse, body, true);
   }
   // ---- following (3.4) ----
   follows() {

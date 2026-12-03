@@ -7,6 +7,7 @@ import { ApiError, LiveConnection, RommeClient, type LiveServerMessage } from '@
 import { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
 import { fetchReleases, findUpdate, isCheckDue, type AvailableUpdate } from '@romme/updates';
 import type { Settings, Store, StoredAccount } from '@romme/storage';
+import { DeviceSync, SyncError, trackedStore, type SyncKind, type SyncStatus } from './sync';
 
 export type Screen =
   | { name: 'home' }
@@ -178,9 +179,48 @@ export class AppState {
   serverChosen = $state(false);
   account = $state.raw<StoredAccount | null>(null);
 
+  /** The device's store; changes are told to the device sync (3.7.0). */
+  readonly store: Store;
+  readonly sync: DeviceSync;
+  syncStatus = $state.raw<SyncStatus>({ on: false, busy: false, error: null, lastSync: null });
+
   constructor(readonly config: AppConfig) {
     this.lang = config.language;
     this.serverUrl = config.defaultServerUrl;
+    this.sync = new DeviceSync({
+      store: config.store,
+      client: () => (this.account ? this.client(this.account.serverUrl) : null),
+      account: () => (this.account ? { serverUrl: this.account.serverUrl, accountId: this.account.accountId } : null),
+      applied: (kinds) => this.reloadSynced(kinds),
+      status: (st) => (this.syncStatus = st),
+    });
+    this.store = trackedStore(config.store, (name) => this.sync.changed(name));
+  }
+
+  /** Turns the device sync on with the passphrase; returns an error key or null. */
+  async enableSync(passphrase: string, restart = false): Promise<string | null> {
+    try {
+      if (restart) await this.sync.restart(passphrase);
+      else await this.sync.enable(passphrase);
+      return null;
+    } catch (err) {
+      if (err instanceof SyncError) return err.message;
+      return this.errorText(err);
+    }
+  }
+
+  /** Items from another device arrived: show them. */
+  private async reloadSynced(kinds: Set<SyncKind>): Promise<void> {
+    if (kinds.has('games')) this.games = await this.store.listGames();
+    if (kinds.has('plays')) this.plays = await this.store.listPlays();
+    if (kinds.has('settings')) {
+      const s = await this.store.getSettings();
+      this.applySettings(s);
+      if (s.language && s.language !== this.lang && (s.language === 'de' || s.language === 'en')) {
+        this.lang = s.language;
+        if (typeof document !== 'undefined') document.documentElement.lang = s.language;
+      }
+    }
   }
 
   /** API client for the current server (with the token if signed in there). */
@@ -200,10 +240,10 @@ export class AppState {
   };
 
   private async updateSettings(patch: Partial<Settings>): Promise<void> {
-    const s = await this.config.store.getSettings();
+    const s = await this.store.getSettings();
     const next: Settings = { ...s, ...patch };
     for (const k of Object.keys(patch) as (keyof Settings)[]) if (patch[k] === undefined) delete next[k];
-    await this.config.store.saveSettings(next);
+    await this.store.saveSettings(next);
   }
 
   async setServerUrl(url: string): Promise<void> {
@@ -222,6 +262,10 @@ export class AppState {
       await this.disablePush().catch(() => {});
     }
     const signedIn = !this.account && !!account;
+    // Device sync belongs to the account: off when signing out or switching (3.7.0).
+    if (this.sync.on && (!account || account.accountId !== this.account?.accountId || account.serverUrl !== this.account?.serverUrl)) {
+      await this.sync.disable();
+    }
     if (!account || account.token !== this.account?.token) this.stopLive();
     this.account = account;
     await this.updateSettings({ account: account ?? undefined });
@@ -265,29 +309,41 @@ export class AppState {
   }
 
   async load(): Promise<void> {
-    this.games = await this.config.store.listGames();
-    this.plays = await this.config.store.listPlays();
-    const s = await this.config.store.getSettings();
+    this.games = await this.store.listGames();
+    this.plays = await this.store.listPlays();
+    const s = await this.store.getSettings();
+    this.applySettings(s);
+    this.pushEndpoint = s.pushEndpoint ?? null;
+    this.handOrders = s.handOrders ?? [];
+    if (s.serverUrl) this.serverUrl = s.serverUrl;
+    this.serverChosen = !!s.serverUrl;
+    if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
+    void this.refreshAccount().then(() => this.uploadFinishedGames());
+    void this.checkServer();
+    await this.sync.load();
+    if (this.sync.on) this.sync.startBackground();
+  }
+
+  /** The settings that may also come from another device (3.7.0). */
+  private applySettings(s: Settings) {
     this.cardColors = s.cardColors ?? 'classic';
     applyColorMode(this.cardColors);
     this.cardFaces = s.cardFaces ?? 'own';
     this.quickOff = s.quickOff ?? false;
     this.alertVibrate = s.alertVibrate ?? true;
     this.alertSound = s.alertSound ?? true;
+    const music = this.musicWaiting !== (s.musicWaiting ?? false) || this.musicBackground !== (s.musicBackground ?? false);
     this.musicWaiting = s.musicWaiting ?? false;
     this.musicBackground = s.musicBackground ?? false;
-    void this.applyMusic();
-    this.pushEndpoint = s.pushEndpoint ?? null;
+    if (music || !this.musicStarted) {
+      this.musicStarted = true;
+      void this.applyMusic();
+    }
     this.landscapeHintOff = s.landscapeHintOff ?? false;
     this.handSort = s.handSort ?? 'suit';
-    this.handOrders = s.handOrders ?? [];
-    if (s.serverUrl) this.serverUrl = s.serverUrl;
-    this.serverChosen = !!s.serverUrl;
-    if (s.account && new Date(s.account.expiresAt).getTime() > Date.now()) this.account = s.account;
     this.betaUpdates = s.betaUpdates ?? false;
-    void this.refreshAccount().then(() => this.uploadFinishedGames());
-    void this.checkServer();
   }
+  private musicStarted = false;
 
   /** Asks the chosen server which app versions it works with (quietly; offline is fine). */
   async checkServer(serverUrl = this.serverUrl): Promise<Compat | null> {
@@ -329,7 +385,7 @@ export class AppState {
   async checkForUpdates(force = false): Promise<'update' | 'current' | 'failed' | 'skipped'> {
     const updates = this.config.platform.updates;
     if (!updates) return 'skipped';
-    const s = await this.config.store.getSettings();
+    const s = await this.store.getSettings();
     if (!force && !isCheckDue(s.lastUpdateCheck)) return 'skipped';
     try {
       const releases = await fetchReleases();
@@ -364,7 +420,7 @@ export class AppState {
 
   async save(game: ScoreGame): Promise<void> {
     try {
-      await this.config.store.saveGame(game);
+      await this.store.saveGame(game);
       const others = this.games.filter((g) => g.id !== game.id);
       this.games = [game, ...others];
     } catch (e) {
@@ -749,7 +805,7 @@ export class AppState {
 
   async savePlay(game: play.PlayGame): Promise<void> {
     try {
-      await this.config.store.savePlay(game);
+      await this.store.savePlay(game);
       this.plays = [game, ...this.plays.filter((g) => g.id !== game.id)];
     } catch (e) {
       this.error = String(e);
@@ -758,7 +814,7 @@ export class AppState {
   }
 
   async removePlay(id: string): Promise<void> {
-    await this.config.store.deletePlay(id);
+    await this.store.deletePlay(id);
     this.plays = this.plays.filter((g) => g.id !== id);
   }
 
@@ -861,7 +917,7 @@ export class AppState {
   }
 
   async remove(id: string): Promise<void> {
-    await this.config.store.deleteGame(id);
+    await this.store.deleteGame(id);
     this.games = this.games.filter((g) => g.id !== id);
   }
 

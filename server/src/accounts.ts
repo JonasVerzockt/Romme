@@ -34,6 +34,7 @@ import {
 import { gameRoutes, loadSummaries } from './games';
 import { blockRoutes, blocksOf } from './blocks';
 import { followRoutes, followsOf } from './follows';
+import { syncExport, syncRoutes } from './sync';
 import { pushExport, pushRoutes } from './push';
 import { crossplayRoutes } from './crossplay';
 import { rankingExport, rankingRoutes } from './ranking';
@@ -293,10 +294,11 @@ export async function accountRoutes(
       blocks: await blocksOf(db, userId),
       follows: await followsOf(db, userId),
       notifications: await pushExport(db, userId),
+      sync: await syncExport(db, userId),
       notStored: [
         'email address',
         'IP addresses (only kept briefly in memory for rate limits)',
-        'score-keeper games (they stay on your device)',
+        'score-keeper games in readable form (they stay on your devices; with device sync only encrypted)',
       ],
     };
     return body;
@@ -342,6 +344,8 @@ export async function accountRoutes(
     federation,
   );
   await pushRoutes(app, db, authed);
+  // ---- device sync (3.7.0) ----
+  await syncRoutes(app, db, authed);
   // ---- crossplay (phase 3.6) ----
   await crossplayRoutes(app, db, authed, federation);
   await joinRoutes(app, db, authed, { preHandler: authenticate, ...limit(LIMITS.join) });

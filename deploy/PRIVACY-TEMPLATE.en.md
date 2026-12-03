@@ -32,11 +32,12 @@ This server provides accounts for the Rommé app. **Only** the following is stor
 | Online tables with the game state (from app 3.3.0) | games survive server restarts | until the game ends (finished tables are removed after 10 minutes) |
 | Crossplay (from app 3.5.0, only when switched on): partner servers (address, time); the server's key pair; blocked players of other servers (full id `id@server`); results of games on partner servers as above (players of other servers by `id@server`) | Playing at tables of other, trusted servers with your own account | partner servers until removed; results until the account is deleted |
 | Crossplay stage 2 (from app 3.6.0): following between you and players of other servers (full id `id@server`, display name, time, direction) | Friends across servers, online status and invitations | until unfollowing, blocking or deleting the account |
+| Device sync (from app 3.7.0, only when switched on): **end-to-end encrypted** items (score-keeper games, local games, settings) – for the server only an encrypted id, time of change, a deleted flag and unreadable content; plus salt and iteration count of the sync passphrase and an encrypted check value. The passphrase and the key never leave the devices | the same data on every device of the account | until the sync is started anew or the account is deleted |
 | Ping (response time to the server) in online games | shown to the other players at the table | not stored, only in memory during the connection |
 | "Left a game" timestamps (from a later version) | fairness flag (more than 6 times in 3 months) | [set a period] |
 
-**Not** stored: email addresses, real names, score-keeper games (they stay on the
-device). **IP addresses** are kept only briefly in memory to limit abuse through too
+**Not** stored: email addresses, real names, score-keeper games in readable form (they
+stay on the device; with device sync only encrypted). **IP addresses** are kept only briefly in memory to limit abuse through too
 many sign-in attempts (rate limiting) and are not written to logs.
 
 [If applicable: hosting provider / data centre and backups, e.g. "Backups are made

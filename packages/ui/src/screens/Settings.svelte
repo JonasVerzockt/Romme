@@ -1,5 +1,6 @@
 <script lang="ts">
   import NotifySettings from '../components/NotifySettings.svelte';
+  import SyncSettings from '../components/SyncSettings.svelte';
   import { normalizeServerUrl } from '@romme/client';
   import TopBar from '../components/TopBar.svelte';
   import { compareCompat } from '../compat';
@@ -152,6 +153,8 @@
       </details>
     {/if}
   </section>
+
+  <SyncSettings {app} />
 
   <section>
     <h2>{app.t('settings.cards')}</h2>

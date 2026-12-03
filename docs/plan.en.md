@@ -330,13 +330,20 @@ Built in stages: **3.5.0** – the foundation (keys, `/.well-known/romme`, pass,
 
 Implemented in **3.6.0**: signed endpoints `POST /federation/v1/lobby`, `follow`, `presence`, `invite`, `search-sync`, `search-claim`, `search-answer`, `search-result`; `/.well-known/romme` also reports `protocolMax: 2`. Also in 3.6.0: **sorting cards by hand** (drag, "own" mode, new cards on the right, order kept on the device only). In **3.6.1**: invitations from friends on partner servers also arrive as a push (tapping shows the invitation to accept or decline).
 
-#### Planned: device sync (after 3.6.0, own version)
+#### Device sync (implemented in 3.7.0)
 
 | Topic | Decision |
 |---|---|
 | Scope | everything local: score-keeper games, local rulebook games, settings, local statistics |
 | Way | through the own account, **end-to-end encrypted** (the server cannot read the data; the key stays on the devices) |
 | Conflicts | per entry, the newest version wins |
+| Key | own **sync passphrase** (not the login password): the first device chooses it, every further one enters the same; PBKDF2-HMAC-SHA256 with 600,000 iterations (OWASP), AES-256-GCM, ids via HMAC-SHA256 – all with the Web Crypto API, no new package |
+| Running | always in the background, both ways: after every change (2 s), at start-up, when coming back to the app and every minute; plus a "Sync now" button |
+| Deleting | is synced too (deleted flag, newest wins) |
+| Passphrase forgotten | "Start the sync anew": data on the server is deleted and uploaded again from the device; other devices keep their data and need the new passphrase |
+| Not synced | server address, sign-in, push, update check, background music (download per device), own card order |
+
+Implemented in **3.7.0**: `GET/PUT/DELETE /api/v1/me/sync` (passphrase parameters), `GET/PUT /api/v1/me/sync/items` (encrypted items, at most 10,000 per account); part of the data export, deleted with the account.
 
 Note on 3.1: until 3.2.0 running tables lived only in the server's memory. Since 3.3.0 (step 3.4) all tables are stored in the database; a restart or update no longer ends a game.
 

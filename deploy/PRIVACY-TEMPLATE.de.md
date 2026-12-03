@@ -33,11 +33,12 @@ Dieser Server stellt Konten für die Rommé-App bereit. Gespeichert werden **nur
 | Online-Tische mit Spielstand (ab App 3.3.0) | Partien überstehen Server-Neustarts | bis zum Ende der Partie (beendete Tische werden nach 10 Minuten entfernt) |
 | Crossplay (ab App 3.5.0, nur wenn eingeschaltet): Partnerserver (Adresse, Zeitpunkt); Schlüsselpaar des Servers; blockierte Spieler anderer Server (volle Kennung `id@server`); Ergebnisse von Partien auf Partnerservern wie oben (Mitspieler anderer Server über `id@server`) | Spielen an Tischen anderer, vertrauter Server mit dem eigenen Konto | Partnerserver bis zum Entfernen; Ergebnisse bis zur Löschung des Kontos |
 | Crossplay Stufe 2 (ab App 3.6.0): Folgen zwischen dir und Spielern anderer Server (volle Kennung `id@server`, Anzeigename, Zeitpunkt, Richtung) | Freunde über Server hinweg, Online-Status und Einladungen | bis zum Entfolgen, Blockieren oder zur Löschung des Kontos |
+| Geräte-Sync (ab App 3.7.0, nur wenn eingeschaltet): **Ende-zu-Ende-verschlüsselte** Einträge (Zähler-Spiele, lokale Partien, Einstellungen) – für den Server nur eine verschlüsselte Kennung, Änderungszeitpunkt, Lösch-Markierung und unlesbarer Inhalt; dazu Salt und Iterationszahl der Sync-Passphrase und ein verschlüsselter Prüfwert. Die Passphrase und der Schlüssel verlassen die Geräte nie | gleiche Daten auf allen Geräten des Kontos | bis zum Neubeginn des Syncs oder zur Löschung des Kontos |
 | Ping (Antwortzeit zum Server) in Online-Partien | Anzeige für die Mitspieler am Tisch | nicht gespeichert, nur im Arbeitsspeicher während der Verbindung |
 | Zeitstempel „Spiel verlassen“ (ab einer späteren Version) | Fairness-Markierung (mehr als 6 Mal in 3 Monaten) | [Dauer festlegen] |
 
 **Nicht** gespeichert werden: E-Mail-Adressen, Klarnamen, Partien des Punktezählers
-(sie bleiben auf dem Gerät). **IP-Adressen** werden nur kurzzeitig im Arbeitsspeicher
+in lesbarer Form (sie bleiben auf dem Gerät; mit Geräte-Sync nur verschlüsselt). **IP-Adressen** werden nur kurzzeitig im Arbeitsspeicher
 gehalten, um Missbrauch durch zu viele Anmeldeversuche zu begrenzen (Rate-Limit),
 und nicht in Protokolle geschrieben.
 

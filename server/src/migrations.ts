@@ -305,4 +305,39 @@ export const migrations: Record<string, Migration> = {
       await db.schema.dropTable('remote_follows').execute();
     },
   },
+  '0011_device_sync': {
+    // Device sync (3.7.0): end-to-end encrypted items of an account. The server only keeps opaque
+    // data: the item id is a keyed hash, the content AES-GCM ciphertext made on the devices.
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('sync_keys')
+        .addColumn('user_id', 'text', (c) => c.primaryKey().references('users.id').onDelete('cascade'))
+        // Random salt of the passphrase; also tells devices whether the sync was started anew.
+        .addColumn('salt', 'text', (c) => c.notNull())
+        .addColumn('iterations', 'integer', (c) => c.notNull())
+        // A known text encrypted with the key: devices check the passphrase with it.
+        .addColumn('check_value', 'text', (c) => c.notNull())
+        .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
+        .execute();
+      await sql`create sequence sync_seq`.execute(db);
+      await db.schema
+        .createTable('sync_items')
+        .addColumn('user_id', 'text', (c) => c.notNull().references('users.id').onDelete('cascade'))
+        .addColumn('id', 'text', (c) => c.notNull())
+        // Order of changes on this server (devices ask for everything after the last one they saw).
+        .addColumn('seq', 'bigint', (c) => c.notNull())
+        // Time of the change on the device (ms); the newest change wins.
+        .addColumn('modified', 'bigint', (c) => c.notNull())
+        .addColumn('deleted', 'boolean', (c) => c.notNull())
+        .addColumn('data', 'text', (c) => c.notNull())
+        .addPrimaryKeyConstraint('sync_items_pk', ['user_id', 'id'])
+        .execute();
+      await db.schema.createIndex('sync_items_user_seq').on('sync_items').columns(['user_id', 'seq']).execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.dropTable('sync_items').execute();
+      await sql`drop sequence sync_seq`.execute(db);
+      await db.schema.dropTable('sync_keys').execute();
+    },
+  },
 };

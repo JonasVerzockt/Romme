@@ -269,6 +269,9 @@ export type ErrorCode =
   | 'not_trusted'
   | 'crossplay_off'
   | 'server_unreachable'
+  | 'sync_exists'
+  | 'sync_reset'
+  | 'sync_full'
   | 'unauthorized'
   | 'rate_limited'
   | 'internal_error';
@@ -317,6 +320,8 @@ export const ExportResponse = z.object({
   follows: z.unknown().optional(),
   /** Notification settings and push subscriptions (from 3.3.0). */
   notifications: z.unknown().optional(),
+  /** Device sync (from 3.7.0): only encrypted data – readable with the sync passphrase only. */
+  sync: z.unknown().optional(),
   notStored: z.array(z.string()),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;
@@ -625,3 +630,60 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('pong'), id: z.number().int().min(0) }),
 ]);
 export type LiveClientMessage = z.infer<typeof LiveClientMessage>;
+
+// ---------------------------------------------------------------------------
+// Device sync (3.7.0): end-to-end encrypted, the server only stores opaque data
+// ---------------------------------------------------------------------------
+
+/** PBKDF2 iterations the app uses (OWASP: 600,000 for PBKDF2-HMAC-SHA256). */
+export const SYNC_ITERATIONS = 600_000;
+/** Items per account at most (games, rulebook games, settings, deleted marks). */
+export const MAX_SYNC_ITEMS = 10_000;
+/** Size of one encrypted item at most (base64 text). */
+export const MAX_SYNC_DATA = 1_000_000;
+/** Items per upload at most. */
+export const MAX_SYNC_BATCH = 100;
+
+const B64 = z.string().regex(/^[A-Za-z0-9+/=_-]*$/);
+const SyncSalt = B64.min(16).max(64);
+
+/** The passphrase parameters (no secret): salt, iterations and an encrypted check value. */
+export const SyncKeyInfo = z.object({
+  salt: SyncSalt,
+  iterations: z.number().int().min(1).max(10_000_000),
+  check: B64.min(16).max(512),
+});
+export type SyncKeyInfo = z.infer<typeof SyncKeyInfo>;
+
+export const SyncItem = z.object({
+  /** Keyed hash of the item name (base64url). */
+  id: B64.min(16).max(64),
+  /** Time of the change on the device (ms since 1970); the newest change wins. */
+  modified: z.number().int().min(0).max(8_640_000_000_000_000),
+  deleted: z.boolean(),
+  /** AES-GCM ciphertext (base64). */
+  data: B64.max(MAX_SYNC_DATA),
+});
+export type SyncItem = z.infer<typeof SyncItem>;
+
+export const SyncPushRequest = z.object({
+  /** The salt the device knows: if the sync was started anew meanwhile, the server refuses. */
+  salt: SyncSalt,
+  items: z.array(SyncItem).max(MAX_SYNC_BATCH),
+});
+export type SyncPushRequest = z.input<typeof SyncPushRequest>;
+
+export const SyncPushResponse = z.object({
+  accepted: z.array(z.string()),
+  /** Items where the server holds a newer change (the device takes these). */
+  newer: z.array(SyncItem.extend({ seq: z.number() })),
+});
+export type SyncPushResponse = z.infer<typeof SyncPushResponse>;
+
+export const SyncPullResponse = z.object({
+  items: z.array(SyncItem.extend({ seq: z.number() })),
+  /** Highest seq in this answer (or the one asked for). */
+  next: z.number(),
+  more: z.boolean(),
+});
+export type SyncPullResponse = z.infer<typeof SyncPullResponse>;
