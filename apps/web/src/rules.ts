@@ -2,6 +2,10 @@ import { Marked } from 'marked';
 import type { Language } from '@romme/i18n';
 import rulesDe from '../../../docs/regeln.md?raw';
 import rulesEn from '../../../docs/rules.en.md?raw';
+import rulesEs from '../../../docs/rules.es.md?raw';
+import rulesFr from '../../../docs/rules.fr.md?raw';
+import rulesIt from '../../../docs/rules.it.md?raw';
+import rulesUk from '../../../docs/rules.uk.md?raw';
 
 /**
  * The rulebook is bundled from docs/ so the app always shows
@@ -26,8 +30,13 @@ function stripHeader(md: string): string {
 }
 
 export function rulesHtml(): Record<Language, string> {
+  const html = (md: string) => marked.parse(stripHeader(md), { async: false });
   return {
-    de: marked.parse(stripHeader(rulesDe), { async: false }),
-    en: marked.parse(stripHeader(rulesEn), { async: false }),
+    de: html(rulesDe),
+    en: html(rulesEn),
+    es: html(rulesEs),
+    fr: html(rulesFr),
+    it: html(rulesIt),
+    uk: html(rulesUk),
   };
 }

@@ -96,6 +96,38 @@ h2 {
   margin: 0.2rem 0 0;
   color: var(--muted);
 }
+/* 4.1.0: half rainbow flag, half Ukrainian flag – support for LGBTQ+ people and Ukraine. */
+.support-accent {
+  display: flex;
+  height: 12px;
+  margin: 0.8rem auto 0;
+  width: 100%;
+  max-width: 14rem;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.support-accent span {
+  flex: 1;
+}
+.mini-flag {
+  display: inline-block;
+  width: 1.2em;
+  height: 0.8em;
+  border-radius: 2px;
+  vertical-align: -0.05em;
+}
+.support-accent .rainbow,
+.mini-flag.rainbow {
+  background: linear-gradient(#e40303 0 16.67%, #ff8c00 0 33.33%, #ffed00 0 50%, #008026 0 66.67%, #004cff 0 83.33%, #732982 0);
+}
+.support-accent .ukraine,
+.mini-flag.ukraine {
+  background: linear-gradient(#0057b7 0 50%, #ffd700 0);
+}
+.support-line {
+  margin-top: 1.5rem;
+  text-align: center;
+}
 
 .topbar {
   position: sticky;
@@ -143,7 +175,8 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
@@ -193,7 +226,8 @@ input:focus-visible {
 }
 
 input[type='text'],
-input[type='number'] {
+input[type='number'],
+select.lang-select {
   font: inherit;
   min-height: var(--tap);
   padding: 0 0.8rem;

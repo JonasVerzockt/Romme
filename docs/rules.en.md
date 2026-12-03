@@ -161,7 +161,7 @@ Each option can be toggled individually.
 - Cards taken from the table must go **back onto the table in the same turn** – into new or existing combinations. Taking them into the hand is not allowed.
 - At the end of the turn **every combination on the table must be valid**. A combination may also be **dissolved completely** if all its cards end up in other combinations.
 - Examples: splitting a run (3-4-5-6-7-8 → 3-4-5 and 6-7-8), taking end cards of a run as long as 3 connected cards remain, taking one card from a set of 4.
-- A **joker is not moved**: it may not be taken from the table or moved into another combination, and it **keeps its card**. Cards around it may be rearranged as long as it still represents the same card afterwards (e.g. 5♥ 6♥ J 8♥ 9♥ 10♥ with J = 7♥ → 5♥ 6♥ J and 8♥ 9♥ 10♥). It only leaves the table by being swapped (6.3).
+- A **joker is not moved**: it may not be taken from the table or moved into another combination, and it **keeps its card**. Cards around it may be rearranged as long as it still represents the same card afterwards (e.g. 5♥ 6♥ ★ 8♥ 9♥ 10♥ with ★ = 7♥ → 5♥ 6♥ ★ and 8♥ 9♥ 10♥). It only leaves the table by being swapped (6.3).
 - Newly formed combinations belong to the player who builds them; changed ones keep their owner.
 - A player who **goes out** this way wins the round as usual – as long as one card remains to discard.
 

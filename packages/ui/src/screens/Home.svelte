@@ -1,12 +1,12 @@
 <script lang="ts">
   import { currentRoundIndex, isFinished, type ScoreGame } from '@romme/core';
-  import { LANGUAGES, type Language } from '@romme/i18n';
+  import { LANGUAGES, resolveLanguage, type Language, type LanguageChoice } from '@romme/i18n';
   import CompatBanner from '../components/CompatBanner.svelte';
   import Confirm from '../components/Confirm.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
   import PublicServerList from '../components/PublicServerList.svelte';
   import UpdateActions from '../components/UpdateActions.svelte';
-  import type { AppState } from '../state.svelte';
+  import { systemLanguages, type AppState } from '../state.svelte';
 
   let { app }: { app: AppState } = $props();
   let toDelete = $state<ScoreGame | null>(null);
@@ -25,6 +25,7 @@
 <header class="hero">
   <h1>{app.t('app.title')}</h1>
   <p>{app.t('app.subtitle')}</p>
+  <div class="support-accent" role="img" aria-label={app.t('support.accent')}><span class="rainbow"></span><span class="ukraine"></span></div>
 </header>
 
 <main class="content">
@@ -135,17 +136,28 @@
 
   <section>
     <h2>{app.t('home.language')}</h2>
-    <div class="segmented" role="radiogroup" aria-label={app.t('home.language')}>
+    <select
+      class="lang-select"
+      aria-label={app.t('home.language')}
+      value={app.langChoice}
+      onchange={(e) => app.setLanguage((e.currentTarget as HTMLSelectElement).value as LanguageChoice)}
+    >
+      <option value="auto">{app.t('home.languageAuto', { name: LANGUAGES[resolveLanguage('auto', systemLanguages())].name })}</option>
       {#each langs as [code, info] (code)}
-        <button
-          role="radio"
-          aria-checked={app.lang === code}
-          class:active={app.lang === code}
-          onclick={() => app.setLanguage(code)}>{info.name}</button
-        >
+        <option value={code}>{info.draft ? app.t('home.languageDraft', { name: info.name }) : info.name}</option>
       {/each}
-    </div>
+    </select>
+    {#if LANGUAGES[app.lang].draft}
+      <p class="muted">{app.t('home.draftNote')}</p>
+    {/if}
   </section>
+
+  <p class="muted support-line">
+    <button class="link" onclick={() => app.go({ name: 'about' })}
+      ><span class="mini-flag ukraine" aria-hidden="true"></span> {app.t('support.ukraine')} ·
+      <span class="mini-flag rainbow" aria-hidden="true"></span> {app.t('support.everyone')}</button
+    >
+  </p>
 </main>
 
 {#if toDelete}

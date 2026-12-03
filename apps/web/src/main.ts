@@ -1,4 +1,4 @@
-import { detectLanguage, isLanguage } from '@romme/i18n';
+import { isLanguageChoice, resolveLanguage } from '@romme/i18n';
 import { createDefaultStore } from '@romme/storage';
 import { startApp } from '@romme/ui';
 import { createPlatform, setupPlatform } from './platform';
@@ -39,12 +39,23 @@ function registerServiceWorker(onUpdate: () => void) {
   void navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+/** Hides the start screen once the app is ready, after at least 1.2 s so it can be seen. */
+const splashShown = Date.now();
+function hideSplash(): void {
+  const el = document.getElementById('splash');
+  if (!el) return;
+  setTimeout(() => {
+    el.classList.add('gone');
+    setTimeout(() => el.remove(), 450);
+  }, Math.max(0, 1200 - (Date.now() - splashShown)));
+}
+
 async function main() {
   const { store, persistent } = await createDefaultStore();
   const settings = await store.getSettings();
-  const language = isLanguage(settings.language)
-    ? settings.language
-    : detectLanguage(navigator.languages ?? [navigator.language]);
+  // 4.1.0: no stored choice (or 'auto') follows the device language, else English.
+  const languageChoice = isLanguageChoice(settings.language) ? settings.language : 'auto';
+  const language = resolveLanguage(languageChoice, navigator.languages ?? [navigator.language]);
 
   const platform = await createPlatform();
   const ownServer = platform.kind === 'web' ? await sameOriginServer() : null;
@@ -56,11 +67,13 @@ async function main() {
     version: VERSION,
     sourceUrl: SOURCE_URL,
     language,
+    languageChoice,
     // Build-time override, e.g. VITE_ROMME_SERVER_URL=https://romme.example.de:7843
     defaultServerUrl: ownServer ?? import.meta.env.VITE_ROMME_SERVER_URL ?? DEFAULT_SERVER_URL,
     platform,
   });
   await setupPlatform(state);
+  hideSplash();
   // Opened from a scanned join QR code (…/?join=CODE): go straight to joining.
   const params = new URLSearchParams(location.search);
   const join = params.get('join');

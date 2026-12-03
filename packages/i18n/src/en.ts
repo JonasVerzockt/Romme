@@ -18,6 +18,15 @@ export const en = {
   'home.noGames': 'No saved games yet.',
   'home.rules': 'Rulebook',
   'home.language': 'Language',
+  'home.languageAuto': 'Automatic ({name})',
+  'home.languageDraft': '{name} (draft)',
+  'home.draftNote': 'This translation is a draft and has not yet been checked by native speakers. Improvements are welcome on GitHub.',
+  'support.accent': 'Rainbow flag and flag of Ukraine',
+  'support.ukraine': 'We stand with Ukraine',
+  'support.everyone': 'Everyone is welcome here',
+  'support.title': 'What we stand for',
+  'support.ukraineText': 'We stand with Ukraine against the Russian war of aggression. If you want to help: UNITED24 is the official fundraising platform of Ukraine.',
+  'support.everyoneText': 'Rommé is for everyone – no matter whom you love or what your gender is. We support the rights of LGBTQ+ people worldwide. Learn more at ILGA World, the worldwide association for their human rights.',
   'home.about': 'About',
   'home.round': 'Round {current} of {total}',
   'home.finished': 'Finished',
@@ -107,6 +116,7 @@ export const en = {
   'result.home': 'Home',
 
   'rules.title': 'Rulebook',
+  'rules.draftNote': 'This translation of the rulebook is a draft. If in doubt, the German version applies.',
 
   'about.title': 'About',
   'about.text':

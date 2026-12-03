@@ -20,6 +20,15 @@ export const de: Messages = {
   'home.noGames': 'Noch keine gespeicherten Spiele.',
   'home.rules': 'Regelwerk',
   'home.language': 'Sprache',
+  'home.languageAuto': 'Automatisch ({name})',
+  'home.languageDraft': '{name} (Entwurf)',
+  'home.draftNote': 'Diese Übersetzung ist ein Entwurf und wurde noch nicht von Muttersprachlern geprüft. Verbesserungen sind auf GitHub willkommen.',
+  'support.accent': 'Regenbogenflagge und Flagge der Ukraine',
+  'support.ukraine': 'Wir stehen an der Seite der Ukraine',
+  'support.everyone': 'Hier sind alle willkommen',
+  'support.title': 'Wofür wir stehen',
+  'support.ukraineText': 'Wir stehen an der Seite der Ukraine gegen den russischen Angriffskrieg. Wer helfen möchte: UNITED24 ist die offizielle Spendenplattform der Ukraine.',
+  'support.everyoneText': 'Rommé ist für alle da – egal, wen man liebt oder welches Geschlecht man hat. Wir setzen uns für die Rechte von LGBTQ+-Menschen weltweit ein. Mehr dazu bei ILGA World, dem weltweiten Verband für ihre Menschenrechte.',
   'home.about': 'Über',
   'home.round': 'Runde {current} von {total}',
   'home.finished': 'Beendet',
@@ -109,6 +118,7 @@ export const de: Messages = {
   'result.home': 'Startseite',
 
   'rules.title': 'Regelwerk',
+  'rules.draftNote': 'Diese Übersetzung des Regelwerks ist ein Entwurf. Im Zweifel gilt die deutsche Fassung.',
 
   'about.title': 'Über',
   'about.text':

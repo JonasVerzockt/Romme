@@ -1,15 +1,24 @@
 import { de } from './de';
 import { en, type MessageKey, type Messages } from './en';
+import { es } from './es';
+import { fr } from './fr';
+import { it } from './it';
+import { uk } from './uk';
 
 export type { MessageKey, Messages };
 
 /**
- * Available languages. More languages are added later by adding one
- * dictionary file and one entry here.
+ * Available languages, by their own name. A new language is one dictionary
+ * file, one entry here and (optionally) docs/rules.<code>.md.
+ * `draft`: machine-made translation nobody fluent has checked yet (4.1.0).
  */
 export const LANGUAGES = {
-  de: { name: 'Deutsch', messages: de },
-  en: { name: 'English', messages: en as Messages },
+  de: { name: 'Deutsch', messages: de, draft: false },
+  en: { name: 'English', messages: en as Messages, draft: false },
+  es: { name: 'Español', messages: es, draft: true },
+  fr: { name: 'Français', messages: fr, draft: true },
+  it: { name: 'Italiano', messages: it, draft: true },
+  uk: { name: 'Українська', messages: uk, draft: true },
 } as const;
 
 export type Language = keyof typeof LANGUAGES;
@@ -17,6 +26,18 @@ export const DEFAULT_LANGUAGE: Language = 'en';
 
 export function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && value in LANGUAGES;
+}
+
+/** What the user picked: a language, or 'auto' = follow the device (the default since 4.1.0). */
+export type LanguageChoice = Language | 'auto';
+
+export function isLanguageChoice(value: unknown): value is LanguageChoice {
+  return value === 'auto' || isLanguage(value);
+}
+
+/** The language to show for a stored choice: a picked language, else the device's, else English. */
+export function resolveLanguage(choice: unknown, preferred: readonly string[]): Language {
+  return isLanguage(choice) ? choice : detectLanguage(preferred);
 }
 
 /** Picks the first supported language from a list such as navigator.languages. */

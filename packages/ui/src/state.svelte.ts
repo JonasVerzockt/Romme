@@ -2,7 +2,7 @@ import { alert as alertNow, type AlertKind } from './alerts';
 import { arrangeHand, moveCard, rememberOrder, type HandOrder, type HandSort } from './handOrder';
 import { deleteMusic, downloadMusic, fetchManifest, music, storedManifest, type MusicTrack } from './music';
 import { play, type RoundDef, type ScoreGame } from '@romme/core';
-import { translate, type Language, type MessageKey, type Params } from '@romme/i18n';
+import { isLanguageChoice, resolveLanguage, translate, type Language, type LanguageChoice, type MessageKey, type Params } from '@romme/i18n';
 import { ApiError, LiveConnection, RommeClient, type LiveServerMessage } from '@romme/client';
 import { compareCompat, MIN_SERVER_VERSION, type Compat } from './compat';
 import { fetchReleases, findUpdate, isCheckDue, type AvailableUpdate } from '@romme/updates';
@@ -136,6 +136,8 @@ export interface AppConfig {
   version: string;
   sourceUrl: string;
   language: Language;
+  /** What the user picked; 'auto' follows the device's language (4.1.0). */
+  languageChoice?: LanguageChoice;
   /** Server address used when the user has not chosen one (may be empty). */
   defaultServerUrl: string;
   platform: Platform;
@@ -148,6 +150,12 @@ function applyColorMode(colors: 'classic' | 'four') {
   else delete document.documentElement.dataset.cvd;
 }
 
+/** The device's preferred languages (browser, Android WebView, desktop WebView). */
+export function systemLanguages(): readonly string[] {
+  if (typeof navigator === 'undefined') return [];
+  return navigator.languages?.length ? navigator.languages : navigator.language ? [navigator.language] : [];
+}
+
 function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -156,6 +164,8 @@ function newId(): string {
 /** Central UI state. Screens get it via props; no global singletons. */
 export class AppState {
   lang = $state<Language>('en');
+  /** 'auto' (device language, else English) or a language the user picked. */
+  langChoice = $state<LanguageChoice>('auto');
   stack = $state.raw<Screen[]>([{ name: 'home' }]);
   games = $state.raw<ScoreGame[]>([]);
   /** Games played by the rulebook (phase 2). */
@@ -192,6 +202,13 @@ export class AppState {
 
   constructor(readonly config: AppConfig) {
     this.lang = config.language;
+    this.langChoice = config.languageChoice ?? 'auto';
+    // The device language changed while the app runs: follow it when set to automatic.
+    if (typeof window !== 'undefined') {
+      window.addEventListener('languagechange', () => {
+        if (this.langChoice === 'auto') this.showLanguage(resolveLanguage('auto', systemLanguages()));
+      });
+    }
     this.serverUrl = config.defaultServerUrl;
     this.sync = new DeviceSync({
       store: config.store,
@@ -222,9 +239,11 @@ export class AppState {
     if (kinds.has('settings')) {
       const s = await this.store.getSettings();
       this.applySettings(s);
-      if (s.language && s.language !== this.lang && (s.language === 'de' || s.language === 'en')) {
-        this.lang = s.language;
-        if (typeof document !== 'undefined') document.documentElement.lang = s.language;
+      // The choice travels, not the detected language: 'auto' stays automatic on each device.
+      const choice: LanguageChoice = isLanguageChoice(s.language) ? s.language : 'auto';
+      if (choice !== this.langChoice) {
+        this.langChoice = choice;
+        this.showLanguage(resolveLanguage(choice, systemLanguages()));
       }
     }
   }
@@ -956,9 +975,14 @@ export class AppState {
     this.games = this.games.filter((g) => g.id !== id);
   }
 
-  async setLanguage(lang: Language): Promise<void> {
+  async setLanguage(choice: LanguageChoice): Promise<void> {
+    this.langChoice = choice;
+    this.showLanguage(resolveLanguage(choice, systemLanguages()));
+    await this.updateSettings({ language: choice });
+  }
+
+  private showLanguage(lang: Language): void {
     this.lang = lang;
-    document.documentElement.lang = lang;
-    await this.updateSettings({ language: lang });
+    if (typeof document !== 'undefined') document.documentElement.lang = lang;
   }
 }
