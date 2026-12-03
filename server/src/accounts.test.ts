@@ -322,7 +322,7 @@ describe.skipIf(!TEST_DB)('accounts with database', () => {
 
     // 3.8.0: a game against a computer opponent is marked and can be filtered.
     const vsBot = summary('g6', 1, '2026-11-03T10:00:00Z');
-    vsBot.players[1] = { accountId: null, guest: null, place: 2, total: 20, left: false, bot: 'hard' } as (typeof vsBot.players)[number];
+    vsBot.players[1] = { accountId: null, guest: null, place: 2, total: 20, left: false, bot: 'hard' } as unknown as (typeof vsBot.players)[number];
     expect((await up(vsBot)).statusCode).toBe(201);
     expect((await up({ ...summary('g7', 1), players: [vsBot.players[0], { ...vsBot.players[1], bot: 'genius' }] })).statusCode).toBe(400);
     const games = async (o: string) => (await get(`/me/stats?opponents=${o}`, r.session.token)).json().stats.games;
