@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.25 · App: 4.1.0 (stable, on `main`) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.25 · App: 4.1.1 (stable, on `main`) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -44,7 +44,7 @@
 - Running total, ranking with shared places on ties, winner after the last round.
 - Correct past rounds; game state is saved locally automatically.
 - **Rulebook in the app** (content of rules.en.md, in all app languages).
-- Languages: **German and English**; from **4.1.0** also **French, Spanish, Italian and Ukrainian** as drafts (texts and rulebook). Portuguese, Polish, Dutch (4.1.1) and Turkish, Russian and Esperanto (4.1.2) follow in stages.
+- Languages: **German and English**; as drafts (texts and rulebook) from **4.1.0** also **French, Spanish, Italian and Ukrainian**, from **4.1.1** **Portuguese, Polish, Dutch, Turkish, Russian and Esperanto** – 12 languages in all.
 - **Language choice (from 4.1.0):** the default is “Automatic”: the first supported language of the device or browser, else English; if the device language changes, the app follows. A language picked by hand stays. Device sync carries the choice (“Automatic” stays automatic). Drafts are marked in the list; for the rulebook the German version applies if in doubt. Picture cards show B/D/K only in German, J/Q/K otherwise.
 - **Where we stand (from 4.1.0):** the start screen, the top of the home screen (half rainbow flag, half Ukrainian flag), a line on the home screen and a section under “About” show support for Ukraine and for LGBTQ+ people worldwide, with links to UNITED24 (official fundraising platform of Ukraine, u24.gov.ua) and ILGA World (worldwide association, ilga.org).
   Further translations are AI-made and **must be reviewed by native speakers**.

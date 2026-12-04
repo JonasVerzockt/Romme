@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.25 · App: 4.1.0 (stabil, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
+> Status: Entwurf v0.25 · App: 4.1.1 (stabil, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -44,7 +44,7 @@
 - Laufende Gesamtsumme, Rangliste mit geteilten Plätzen bei Gleichstand, Sieger nach der letzten Runde.
 - Runden nachträglich korrigieren; Spielstand wird automatisch lokal gespeichert.
 - **Regelwerk in der App** lesbar (Inhalt von regeln.md, in allen App-Sprachen).
-- Sprachen: **Deutsch und Englisch**; ab **4.1.0** als Entwurf auch **Französisch, Spanisch, Italienisch und Ukrainisch** (Texte und Regelwerk). In Etappen folgen Portugiesisch, Polnisch, Niederländisch (4.1.1) sowie Türkisch, Russisch und Esperanto (4.1.2).
+- Sprachen: **Deutsch und Englisch**; als Entwurf (Texte und Regelwerk) ab **4.1.0** auch **Französisch, Spanisch, Italienisch und Ukrainisch**, ab **4.1.1** **Portugiesisch, Polnisch, Niederländisch, Türkisch, Russisch und Esperanto** – zusammen 12 Sprachen.
 - **Sprachwahl (ab 4.1.0):** Standard ist „Automatisch“: die erste unterstützte Sprache des Geräts bzw. Browsers, sonst Englisch; ändert sich die Gerätesprache, folgt die App. Wer selbst eine Sprache wählt, behält sie. Die Geräte-Synchronisierung überträgt die Wahl („Automatisch“ bleibt automatisch). Entwürfe sind in der Auswahl markiert; beim Regelwerk gilt im Zweifel die deutsche Fassung. Bildkarten tragen nur auf Deutsch B/D/K, sonst J/Q/K.
 - **Haltung (ab 4.1.0):** Startbildschirm, Kopf der Startseite (halb Regenbogen-, halb Ukraine-Flagge), eine Zeile auf der Startseite und ein Abschnitt unter „Über“ zeigen Unterstützung für die Ukraine und für LGBTQ+-Menschen weltweit, mit Links zu UNITED24 (offizielle Spendenplattform der Ukraine, u24.gov.ua) und ILGA World (weltweiter Verband, ilga.org).
   Weitere Übersetzungen werden durch KI erstellt und **müssen von Muttersprachlern geprüft werden**.

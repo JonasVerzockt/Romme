@@ -54,7 +54,7 @@ Du kannst damit am echten Kartentisch die Punkte zählen, auf einem Gerät nach 
 
 **🔒 Eigener Server möglich:** Das Konto liegt auf einem Server deiner Wahl. Du kannst ihn selbst betreiben (Docker, Anleitung für Proxmox), auf Wunsch mit bestätigtem Betreiber-Abzeichen.
 
-**🌍 Sprachen:** Deutsch und Englisch, dazu als Entwurf Französisch, Spanisch, Italienisch und Ukrainisch; weitere folgen. Die App startet in der Sprache des Geräts (sonst Englisch). **🇺🇦🏳️‍🌈** Wir stehen an der Seite der Ukraine – und hier sind alle willkommen. **Barrierearm:** Farbenblind-Modus und wahlweise klassische Bildkarten.
+**🌍 Sprachen:** Deutsch und Englisch, dazu als Entwurf Französisch, Spanisch, Italienisch, Ukrainisch, Portugiesisch, Polnisch, Niederländisch, Türkisch, Russisch und Esperanto. Die App startet in der Sprache des Geräts (sonst Englisch). **🇺🇦🏳️‍🌈** Wir stehen an der Seite der Ukraine – und hier sind alle willkommen. **Barrierearm:** Farbenblind-Modus und wahlweise klassische Bildkarten.
 
 ### App bekommen
 
@@ -125,7 +125,7 @@ Use it to keep score at a real card table, play by the rules on one shared devic
 
 **🔒 Self-hostable:** your account lives on a server of your choice. You can run your own (Docker, Proxmox guide), optionally with a verified operator badge.
 
-**🌍 Languages:** German and English, plus French, Spanish, Italian and Ukrainian as drafts; more will follow. The app starts in the device's language (else English). **🇺🇦🏳️‍🌈** We stand with Ukraine – and everyone is welcome here. **Accessibility:** colour-blind mode and optional classic card faces.
+**🌍 Languages:** German and English, plus French, Spanish, Italian, Ukrainian, Portuguese, Polish, Dutch, Turkish, Russian and Esperanto as drafts. The app starts in the device's language (else English). **🇺🇦🏳️‍🌈** We stand with Ukraine – and everyone is welcome here. **Accessibility:** colour-blind mode and optional classic card faces.
 
 ### Get the app
 

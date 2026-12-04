@@ -1,8 +1,14 @@
 import { de } from './de';
 import { en, type MessageKey, type Messages } from './en';
+import { eo } from './eo';
 import { es } from './es';
 import { fr } from './fr';
 import { it } from './it';
+import { nl } from './nl';
+import { pl } from './pl';
+import { pt } from './pt';
+import { ru } from './ru';
+import { tr } from './tr';
 import { uk } from './uk';
 
 export type { MessageKey, Messages };
@@ -15,9 +21,15 @@ export type { MessageKey, Messages };
 export const LANGUAGES = {
   de: { name: 'Deutsch', messages: de, draft: false },
   en: { name: 'English', messages: en as Messages, draft: false },
+  eo: { name: 'Esperanto', messages: eo, draft: true },
   es: { name: 'Español', messages: es, draft: true },
   fr: { name: 'Français', messages: fr, draft: true },
   it: { name: 'Italiano', messages: it, draft: true },
+  nl: { name: 'Nederlands', messages: nl, draft: true },
+  pl: { name: 'Polski', messages: pl, draft: true },
+  pt: { name: 'Português', messages: pt, draft: true },
+  ru: { name: 'Русский', messages: ru, draft: true },
+  tr: { name: 'Türkçe', messages: tr, draft: true },
   uk: { name: 'Українська', messages: uk, draft: true },
 } as const;
 

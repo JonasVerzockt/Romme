@@ -35,6 +35,8 @@ describe('i18n', () => {
     expect(detectLanguage(['fr-FR'])).toBe('fr');
     expect(detectLanguage(['uk-UA', 'en'])).toBe('uk');
     expect(detectLanguage(['ja-JP', 'es'])).toBe('es');
+    expect(detectLanguage(['pt-BR'])).toBe('pt');
+    expect(detectLanguage(['tr-TR', 'de'])).toBe('tr');
     expect(detectLanguage(['ja-JP'])).toBe('en');
     expect(detectLanguage([])).toBe('en');
   });

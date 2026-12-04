@@ -2,9 +2,15 @@ import { Marked } from 'marked';
 import type { Language } from '@romme/i18n';
 import rulesDe from '../../../docs/regeln.md?raw';
 import rulesEn from '../../../docs/rules.en.md?raw';
+import rulesEo from '../../../docs/rules.eo.md?raw';
 import rulesEs from '../../../docs/rules.es.md?raw';
 import rulesFr from '../../../docs/rules.fr.md?raw';
 import rulesIt from '../../../docs/rules.it.md?raw';
+import rulesNl from '../../../docs/rules.nl.md?raw';
+import rulesPl from '../../../docs/rules.pl.md?raw';
+import rulesPt from '../../../docs/rules.pt.md?raw';
+import rulesRu from '../../../docs/rules.ru.md?raw';
+import rulesTr from '../../../docs/rules.tr.md?raw';
 import rulesUk from '../../../docs/rules.uk.md?raw';
 
 /**
@@ -34,9 +40,15 @@ export function rulesHtml(): Record<Language, string> {
   return {
     de: html(rulesDe),
     en: html(rulesEn),
+    eo: html(rulesEo),
     es: html(rulesEs),
     fr: html(rulesFr),
     it: html(rulesIt),
+    nl: html(rulesNl),
+    pl: html(rulesPl),
+    pt: html(rulesPt),
+    ru: html(rulesRu),
+    tr: html(rulesTr),
     uk: html(rulesUk),
   };
 }
