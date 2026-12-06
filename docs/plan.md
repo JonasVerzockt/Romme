@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.27 · App: 4.3.0 (stabil, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
+> Status: Entwurf v0.28 · App: 4.3.1 (stabil, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -368,6 +368,7 @@ Umgesetzt **lokal in 3.8.0**, an Online-Tischen und in der Suche in **3.9.0**, e
 - **Online (3.9.0):** Gastgeber füllen freie Plätze im Warteraum mit Computergegnern (Stufe wählbar, jederzeit wieder entfernbar); der Server spielt ihre Züge und prüft jeden. In der Suche gibt es den Schalter „Mit Computergegnern auffüllen“: Kommt nach 1 Minute (gemütlich: 2 Stunden) kein voller Tisch zustande, füllen Computergegner bis zur größten gewählten Spielerzahl auf; andere Suchende mit demselben Schalter kommen mit an den Tisch. Verlässt der letzte Mensch die Partie, endet sie.
 - **4.0.0 – stärkeres „schwer“:** zählt Karten (wie viele Karten, die ein Paar ergänzen, noch ungesehen sind) und denkt voraus: Es verteilt die ungesehenen Karten viele Male zufällig auf die anderen Hände und den Stapel (Karten, die jemand sichtbar von der Ablage nahm, bleiben bei ihm), spielt für jeden der besten Abwürfe und für „Stapel oder Ablage“ die nächsten Runden mit „mittel“ durch und wählt, was im Schnitt am besten endet („Determinisierung“, Monte-Carlo; vgl. Cowling, Powley, Whitehouse 2012, *Information Set Monte Carlo Tree Search*, IEEE TCIAIG 4(2)). Bedenkzeit je Entscheidung höchstens 250 ms in der App, 80 ms auf dem Server (er spielt die Bots aller Tische).
 - **4.2.0 – „schwer“ noch stärker:** wägt auch ab, Kombinationen in der Hand zu behalten (die anderen können nicht anlegen, später geht es auf einmal aus), spielt je gedachter Verteilung 5 statt 3 Runden durch und schätzt unfertige Hände genauer (Karten in Kombinationen zählen weniger). In der App denkt es in einem Web Worker während der 2-Sekunden-Pause zwischen zwei Schritten (bis 1,5 s, die App bleibt flüssig). Gemessen (80 gespiegelte Partien zu viert gegen das „schwer“ aus 4.1.1 und zwei „mittel“): etwa 16 % weniger Punkte. Verworfen, weil es nicht half: Gegnerhände nach ihren Abwürfen verteilen, Kartenzählen beim Ziehen.
+- **4.3.1 – keine Endlosrunden:** Ein Computergegner nimmt keine Karte von der Ablage, die er in dieser Runde schon selbst abgeworfen hat. Vorher konnten sich zwei „mittel“ Karten endlos hin- und herreichen, ohne dass jemand vom Stapel zog (in reinen Bot-Testpartien hing jede zweite in Runde 6–8); mit Menschen am Tisch endete die Runde zwar, konnte sich aber ziehen.
 - **4.0.0 – Einspruch:** Ohne automatische Prüfung legen Computergegner Einspruch gegen falsche Züge von Menschen ein (leicht mit 30 %, mittel mit 70 %, schwer immer), nie gegen richtige Züge. Online gibt es keinen Einspruch (der Server prüft jeden Zug).
 - **4.0.0 – Übernahme:** Nach Registrierung oder Anmeldung fragt die App, ob die ohne Konto gespielten Partien ins Konto übernommen werden; sie zählen dann in der Statistik (nicht in der Rangliste).
 - **4.0.0 – Crossplay:** Suchen von Partner-Servern mit eingeschaltetem Auffüllen kommen mit an den Tisch; ihn öffnet der Server der am längsten Wartenden mit Auffüllen, er spielt auch die Computergegner. Partner-Server vor 4.0.0 kennen das Auffüllen nicht; ihre Suchen kommen dann nicht an solche Tische.

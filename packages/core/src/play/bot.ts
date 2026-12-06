@@ -652,6 +652,9 @@ export function botDraw(game: PlayGame, playerId: string, rng: RandomSource): 'p
   const handRound = requirementsOf(game.rounds[round.index]!) === null;
   if (opts.round8NoDiscardDraw && handRound) return 'pile';
   if (opts.noJokerDiscard && isJoker(top)) return 'pile';
+  // 4.3.1: a card the bot already threw away in this round is not taken back. Otherwise two bots
+  // could pass cards back and forth for ever without anyone drawing from the pile.
+  if (round.discards?.[playerId]?.includes(top)) return 'pile';
   const hand = round.hands[playerId] ?? [];
   const withTop = [...hand, top];
   const value = usefulness(withTop, rules).get(top) ?? 0;

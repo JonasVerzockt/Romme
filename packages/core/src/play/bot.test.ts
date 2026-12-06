@@ -239,3 +239,10 @@ describe('move history (4.3.0)', () => {
     expect(g.round!.phase).toBe('over');
   }, 120_000);
 });
+
+describe('no endless rounds (4.3.1)', () => {
+  it('two medium bots finish their games (they used to pass cards back and forth)', () => {
+    // Seed 31 hung for ever before 4.3.1.
+    for (const seed of [31, 3, 5]) expect(playOut(['medium', 'medium'], {}, seed).game.finished).toBe(true);
+  }, 120_000);
+});
