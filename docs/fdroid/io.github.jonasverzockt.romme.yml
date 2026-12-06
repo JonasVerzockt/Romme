@@ -1,0 +1,40 @@
+# Draft build recipe for fdroiddata (metadata/io.github.jonasverzockt.romme.yml).
+# Copy into a fork of https://gitlab.com/fdroid/fdroiddata and open a merge request.
+# Texts, icon and changelogs come from fastlane/metadata/android in this repository.
+Categories:
+  - Games
+License: MIT
+AuthorName: Beier
+SourceCode: https://github.com/JonasVerzockt/Romme
+IssueTracker: https://github.com/JonasVerzockt/Romme/issues
+Changelog: https://github.com/JonasVerzockt/Romme/releases
+
+AutoName: Rommé
+
+RepoType: git
+Repo: https://github.com/JonasVerzockt/Romme.git
+
+Builds:
+  - versionName: 4.3.2
+    versionCode: 40302
+    commit: v4.3.2
+    subdir: apps/android/android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y xz-utils
+      - curl -Lo /tmp/node.tar.xz https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz
+      - echo "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb  /tmp/node.tar.xz"
+        | sha256sum -c -
+      - tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
+      - rm /tmp/node.tar.xz
+    prebuild: cd ../../../.. && npm ci && npm run android:sync
+    gradle:
+      - yes
+
+# The version code is computed in app/build.gradle from the root package.json
+# (major*10000 + minor*100 + patch), so it is not a literal in Gradle.
+# Open question for the reviewers: how checkupdates should derive it.
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+CurrentVersion: 4.3.2
+CurrentVersionCode: 40302

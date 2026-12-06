@@ -1,0 +1,1 @@
+Android build without the Google services plugin, so the app can be published on F-Droid. No other changes.

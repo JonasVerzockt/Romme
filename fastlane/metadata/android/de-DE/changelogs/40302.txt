@@ -1,0 +1,1 @@
+Android-Version ohne Google-Dienste-Baustein, damit die App über F-Droid erscheinen kann. Sonst keine Änderungen.
