@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.25 · App: 4.1.1 (stable, on `main`) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.26 · App: 4.2.0 (stable, on `main`) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -32,7 +32,7 @@
 | **2 – Local play** | The game by the rulebook on one device, only against **real people** (account + guest players). Cards, turns, challenge/automatic validation, timer, options. | yes |
 | **3 – Multiplayer** | Online via the Docker server; the server validates moves. | yes |
 | **4 – Store and desktop apps** | Android possibly in stores (not planned for now), iOS (Capacitor), Windows, macOS, Linux (Tauri). | – |
-| **5 – Computer opponents** | Computer opponents: local from **3.8.0** (also without an account), at online tables and in the search from **3.9.0**; stronger "hard", challenges, moving local games into an account and filling up in crossplay from **4.0.0**. | no (local) |
+| **5 – Computer opponents** | Computer opponents: local from **3.8.0** (also without an account), at online tables and in the search from **3.9.0**; stronger "hard", challenges, moving local games into an account and filling up in crossplay from **4.0.0**; "hard" stronger again from **4.2.0**. | no (local) |
 
 ## Phase 1a – Score keeper features
 
@@ -366,6 +366,7 @@ Implemented **locally in 3.8.0**, at online tables and in the search in **3.9.0*
 - **Fairness:** a computer opponent only sees what a person in its seat would see: its own hand, the table, the discard pile and what the others took or discarded – never the draw pile or other hands.
 - **Online (3.9.0):** hosts fill free seats in the waiting room with computer opponents (level chosen, can be removed again); the server plays their moves and checks each one. The search has the switch "Fill up with computer opponents": without a full table after 1 minute (leisurely: 2 hours), computer opponents fill up to the largest chosen number of players; others searching with the same switch join the table. When the last person leaves the game, it ends.
 - **4.0.0 – stronger "hard":** counts cards (how many cards that would complete a pair are still unseen) and thinks ahead: it deals the unseen cards at random to the other hands and the draw pile many times (cards someone visibly took from the discard pile stay with them), plays the next laps with "medium" for each of the best discards and for "draw pile or discard pile", and picks what ends best on average ("determinization", Monte Carlo; cf. Cowling, Powley, Whitehouse 2012, *Information Set Monte Carlo Tree Search*, IEEE TCIAIG 4(2)). At most 250 ms per decision in the app, 80 ms on the server (it plays the bots of all tables).
+- **4.2.0 – "hard" even stronger:** also weighs keeping combinations in the hand (the others cannot lay off, later it goes out at once), plays 5 instead of 3 laps per imagined deal and rates unfinished hands better (cards in combinations count less). In the app it thinks in a web worker during the 2-second pause between two steps (up to 1.5 s, the app stays smooth). Measured (80 mirrored games of four against the 4.1.1 "hard" and two "medium"): about 16 % fewer points. Dropped because they did not help: dealing the others' hands by their discards, counting cards when drawing.
 - **4.0.0 – challenges:** without automatic checking, computer opponents challenge wrong turns of people (easy 30 %, medium 70 %, hard always), never correct ones. Online there are no challenges (the server checks every move).
 - **4.0.0 – moving games:** after registering or signing in, the app asks whether the games played without an account should go into the account; they then count in the statistics (not in the ranking).
 - **4.0.0 – crossplay:** searches on partner servers with filling switched on join the table; the server of the longest-waiting player with filling opens it and also plays the bots. Partner servers before 4.0.0 do not know about filling; their searches then do not join such tables.

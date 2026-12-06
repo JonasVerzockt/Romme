@@ -13,6 +13,8 @@
  *   complete a pair are still unseen) and thinks ahead: it deals the unseen cards at random
  *   to the others and the draw pile many times, plays the next turns for every choice it
  *   has and takes the choice that ends best on average ("determinization", Monte Carlo).
+ *   Since 4.2.0 it also weighs keeping its combinations in the hand, plays on longer and rates
+ *   unfinished hands better; the app lets it think during the pause between two steps.
  */
 import { SUITS } from '../cards';
 import { cardOf, fullDeck, isJoker, playingCardValue, rankIndex, type CardId } from './cards';
@@ -448,7 +450,11 @@ function finalize(game: PlayGame, playerId: string, actions: TurnAction[], rng: 
       if (!hard ? legal.length > 0 : legal.length >= thinking.discardChoices) break;
     }
     if (legal.length === 0) continue;
-    if (!hard || legal.length === 1 || state.hand.length === 1) return legal[0]!;
+    if (!hard || state.hand.length === 1) return legal[0]!;
+    // 4.2.0: also weigh laying nothing this turn (keeping the combinations in the hand, so the
+    // others cannot lay off and the bot may go out at once later).
+    if (k > 0) legal.push(...holdBack(game, playerId, rng));
+    if (legal.length === 1) return legal[0]!;
     // 4.0.2: a joker is never thrown away while another card can go (thinking ahead with few
     // imagined tables could otherwise pick it by chance).
     const choices = legal.some((t) => !isJoker(t.discard)) ? legal.filter((t) => !isJoker(t.discard)) : legal;
@@ -459,6 +465,24 @@ function finalize(game: PlayGame, playerId: string, actions: TurnAction[], rng: 
   const hand = game.round!.hands[playerId]!;
   return { actions: [], discard: discardOrder(game, playerId, hand, game.round!.melds, rng)[0]! };
 }
+
+/** Hard level: the best discards when laying nothing this turn (at most two). */
+function holdBack(game: PlayGame, playerId: string, rng: RandomSource): TurnInput[] {
+  const round = game.round!;
+  const hand = round.hands[playerId] ?? [];
+  const out: TurnInput[] = [];
+  for (const d of discardOrder(game, playerId, hand, round.melds, rng)) {
+    if (isJoker(d) || out.some((t) => t.discard % 52 === d % 52)) continue;
+    try {
+      if (checkTurn(game, playerId, { actions: [], discard: d }).length === 0) out.push({ actions: [], discard: d });
+    } catch {
+      // not possible: try the next card
+    }
+    if (out.length >= HOLD_BACK_CHOICES) break;
+  }
+  return out;
+}
+const HOLD_BACK_CHOICES = 2;
 
 // ---------------------------------------------------------------------------
 // Thinking ahead (hard level, 4.0.0)
@@ -480,7 +504,13 @@ export interface BotThinking {
 // Measured (4.0.0, 45 games hard against medium, 4 players): 16 imagined tables per decision
 // cost about 75 ms on a desktop CPU and gave hard about 27 % fewer points than medium (counting
 // cards alone: about 6 %). A phone manages about 10–16 tables in 250 ms.
-const thinking: BotThinking = { maxMs: 250, minSamples: 4, maxSamples: 24, discardChoices: 4 };
+// 4.2.0 (mirrored games, 4 players, each against the 4.1.1 hard level and two medium bots): 64
+// instead of 16 imagined tables gave about 10 % fewer points; with keeping combinations in the
+// hand, five laps and the better rating of unfinished hands about 16 % fewer (80 games, 278
+// against 329 points). Dealing the others' hands by their discards and counting cards when
+// drawing did not help and were left out. The app thinks in a web worker for up to 1.5 s (the
+// pause between two steps), so the cap is high.
+const thinking: BotThinking = { maxMs: 250, minSamples: 4, maxSamples: 160, discardChoices: 4 };
 
 export function setBotThinking(t: Partial<BotThinking>): void {
   Object.assign(thinking, t);
@@ -522,11 +552,29 @@ function imagine(game: PlayGame, playerId: string, rng: RandomSource): PlayGame 
   return { ...game, players, round, options: { ...game.options, autoValidation: false } };
 }
 
+/**
+ * 4.2.0: a round not over yet: what the hand will probably cost. Cards in complete combinations will
+ * likely be laid (a fifth of their value), cards with a partner half, single cards fully.
+ */
+function handEstimate(hand: readonly CardId[], cameOut: boolean, rules: MeldRules): number {
+  const use = usefulness(hand, rules);
+  let s = 0;
+  for (const c of hand) {
+    const u = use.get(c) ?? 0;
+    const f = isJoker(c) ? 0.3 : u >= 50 ? 0.2 : u >= 30 ? 0.35 : u >= 10 ? 0.6 : 1;
+    s += playingCardValue(c) * f;
+  }
+  return s * (cameOut ? 0.8 : 1);
+}
+
+/** 4.2.0: laps played on per imagined table (before: 3). */
+const PLAY_ON_LAPS = 5;
+
 /** Plays on with medium bots for a few laps; how good the outcome is for `playerId`. */
 function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
   let g = game;
   const seats = g.players.filter((p) => p.leftInRound === undefined).length;
-  for (let turns = 0; g.round!.phase !== 'over' && turns < seats * 3; ) {
+  for (let turns = 0; g.round!.phase !== 'over' && turns < seats * PLAY_ON_LAPS; ) {
     const r = g.round!;
     const p = g.players[r.current]!;
     if (r.phase === 'draw') g = draw(g, p.id, botDraw(g, p.id, rng), rng);
@@ -539,12 +587,12 @@ function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
   let points: Record<string, number>;
   if (r.phase === 'over') points = scoreRound(g, r).points;
   else {
-    // Not over yet: the cards in the hand count, a little less for whoever is closer to going out.
+    // Not over yet: what the hands will probably cost (4.2.0: combinations count less).
     points = {};
     for (const p of g.players) {
       if (p.leftInRound !== undefined) continue;
       const hand = r.hands[p.id] ?? [];
-      points[p.id] = hand.reduce((s, c) => s + playingCardValue(c), 0) * (r.cameOut[p.id] ? 0.8 : 1);
+      points[p.id] = handEstimate(hand, !!r.cameOut[p.id], rulesOf(g));
     }
   }
   const mine = points[playerId] ?? 0;

@@ -12,9 +12,12 @@
   import TopBar from '../components/TopBar.svelte';
   import { layoffItems, meldItems, type PlacementItem } from '../placement';
   import type { AppState } from '../state.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import HandSortBar from '../components/HandSortBar.svelte';
   import { dragSort } from '../dragSort';
+  import { decideBot, type BotDecision } from '../botThink';
+  /** Time kept free of thinking within a bot step (saving, drawing the screen). */
+  const BOT_THINK_SPARE_MS = 500;
 
   let { app, id }: { app: AppState; id: string } = $props();
 
@@ -214,6 +217,7 @@
 
 
   // The bot moves after BOT_STEP_MS: first the draw, then laying down and discarding.
+  // 4.2.0: it thinks during that pause (in a web worker), so waiting and thinking overlap.
   const botKey = $derived(
     botTurnNow && round && current && !askChallenger && !askLeave && !leaveWho
       ? `${round.index}:${current.id}:${round.phase}:${round.log.length}:${round.turns[current.id]}`
@@ -221,21 +225,45 @@
   );
   let botBusy = false;
   $effect(() => {
-    if (botKey === null) return;
-    const timer = setTimeout(() => void botStep(), play.BOT_STEP_MS);
-    return () => clearTimeout(timer);
+    const key = botKey;
+    if (key === null) return;
+    const started = Date.now();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const decision = untrack(() => {
+      const g = app.playGame(id);
+      const p = g?.round ? g.players[g.round.current] : undefined;
+      // A wrong turn before: the bots decide about a challenge first (botStep handles it).
+      const thinkNow = !!g?.round && !!p?.bot && g.round.phase !== 'over' && !(challengeKey !== null && challengeKey !== challengeDecided);
+      return thinkNow ? decideBot(g!, p!.id, play.BOT_STEP_MS - BOT_THINK_SPARE_MS).catch(() => null) : Promise.resolve(null);
+    });
+    void decision.then((d) => {
+      if (cancelled) return;
+      timer = setTimeout(() => void botStep(key, d), Math.max(0, play.BOT_STEP_MS - (Date.now() - started)));
+    });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   });
-  async function botStep() {
+  async function botStep(key: string, decision: BotDecision | null) {
     const g = app.playGame(id);
     if (botBusy || !g?.round || g.finished) return;
     const p = g.players[g.round.current]!;
     if (!p.bot || g.round.phase === 'over') return;
     // A wrong turn before: the bots decide about a challenge before the next one draws.
     if (challengeKey !== null && challengeKey !== challengeDecided && (await botChallenge(challengeKey))) return;
+    // The game changed while the bot was thinking: decide anew for the current state.
+    const d = decision && key === botKey ? decision : null;
     botBusy = true;
     try {
-      if (g.round.phase === 'draw') await save(play.draw(g, p.id, play.botDraw(g, p.id, play.secureRandom), play.secureRandom));
-      else await save(play.playTurn(g, p.id, play.botTurn(g, p.id, play.secureRandom), new Date().toISOString()));
+      if (g.round.phase === 'draw') {
+        const source = d && 'draw' in d ? d.draw : play.botDraw(g, p.id, play.secureRandom);
+        await save(play.draw(g, p.id, source, play.secureRandom));
+      } else {
+        const turn = d && 'turn' in d ? d.turn : play.botTurn(g, p.id, play.secureRandom);
+        await save(play.playTurn(g, p.id, turn, new Date().toISOString()));
+      }
       message = null;
     } catch {
       // Should not happen (every bot turn is checked); play on like the turn timer does.
