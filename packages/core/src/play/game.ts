@@ -112,6 +112,29 @@ export type RoundEvent =
   | { type: 'leave'; player: string }
   | { type: 'timeout'; player: string };
 
+/**
+ * 4.3.0: what everyone at the table saw, for the move history and the summary of going out.
+ * A card drawn from the draw pile stays secret.
+ */
+export type FeedEntry =
+  | { t: 'draw'; player: string; from: 'pile' }
+  | { t: 'draw'; player: string; from: 'discard'; card: CardId }
+  | {
+      t: 'turn';
+      player: string;
+      /** Cards of each new combination. */
+      melds: CardId[][];
+      /** Cards laid off to combinations on the table. */
+      layoffs: CardId[];
+      /** Jokers taken from the table by swapping. */
+      swaps: number;
+      discard: CardId;
+      cameOut: boolean;
+      wentOut: boolean;
+    };
+/** How many entries the move history keeps per round. */
+export const FEED_LENGTH = 40;
+
 export interface LastTurn {
   player: string;
   /** Round state right after this player's draw, restored on a successful challenge. */
@@ -151,6 +174,8 @@ export interface RoundState {
   /** Penalty points for false challenges (option 9.10). */
   penalties: Record<string, number>;
   log: RoundEvent[];
+  /** 4.3.0: the last moves (optional: games saved before lack it). */
+  feed?: FeedEntry[];
   /**
    * What everyone could see at the table (3.8.0, for strong computer opponents): the cards each
    * player took from the discard pile and the cards each player discarded in this round.
@@ -247,6 +272,7 @@ function cloneRound(r: RoundState): RoundState {
     penalties: { ...r.penalties },
     lastTurn: r.lastTurn ? { ...r.lastTurn } : null,
     log: [...r.log],
+    ...(r.feed ? { feed: [...r.feed] } : {}),
     ...(r.pickups ? { pickups: copyLists(r.pickups) } : {}),
     ...(r.discards ? { discards: copyLists(r.discards) } : {}),
     ...(r.stats
@@ -381,6 +407,10 @@ function requireTurn(game: PlayGame, playerId: string, phase: RoundState['phase'
   return round;
 }
 
+function pushFeed(round: RoundState, entry: FeedEntry) {
+  round.feed = [...(round.feed ?? []), entry].slice(-FEED_LENGTH);
+}
+
 /** Draws from the draw pile or takes the top of the discard pile. Closes the challenge window. */
 export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard', rng: RandomSource): PlayGame {
   // The previous turn's saved state ends with the draw: not copied (4.0.0, much faster).
@@ -407,6 +437,7 @@ export function draw(game: PlayGame, playerId: string, source: 'pile' | 'discard
   }
   round.hands[playerId]!.push(card);
   round.lastDrawn = card;
+  pushFeed(round, source === 'discard' ? { t: 'draw', player: playerId, from: 'discard', card } : { t: 'draw', player: playerId, from: 'pile' });
   round.phase = 'play';
   round.lastTurn = null;
   return { ...game, round };
@@ -677,6 +708,16 @@ export function playTurn(game: PlayGame, playerId: string, turn: TurnInput, now?
   round.drawnFromDiscard = null;
   round.lastDrawn = null;
   round.log.push({ type: 'turn', player: playerId, cameOut: sim.cameOut, wentOut: sim.wentOut });
+  pushFeed(round, {
+    t: 'turn',
+    player: playerId,
+    melds: turn.actions.flatMap((a) => (a.type === 'meld' ? [[...a.meld.cards]] : [])),
+    layoffs: turn.actions.flatMap((a) => (a.type === 'layoff' ? a.layoff.cards : [])),
+    swaps: turn.actions.filter((a) => a.type === 'swap').length,
+    discard: turn.discard,
+    cameOut: sim.cameOut,
+    wentOut: sim.wentOut,
+  });
   round.discards = { ...round.discards, [playerId]: [...(round.discards?.[playerId] ?? []), turn.discard] };
   const st = round.stats?.[playerId];
   if (st) {

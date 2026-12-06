@@ -1,7 +1,7 @@
 # Rommé-App – Plan und Architektur
 
 > Sprache: Deutsch · English version: [plan.en.md](plan.en.md)
-> Status: Entwurf v0.26 · App: 4.2.0 (stabil, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
+> Status: Entwurf v0.27 · App: 4.3.0 (stabil, auf `main`) · Regeln: [regeln.md](regeln.md) (v0.6)
 
 ## Ziele
 
@@ -232,7 +232,8 @@ Zwischenstände erscheinen als Beta auf `beta`; der Projektinhaber gibt Versione
 | Melden | entfällt online – der Server prüft jeden Zug (9.9 immer an) |
 | Verbindungsabbruch | bis **5 Minuten** Rückkehr möglich, solange spielt der Timer automatisch (4.1); nach **5 Minuten oder 3 verpassten Zügen** gilt der Spieler als „hat verlassen“ (8.1) |
 | Lokal + online gemischt | nein – online hat jeder sein eigenes Gerät |
-| Kommunikation | **feste Kurznachrichten/Emojis**, kein freier Chat. Übertragen wird nur eine Kennung, jeder liest sie in seiner Sprache; Sprechblase am Spieler (~4 s). 18 Kurznachrichten: Hallo!, Viel Glück!, Gut gespielt!, Glückwunsch!, Danke!, Sorry!, Moment bitte …, Bin gleich zurück, Oh nein!, Knapp!, Noch eine Partie?, Tschüss!, Der Joker gehört mir!, Das war meine Karte!, Gleich bin ich draußen …, Starker Zug!, Glück gehabt!, Heute ist nicht mein Tag. 12 Emojis des Geräts: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Jederzeit sendbar, höchstens 1 je 3 s und 10 je Minute; einzelne Spieler oder alle stummschaltbar, Einstellung „Kurznachrichten aus“; nicht gespeichert (nur live weitergeleitet); nur online |
+| Kommunikation | **feste Kurznachrichten/Emojis**, kein freier Chat. Übertragen wird nur eine Kennung, jeder liest sie in seiner Sprache; Sprechblase am Spieler (~4 s). 18 Kurznachrichten: Hallo!, Viel Glück!, Gut gespielt!, Glückwunsch!, Danke!, Sorry!, Moment bitte …, Bin gleich zurück, Oh nein!, Knapp!, Noch eine Partie?, Tschüss!, Der Joker gehört mir!, Das war meine Karte!, Gleich bin ich draußen …, Starker Zug!, Glück gehabt!, Heute ist nicht mein Tag. 12 Emojis des Geräts: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Jederzeit sendbar, höchstens 1 je 3 s und 10 je Minute; einzelne Spieler oder alle stummschaltbar, Einstellung „Kurznachrichten aus“; nicht gespeichert (nur live weitergeleitet); nur online; ab **4.3.0** erscheinen sie zusätzlich unten am Bildschirm, solange die Spielerleiste weggescrollt ist |
+| Spielverlauf (4.3.0) | Online steht wie lokal, wer vom Stapel gezogen oder welche Karte von der Ablage genommen hat; ein aufklappbarer **Spielverlauf** zeigt die letzten 12 Züge (gezogen, Kombinationen gelegt, angelegt, Joker getauscht, abgeworfen). Karten vom Stapel bleiben geheim. **Ausmachen**, online und lokal: Zusammenfassung („Anna hat ausgemacht: 2 Kombinationen gelegt, 1 Karte angelegt, 7♥ abgeworfen“, bei Handrommé eigener Text), und die im letzten Zug gelegten Karten leuchten während der Prüfzeit (auch in der Lupe) |
 | Zuschauer | keine |
 | Tischgröße online | **2–6 Spieler** |
 | Ranking | OpenSkill wie geplant; nur fertig gespielte Online-Partien mit mindestens 2 Konten |

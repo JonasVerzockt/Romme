@@ -16,6 +16,7 @@
   import HandSortBar from '../components/HandSortBar.svelte';
   import { dragSort } from '../dragSort';
   import { decideBot, type BotDecision } from '../botThink';
+  import { feedLine, goingOutTurn, laidCards, turnParts } from '../feedText';
   /** Time kept free of thinking within a bot step (saving, drawing the screen). */
   const BOT_THINK_SPARE_MS = 500;
 
@@ -177,6 +178,16 @@
   // 4.0.3: after someone went out the table stays visible for 15 s (checking, challenging),
   // then the round's result is shown. Counted from the end of the round (also after a restart).
   const REVIEW_MS = 15_000;
+  // 4.3.0: how the round was won (summary and the cards laid in that turn).
+  const outTurn = $derived(round?.phase === 'over' ? goingOutTurn(round.feed) : null);
+  const freshCards = $derived(laidCards(outTurn));
+  const outText = $derived(
+    outTurn
+      ? round?.instantHand
+        ? app.t('play.outInstant', { name: name(outTurn.player), what: turnParts(outTurn, app.t, app.lang) })
+        : feedLine(outTurn, (pid) => name(pid), app.t, app.lang)
+      : null,
+  );
   const overKey = $derived(round?.phase === 'over' ? `${round.index}:${round.log.length}` : null);
   let reviewEnd = $state<{ key: string; at: number } | null>(null);
   let reviewNow = $state(Date.now());
@@ -553,7 +564,9 @@
       <section class="round-over">
         <h2>{app.t('play.roundOver', { n: round.index + 1 })}</h2>
         <p>
-          {#if round.winner}
+          {#if outText}
+            {outText}
+          {:else if round.winner}
             {round.instantHand ? app.t('play.roundInstant', { name: name(round.winner) }) : app.t('play.roundWinner', { name: name(round.winner) })}
           {:else}
             {app.t('play.roundNoWinner')}
@@ -590,6 +603,7 @@
           <span>{round.winner ? app.t('play.reviewOut', { name: name(round.winner), s: reviewLeft }) : app.t('play.reviewNoWinner', { s: reviewLeft })}</span>
           {#if canChallenge}<button class="secondary" onclick={() => (askChallenger = true)}>{app.t('play.challenge')}</button>{/if}
         </div>
+        {#if outText}<p class="out-summary" role="status">{outText}{#if freshCards.size}<br /><span class="hint"><span class="swatch fresh" aria-hidden="true"></span>{app.t('play.outHighlight')}</span>{/if}</p>{/if}
       {/if}
       <section class="table" aria-label={app.t('play.drawPile')}>
         <div class="piles">
@@ -639,7 +653,7 @@
                         <span style:color={slotColor(slot.free, app.cardColors)}>{slotLabel(slot, app.lang)}</span>
                       </div>
                     {:else}
-                      <div class="pc small"><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                      <div class="pc small" class:fresh={freshCards.has(slot.card)}><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
                     {/if}
                   {/each}
                 </button>
@@ -775,6 +789,7 @@
 
 {#if zoom !== null && round}
   <TableZoom
+    fresh={freshCards}
     {app}
     owners={game?.players.map((p) => ({ id: p.id, name: p.name })) ?? []}
     {melds}

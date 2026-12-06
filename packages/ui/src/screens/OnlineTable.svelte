@@ -21,6 +21,8 @@
   import { tick } from 'svelte';
   import HandSortBar from '../components/HandSortBar.svelte';
   import { dragSort } from '../dragSort';
+  import MoveFeed from '../components/MoveFeed.svelte';
+  import { currentDraw, feedLine, goingOutTurn, laidCards, turnParts } from '../feedText';
 
   let { app, id }: { app: AppState; id: string } = $props();
 
@@ -241,6 +243,17 @@
   });
   /** The card just drawn stays raised until it is tapped once. */
   let drawnSeen = $state<number | null>(null);
+  // 4.3.0: who drew from where, and how someone went out.
+  const drawNow = $derived(g && g.phase === 'play' && !myTurn ? currentDraw(g.feed, g.current) : null);
+  const outTurn = $derived(g?.phase === 'over' ? goingOutTurn(g.feed) : null);
+  const freshCards = $derived(laidCards(outTurn));
+  const outText = $derived(
+    outTurn
+      ? g?.lastRound?.instantHand
+        ? app.t('play.outInstant', { name: name(outTurn.player), what: turnParts(outTurn, app.t, app.lang) })
+        : feedLine(outTurn, (u) => name(u), app.t, app.lang)
+      : null,
+  );
   const drawnCard = $derived(myTurn && g?.phase === 'play' && g.lastDrawn != null && g.lastDrawn !== drawnSeen ? g.lastDrawn : null);
   function toggle(card: number) {
     if (card === drawnCard) drawnSeen = card;
@@ -306,6 +319,19 @@
     if (!b || now - b.at > 4000) return null;
     return (QUICK_EMOJIS as readonly string[]).includes(b.key) ? b.key : app.t(`quick.${b.key}` as MessageKey);
   };
+  // 4.3.0: messages also show at the bottom of the screen while the player bar is scrolled away.
+  let othersEl = $state<HTMLElement | null>(null);
+  let othersVisible = $state(true);
+  $effect(() => {
+    const el = othersEl;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => (othersVisible = !!e?.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  });
+  const floating = $derived(
+    !othersVisible && table ? table.seats.filter((s) => s.userId !== me && !s.left && bubble(s.userId)).map((s) => ({ id: s.userId, text: `${name(s.userId)}: ${bubble(s.userId)}` })) : [],
+  );
   const link = $derived(table && app.account ? `${app.account.serverUrl}/?table=${table.code}` : '');
   const pingOf = (uid: string) => app.livePings[id]?.[uid] ?? (uid === me ? app.livePing : null);
   const format = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
@@ -478,7 +504,7 @@
     <button class="link delete-play" onclick={() => (confirmLeave = true)}>{app.t('live.leaveTable')}</button>
   {:else if g}
     {#if table.status === 'playing'}<LandscapeHint {app} cards={hand.length} />{/if}
-    <div class="others">
+    <div class="others" bind:this={othersEl}>
       {#each table.seats as s (s.userId)}
         <span class:current={g.current === s.userId} class:left={s.left}>
           <b>{app.playerLabel(id, s.userId, s.name)}</b>{#if s.leaver}<LeaverMark {app} />{/if}
@@ -507,7 +533,7 @@
     {:else if g.phase === 'over' && g.lastRound && reviewLeft === null}
       <section class="round-over">
         <h2>{app.t('play.roundOver', { n: g.roundIndex + 1 })}</h2>
-        <p>{g.lastRound.winnerId ? app.t('play.roundWinner', { name: name(g.lastRound.winnerId) }) : app.t('play.roundNoWinner')}</p>
+        <p>{outText ?? (g.lastRound.winnerId ? app.t('play.roundWinner', { name: name(g.lastRound.winnerId) }) : app.t('play.roundNoWinner'))}</p>
         <table class="scores">
           <tbody>
             {#each Object.entries(g.lastRound.points) as [uid, pts] (uid)}
@@ -522,6 +548,7 @@
         <p class="banner ok review" role="status">
           {g.lastRound.winnerId ? app.t('play.reviewOut', { name: name(g.lastRound.winnerId), s: reviewLeft }) : app.t('play.reviewNoWinner', { s: reviewLeft })}
         </p>
+        {#if outText}<p class="out-summary" role="status">{outText}{#if freshCards.size}<br /><span class="hint"><span class="swatch fresh" aria-hidden="true"></span>{app.t('play.outHighlight')}</span>{/if}</p>{/if}
       {/if}
       <section class="table">
         <div class="piles">
@@ -560,7 +587,7 @@
                         <span style:color={slotColor(slot.free, app.cardColors)}>{slotLabel(slot, app.lang)}</span>
                       </div>
                     {:else}
-                      <div class="pc small"><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                      <div class="pc small" class:fresh={freshCards.has(slot.card)}><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
                     {/if}
                   {/each}
                 </button>
@@ -604,7 +631,10 @@
       {#if myTurn && g.phase !== 'over'}
         <p class="your-turn" role="status">{app.t('live.yourTurn')}</p>
       {/if}
-      {#if !myTurn}
+      {#if drawNow}
+        <p class="draw-status" role="status">{feedLine(drawNow, (u) => name(u), app.t, app.lang)}</p>
+      {/if}
+      {#if !myTurn && g.phase !== 'over'}
         <p class="hint">{app.t('live.waitTurn', { name: name(g.current) })}</p>
       {:else if g.phase === 'draw'}
         <p class="hint">{app.t('play.drawHint')}</p>
@@ -623,6 +653,14 @@
       {/if}
     {/if}
 
+    {#if floating.length}
+      <div class="floating-bubbles" role="status">
+        {#each floating as f (f.id)}<span class="bubble-float">{f.text}</span>{/each}
+      </div>
+    {/if}
+    {#if table.status === 'playing' && g.phase !== 'finished'}
+      <MoveFeed {app} feed={g.feed ?? []} name={(u) => name(u)} />
+    {/if}
     {#if table.status === 'playing'}
       <div class="row wrap">
         <button class="secondary" onclick={() => (quickOpen = !quickOpen)} aria-expanded={quickOpen}>💬 {app.t('live.quick')}</button>
@@ -664,6 +702,7 @@
 
 {#if zoom !== null && table}
   <TableZoom
+    fresh={freshCards}
     {app}
     owners={table.seats.map((x) => ({ id: x.userId, name: app.playerLabel(id, x.userId, x.name) }))}
     {melds}

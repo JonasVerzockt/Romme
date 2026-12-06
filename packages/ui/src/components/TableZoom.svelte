@@ -14,6 +14,7 @@
     melds,
     discardTop,
     area = $bindable('all'),
+    fresh = new Set<play.CardId>(),
     onclose,
   }: {
     app: AppState;
@@ -22,6 +23,8 @@
     discardTop: play.CardId | null;
     /** 'all', 'discard' or the id of a player. */
     area?: string;
+    /** 4.3.0: cards laid in the turn that went out (highlighted). */
+    fresh?: Set<play.CardId>;
     onclose: () => void;
   } = $props();
 
@@ -67,7 +70,7 @@
                       <span style:color={slotColor(slot.free, app.cardColors)}>{slotLabel(slot, app.lang)}</span>
                     </div>
                   {:else}
-                    <div class="pc"><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
+                    <div class="pc" class:fresh={fresh.has(slot.card)}><PlayingCard card={slot.card} standsFor={meld.faces[slot.index] ?? null} colors={app.cardColors} faces={app.cardFaces} lang={app.lang} /></div>
                   {/if}
                 {/each}
               </div>

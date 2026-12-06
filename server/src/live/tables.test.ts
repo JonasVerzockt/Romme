@@ -64,6 +64,27 @@ describe('online tables (3.1)', () => {
     expect(JSON.stringify(anna)).not.toContain('drawPile"');
   });
 
+  it('shows everyone who drew from where; a card from the draw pile stays secret (4.3.0)', () => {
+    const { m, t } = started();
+    const p = current(t);
+    const hand = t.game!.round!.hands[p]!;
+    m.turn(t.id, p, { actions: [], discard: hand[0]! }, T0);
+    const next = current(t);
+    m.draw(t.id, next, 'discard', T0 + 1000);
+    const other = ['anna', 'ben', 'cem'].find((u) => u !== next)!;
+    const feed = m.view(t, other).game!.feed!;
+    expect(feed.at(-2)).toMatchObject({ t: 'turn', player: p, discard: hand[0], melds: [], wentOut: false });
+    expect(feed.at(-1)).toEqual({ t: 'draw', player: next, from: 'discard', card: hand[0] });
+    const card = t.game!.round!.hands[next]!.at(-1)!;
+    m.turn(t.id, next, { actions: [], discard: t.game!.round!.hands[next]!.find((c) => c !== card)! }, T0 + 2000);
+    const third = current(t);
+    m.draw(t.id, third, 'pile', T0 + 3000);
+    const drawn = t.game!.round!.hands[third]!.at(-1)!;
+    const seen = m.view(t, next).game!;
+    expect(seen.feed!.at(-1)).toEqual({ t: 'draw', player: third, from: 'pile' });
+    expect(JSON.stringify(seen.feed)).not.toContain(`"card":${drawn}`);
+  });
+
   it('checks every move on the server (wrong moves are refused)', () => {
     const { m, t } = started();
     const p = current(t);

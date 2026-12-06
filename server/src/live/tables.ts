@@ -139,6 +139,8 @@ export interface PlayerView {
   /** Points per round so far (by user id). */
   results: { winnerId: string | null; points: Record<string, number> }[];
   standings: play.PlayStanding[];
+  /** 4.3.0: the last moves everyone saw (draws from the pile without the card). */
+  feed?: play.FeedEntry[];
   /** The round that just ended (shown until the next one is dealt). */
   lastRound: { winnerId: string | null; instantHand: boolean; points: Record<string, number> } | null;
 }
@@ -881,6 +883,7 @@ function playerView(g: PlayGame, userId: string): PlayerView {
     drawPileSize: r.drawPile.length,
     nextMeldNo: r.nextMeldNo,
     lastDrawn: r.phase === 'play' && g.players[r.current]?.id === userId ? (r.lastDrawn ?? null) : null,
+    feed: r.feed ?? [],
     results,
     standings,
     lastRound: over ? { winnerId: over.winnerId, instantHand: over.instantHand, points: over.points } : null,

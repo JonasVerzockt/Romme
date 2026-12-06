@@ -205,3 +205,37 @@ describe('jokers (4.0.2)', () => {
     expect(jokerDiscards).toBe(0);
   }, 300_000);
 });
+
+describe('move history (4.3.0)', () => {
+  it('records draws and turns; a card from the draw pile stays secret; going out is the last turn', () => {
+    const rng = seededRandom(32);
+    let g: PlayGame = newPlayGame(
+      { id: 'f', now: '2026-12-06T10:00:00.000Z', players: [{ id: 'a', name: 'A', bot: 'medium' }, { id: 'b', name: 'B', bot: 'medium' }], firstDealer: 0, options: {} },
+      rng,
+    );
+    let wentOut = false;
+    for (let steps = 0; steps < 4000 && !wentOut; steps++) {
+      const r = g.round!;
+      const p = g.players[r.current]!;
+      if (r.phase === 'draw') {
+        const source = botDraw(g, p.id, rng);
+        g = draw(g, p.id, source, rng);
+        const e = g.round!.feed!.at(-1)!;
+        expect(e).toMatchObject({ t: 'draw', player: p.id, from: source });
+        expect('card' in e).toBe(source === 'discard');
+      } else {
+        const turn = botTurn(g, p.id, rng);
+        g = playTurn(g, p.id, turn);
+        const e = g.round!.feed!.at(-1)!;
+        expect(e).toMatchObject({ t: 'turn', player: p.id, discard: turn.discard });
+        if (e.t === 'turn') {
+          expect(e.melds.length).toBe(turn.actions.filter((a) => a.type === 'meld').length);
+          wentOut = e.wentOut;
+        }
+      }
+      expect(g.round!.feed!.length).toBeLessThanOrEqual(40);
+    }
+    expect(wentOut).toBe(true);
+    expect(g.round!.phase).toBe('over');
+  }, 120_000);
+});

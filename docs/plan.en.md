@@ -1,7 +1,7 @@
 # Rummy app – Plan and architecture
 
 > Language: English · Deutsche Version: [plan.md](plan.md)
-> Status: draft v0.26 · App: 4.2.0 (stable, on `main`) · Rules: [rules.en.md](rules.en.md)
+> Status: draft v0.27 · App: 4.3.0 (stable, on `main`) · Rules: [rules.en.md](rules.en.md)
 
 ## Goals
 
@@ -232,7 +232,8 @@ Intermediate versions are published as betas on `beta`; the project owner releas
 | Challenges | not needed online – the server checks every move (9.9 always on) |
 | Lost connection | return possible for up to **5 minutes**, meanwhile the timer plays automatically (4.1); after **5 minutes or 3 missed turns** the player counts as "left" (8.1) |
 | Local + online mixed | no – online everyone has their own device |
-| Communication | **fixed quick messages/emojis**, no free chat. Only an identifier is sent, everyone reads it in their language; speech bubble at the player (~4 s). 18 quick messages: Hello!, Good luck!, Well played!, Congratulations!, Thanks!, Sorry!, One moment …, Be right back, Oh no!, That was close!, Another game?, Bye!, That joker is mine!, That was my card!, Almost out …, Nice move!, Lucky!, Not my day. 12 device emojis: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Can be sent any time, at most 1 per 3 s and 10 per minute; single players or everyone can be muted, setting "quick messages off"; not stored (only passed on live); online only |
+| Communication | **fixed quick messages/emojis**, no free chat. Only an identifier is sent, everyone reads it in their language; speech bubble at the player (~4 s). 18 quick messages: Hello!, Good luck!, Well played!, Congratulations!, Thanks!, Sorry!, One moment …, Be right back, Oh no!, That was close!, Another game?, Bye!, That joker is mine!, That was my card!, Almost out …, Nice move!, Lucky!, Not my day. 12 device emojis: 👍 👏 😄 😅 😮 🤔 😢 😎 🎉 🃏 ⏳ 🙈. Can be sent any time, at most 1 per 3 s and 10 per minute; single players or everyone can be muted, setting "quick messages off"; not stored (only passed on live); online only; from **4.3.0** they also show at the bottom of the screen while the player bar is scrolled away |
+| Move history (4.3.0) | Online, as in local games, it shows who drew from the pile or which card someone took from the discard pile; a foldable **move history** shows the last 12 moves (drew, combinations laid, laid off, jokers swapped, discarded). Cards from the draw pile stay secret. **Going out**, online and local: a summary ("Anna went out: 2 combinations laid, 1 card laid off, 7♥ discarded", with its own text for a hand rummy), and the cards laid in that last turn glow while the table is checked (also in the zoom) |
 | Spectators | none |
 | Table size online | **2–6 players** |
 | Ranking | OpenSkill as planned; only finished online games with at least 2 accounts |
