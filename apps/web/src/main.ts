@@ -58,6 +58,14 @@ async function main() {
   const language = resolveLanguage(languageChoice, navigator.languages ?? [navigator.language]);
 
   const platform = await createPlatform();
+  // Register the service worker right away rather than after start-up, so that tools such as
+  // PWABuilder that look for it shortly after loading the page find it. The UI only exists
+  // later; an update found before then is passed on once it does.
+  let updateFound = false;
+  let onUpdate = () => {
+    updateFound = true;
+  };
+  if (platform.kind === 'web') registerServiceWorker(() => onUpdate());
   const ownServer = platform.kind === 'web' ? await sameOriginServer() : null;
 
   const state = await startApp(document.getElementById('app')!, {
@@ -104,7 +112,8 @@ async function main() {
     take();
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && take());
   }
-  if (platform.kind === 'web') registerServiceWorker(() => (state.webUpdateReady = true));
+  onUpdate = () => (state.webUpdateReady = true);
+  if (updateFound) onUpdate();
   // Android and Linux app: look for a newer version (at most once a day).
   void state.checkForUpdates();
 }
