@@ -4,7 +4,7 @@ Stand: Dezember 2026. Die Web-App unter <https://romme.jonasverzocktserver.de:78
 
 ## Schon vorbereitet
 
-- **Web-Manifest** (`apps/web/public/manifest.webmanifest`): Beschreibung, Sprache und Kategorien („games“, „entertainment“) sind ergänzt. Die Icons waren schon vorhanden. Wirksam wird das erst, wenn die neue Version auf deinem Server läuft.
+- **Web-Manifest** (`apps/web/public/manifest.webmanifest`): Beschreibung, Sprache und Kategorien („games“, „entertainment“) sind ergänzt, dazu Bildschirmfotos für den Installationsdialog, vier Verknüpfungen (Spielen, Online, Punkte zählen, Regelwerk), Startverhalten (`launch_handler`), `id`, `orientation` und die IARC-Altersfreigabe aus Partner Center. Die Icons waren schon vorhanden. Wirksam wird das erst, wenn die neue Version auf deinem Server läuft.
 - **Bildschirmfotos** in `screenshots/`: Deutsch und Englisch, 1366 × 768, PNG.
 - **Store-Logo** `store-logo-300.png` (300 × 300).
 - **Store-Texte** (unten): zum Hineinkopieren in Partner Center.

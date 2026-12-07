@@ -5,9 +5,12 @@
   "lang": "de",
   "dir": "ltr",
   "categories": ["games", "entertainment"],
+  "iarc_rating_id": "0d0f958a-0b17-8020-8280-3fd44ad3164b",
   "start_url": "./",
   "scope": "./",
+  "id": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#121412",
   "theme_color": "#1f6b4a",
   "icons": [
@@ -15,5 +18,39 @@
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "prefer_related_applications": false,
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+  "shortcuts": [
+    {
+      "name": "Nach Regeln spielen / Play by the rules",
+      "short_name": "Spielen / Play",
+      "url": "./?go=play",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Online spielen / Play online",
+      "short_name": "Online",
+      "url": "./?go=online",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Punkte zählen / Keep score",
+      "short_name": "Punkte / Score",
+      "url": "./?go=setup",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Regelwerk / Rulebook",
+      "short_name": "Regeln / Rules",
+      "url": "./?go=rules",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    { "src": "screenshots/wide-1-home.png", "sizes": "1366x768", "type": "image/png", "form_factor": "wide", "label": "Startseite / Home screen" },
+    { "src": "screenshots/wide-2-game.png", "sizes": "1366x768", "type": "image/png", "form_factor": "wide", "label": "Partie gegen den Computer / Game against the computer" },
+    { "src": "screenshots/narrow-1-home.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Startseite / Home screen" },
+    { "src": "screenshots/narrow-2-game.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Partie gegen den Computer / Game against the computer" }
   ]
 }

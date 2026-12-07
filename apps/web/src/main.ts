@@ -8,6 +8,13 @@ const VERSION = __APP_VERSION__;
 const SOURCE_URL = 'https://github.com/JonasVerzockt/Romme';
 /** Project server; can be changed in the app settings or overridden at build time. */
 const DEFAULT_SERVER_URL = 'https://romme.jonasverzocktserver.de:7843';
+/** Screens the shortcuts in manifest.webmanifest open (…/?go=NAME). */
+const LAUNCH_SCREENS: Record<string, 'setup' | 'playSetup' | 'online' | 'rules' | undefined> = {
+  setup: 'setup',
+  play: 'playSetup',
+  online: 'online',
+  rules: 'rules',
+};
 
 /**
  * When the web app is served by a Rommé server (PWA), that server is the
@@ -58,6 +65,14 @@ async function main() {
   const language = resolveLanguage(languageChoice, navigator.languages ?? [navigator.language]);
 
   const platform = await createPlatform();
+  // Register the service worker right away rather than after start-up, so that tools such as
+  // PWABuilder that look for it shortly after loading the page find it. The UI only exists
+  // later; an update found before then is passed on once it does.
+  let updateFound = false;
+  let onUpdate = () => {
+    updateFound = true;
+  };
+  if (platform.kind === 'web') registerServiceWorker(() => onUpdate());
   const ownServer = platform.kind === 'web' ? await sameOriginServer() : null;
 
   const state = await startApp(document.getElementById('app')!, {
@@ -74,25 +89,44 @@ async function main() {
   });
   await setupPlatform(state);
   hideSplash();
-  // Opened from a scanned join QR code (…/?join=CODE): go straight to joining.
-  const params = new URLSearchParams(location.search);
-  const join = params.get('join');
-  // Opened from an online table invite (…/?table=CODE): go to online play and take the seat.
-  const table = params.get('table');
-  // Opened from a tapped notification (…/?open=TABLE_ID, 3.4).
-  const open = params.get('open');
-  if (join || table || open) history.replaceState(null, '', location.pathname);
-  if (join) state.go({ name: 'join', code: join });
-  else if (table) {
-    // Without an account on this server, the link is probably meant for a player of a partner
-    // server: explain how to open it in their own app (3.6.0).
-    const link = `${location.origin}/?table=${encodeURIComponent(table)}`;
-    if (platform.kind === 'web' && !state.account) state.go({ name: 'tableLink', code: table, link });
-    // Signed in on another server: join from there (with a pass of that server).
-    else if (platform.kind === 'web' && new URL(state.account!.serverUrl).origin !== location.origin) state.go({ name: 'join', code: link });
-    else state.go({ name: 'online', code: table });
-  }
-  else if (open) state.openTableFromNotification(open);
+  /** Goes to the place a launch address asks for; true if it asked for one. */
+  const handleLaunch = (url: URL): boolean => {
+    // Opened from a scanned join QR code (…/?join=CODE): go straight to joining.
+    const params = url.searchParams;
+    const join = params.get('join');
+    // Opened from an online table invite (…/?table=CODE): go to online play and take the seat.
+    const table = params.get('table');
+    // Opened from a tapped notification (…/?open=TABLE_ID, 3.4).
+    const open = params.get('open');
+    // Opened from a shortcut of the installed web app (…/?go=play).
+    const go = LAUNCH_SCREENS[params.get('go') ?? ''];
+    if (join) state.go({ name: 'join', code: join });
+    else if (table) {
+      // Without an account on this server, the link is probably meant for a player of a partner
+      // server: explain how to open it in their own app (3.6.0).
+      const link = `${location.origin}/?table=${encodeURIComponent(table)}`;
+      if (platform.kind === 'web' && !state.account) state.go({ name: 'tableLink', code: table, link });
+      // Signed in on another server: join from there (with a pass of that server).
+      else if (platform.kind === 'web' && new URL(state.account!.serverUrl).origin !== location.origin) state.go({ name: 'join', code: link });
+      else state.go({ name: 'online', code: table });
+    }
+    else if (open) state.openTableFromNotification(open);
+    else if (go) state.go({ name: go });
+    else return false;
+    return true;
+  };
+  const startHref = location.href;
+  if (handleLaunch(new URL(startHref))) history.replaceState(null, '', location.pathname);
+  // Installed web app started again while it is open (shortcut, invite link): the manifest's
+  // launch_handler brings this window to the front and hands the address over here
+  // (Chrome and Edge only). The first hand-over is the start address handled above.
+  let firstLaunch = true;
+  window.launchQueue?.setConsumer((launch) => {
+    const first = firstLaunch;
+    firstLaunch = false;
+    if (!launch.targetURL || (first && launch.targetURL === startHref)) return;
+    handleLaunch(new URL(launch.targetURL));
+  });
   // Notification tapped while the web app is open (service worker message).
   navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
     const d = e.data as { romme?: string; tableId?: string } | null;
@@ -104,7 +138,8 @@ async function main() {
     take();
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && take());
   }
-  if (platform.kind === 'web') registerServiceWorker(() => (state.webUpdateReady = true));
+  onUpdate = () => (state.webUpdateReady = true);
+  if (updateFound) onUpdate();
   // Android and Linux app: look for a newer version (at most once a day).
   void state.checkForUpdates();
 }
