@@ -34,7 +34,28 @@ Vorbild ist das Verfahren *Expert Iteration*: Anthony, Tian, Barber (2017), „T
 Slow with Deep Learning and Tree Search“, NeurIPS. Das Vorausdenken stammt aus Cowling,
 Powley, Whitehouse (2012), „Information Set Monte Carlo Tree Search“, IEEE TCIAIG 4(2).
 
-## Einrichten (einmalig)
+## Mit Docker (empfohlen für den Server)
+
+Der Container läuft neben den Rommé-Containern für main und beta, aber getrennt von ihnen. Er hat
+**kein Netzwerk** und öffnet **keine Ports**, ist also von außen nicht erreichbar. Er nutzt
+höchstens 8 CPU-Kerne und 16 GB Arbeitsspeicher (`docker-compose.yml`). Hat der Server weniger
+als 8 Kerne, verweigert Docker den Start: Dann `cpus` dort und die Zahl der Prozesse beim Start
+(zweite Zahl) verkleinern.
+
+```sh
+git clone -b nightly https://github.com/JonasVerzockt/Romme.git romme-nightly
+cd romme-nightly/training
+docker compose build                              # einmalig und nach jedem git pull
+docker compose run --rm trainer 0 8 100 80 100    # Generation 0
+docker compose run --rm trainer 1 8 100 80 100    # Generation 1 usw.
+```
+
+Die Daten landen in `training/data/` auf dem Server. Das Ergebnis einer Generation steht in
+`result-<Generation>.json`, das Netz in `weights-<Generation>.json`. Eine Generation mit diesen
+Werten dauert grob ein bis zwei Stunden. Mit `screen` oder `tmux` läuft sie auch weiter, wenn
+die SSH-Verbindung abbricht. Abbrechen geht mit Strg+C oder `docker stop`.
+
+## Einrichten ohne Docker
 
 Gebraucht werden Node.js wie für das Projekt (`npm ci` im Hauptordner) und Python 3 mit
 PyTorch und NumPy, nur für die CPU:
