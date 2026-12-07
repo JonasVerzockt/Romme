@@ -22,8 +22,6 @@ Stand: Dezember 2026. Die Web-App unter <https://romme.jonasverzocktserver.de:78
 
 **Später:** Neue App-Versionen kommen ohne neue Einreichung an, weil die Store-App die Web-App lädt. Nur Änderungen am Manifest brauchen ein neues Paket.
 
-**Paket selbst bauen (falls PWABuilder.com ausfällt):** Den Paketdienst von PWABuilder lokal unter Windows 10/11 starten (Git, .NET SDK 10, Windows SDK 10.0.26100; im geklonten Repository `apps/pwabuilder-microsoft-store` → `dotnet run`). Dann in einem zweiten Fenster `make-package.ps1` aus diesem Ordner ausführen. Es speichert die ZIP-Datei unter `Downloads\romme-msstore.zip`.
-
 **Ungeklärt:** Ob der Port 7843 in der Adresse Probleme macht, steht in keiner der gelesenen Quellen. Das zeigt sich beim Test in PWABuilder (Schritt 6).
 
 ## Store-Texte
