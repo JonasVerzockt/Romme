@@ -20,4 +20,4 @@ ENV PYTHON=/opt/venv/bin/python
 VOLUME /app/training/data
 ENTRYPOINT ["./training/cycle.sh"]
 # Generation, processes, games per process, ms per decision, deals in the duel
-CMD ["0", "8", "100", "80", "100"]
+CMD ["0", "4", "100", "80", "100"]

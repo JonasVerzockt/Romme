@@ -38,21 +38,21 @@ Powley, Whitehouse (2012), „Information Set Monte Carlo Tree Search“, IEEE T
 
 Der Container läuft neben den Rommé-Containern für main und beta, aber getrennt von ihnen. Er hat
 **kein Netzwerk** und öffnet **keine Ports**, ist also von außen nicht erreichbar. Er nutzt
-höchstens 8 CPU-Kerne und 16 GB Arbeitsspeicher (`docker-compose.yml`). Hat der Server weniger
-als 8 Kerne, verweigert Docker den Start: Dann `cpus` dort und die Zahl der Prozesse beim Start
+höchstens 4 CPU-Kerne und 8 GB Arbeitsspeicher (`docker-compose.yml`). Hat der Server weniger
+als 4 Kerne, verweigert Docker den Start: Dann `cpus` dort und die Zahl der Prozesse beim Start
 (zweite Zahl) verkleinern.
 
 ```sh
 git clone -b nightly https://github.com/JonasVerzockt/Romme.git romme-nightly
 cd romme-nightly/training
 docker compose build                              # einmalig und nach jedem git pull
-docker compose run --rm trainer 0 8 100 80 100    # Generation 0
-docker compose run --rm trainer 1 8 100 80 100    # Generation 1 usw.
+docker compose run --rm trainer 0 4 100 80 100    # Generation 0
+docker compose run --rm trainer 1 4 100 80 100    # Generation 1 usw.
 ```
 
 Die Daten landen in `training/data/` auf dem Server. Das Ergebnis einer Generation steht in
 `result-<Generation>.json`, das Netz in `weights-<Generation>.json`. Eine Generation mit diesen
-Werten dauert grob ein bis zwei Stunden. Mit `screen` oder `tmux` läuft sie auch weiter, wenn
+Werten dauert grob zwei bis drei Stunden. Mit `screen` oder `tmux` läuft sie auch weiter, wenn
 die SSH-Verbindung abbricht. Abbrechen geht mit Strg+C oder `docker stop`.
 
 ## Einrichten ohne Docker
@@ -69,7 +69,7 @@ python3 -m venv ~/romme-train
 ## Eine Generation rechnen
 
 ```sh
-PYTHON=~/romme-train/bin/python training/cycle.sh 0 8 50 80 40
+PYTHON=~/romme-train/bin/python training/cycle.sh 0 4 50 80 40
 #                                                  │ │  │  │  └ Verteilungen im Duell (×2 Partien)
 #                                                  │ │  │  └ Bedenkzeit je Entscheidung in ms
 #                                                  │ │  └ Partien je Prozess
@@ -82,8 +82,8 @@ git. Die Ergebnisse stehen in `result-<Generation>.json`. Alles läuft mit niedr
 (`nice`), damit ein Server mit laufenden Partien flüssig bleibt.
 
 Grobe Rechenzeit: Eine Partie „schwer gegen schwer“ mit 80 ms Bedenkzeit dauert auf einem Kern
-etwa 30 Sekunden und liefert etwa 600 Trainingszeilen. 8 Kerne schaffen also grob
-900 000 Zeilen pro Stunde.
+etwa 30 Sekunden und liefert etwa 600 Trainingszeilen. 4 Kerne schaffen also grob
+300 000 Zeilen pro Stunde.
 
 ## Lizenzen
 

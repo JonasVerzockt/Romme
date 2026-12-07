@@ -8,7 +8,7 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 gen=${1:?generation}
-procs=${2:-8}
+procs=${2:-4}
 games=${3:-50}
 ms=${4:-80}
 deals=${5:-40}
