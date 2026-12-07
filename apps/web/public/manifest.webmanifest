@@ -1,7 +1,10 @@
 {
   "name": "Rommé",
   "short_name": "Rommé",
-  "description": "Rommé-Punktezähler und Regelwerk – Rommé score keeper and rulebook",
+  "description": "Rommé mit 8 Runden: Punkte zählen, nach Regeln spielen, gegen Computer üben, online spielen – Rommé with 8 rounds: keep score, play by the rules, practise against the computer, play online",
+  "lang": "de",
+  "dir": "ltr",
+  "categories": ["games", "entertainment"],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

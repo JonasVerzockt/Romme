@@ -1,0 +1,37 @@
+Romme ist eine freie Open-Source-App für <b>Rommé</b>, genauer für die deutsche Variante mit <b>8 Runden und festen Auslege-Vorgaben</b> (z. B. „3 laufend + 3 gleiche“).
+
+<b>Punkte zählen (Spielblock)</b>
+<ul>
+<li>Pro Spieler die Summe eintippen oder einfach die Restkarten antippen. Die App rechnet selbst.</li>
+<li>Laufende Summen, Rangliste und geteilte Plätze bei Gleichstand.</li>
+<li>Funktioniert ohne Konto und ohne Internet.</li>
+</ul>
+
+<b>Auf einem Gerät spielen</b>
+<ul>
+<li>Komplettes Rommé nach Regelwerk. Das Gerät wird reihum weitergegeben, nur der Spieler am Zug sieht seine Karten.</li>
+<li>Eine Taste „Legen“: Die App erkennt selbst, ob die Karten eine Folge oder ein Satz sind.</li>
+<li>Alle optionalen Hausregeln: Räuber-Rommé, Handrommé-Bonus, Zug-Timer, Joker-Regeln und mehr.</li>
+</ul>
+
+<b>Computergegner</b>
+<ul>
+<li>Drei Stufen: leicht, mittel und schwer. Computergegner sehen nie in fremde Hände oder in den Stapel.</li>
+<li>Auch ohne Konto und offline.</li>
+</ul>
+
+<b>Übungsmodus</b>
+<ul>
+<li>Alle Hände offen und Tipps direkt an den Karten.</li>
+</ul>
+
+<b>Online spielen (optional)</b>
+<ul>
+<li>Private und öffentliche Tische, live oder gemütlich über Tage.</li>
+<li>Benachrichtigungen über UnifiedPush, ohne Google-Dienste.</li>
+<li>Freunde, Ranglisten, Crossplay mit befreundeten Servern.</li>
+<li>Geräte-Sync Ende-zu-Ende-verschlüsselt.</li>
+<li>Das Konto liegt auf einem Server deiner Wahl. Der Server ist ebenfalls freie Software (AGPL-3.0) und lässt sich selbst betreiben.</li>
+</ul>
+
+<b>Sprachen:</b> Deutsch und Englisch, dazu als Entwurf zehn weitere Sprachen. Farbenblind-Modus und wahlweise klassische Bildkarten.

@@ -1,0 +1,37 @@
+Romme is a free, open-source app for <b>Rommé</b>, the German contract rummy played in <b>8 rounds with fixed contracts</b> (e.g. "run of 3 + set of 3").
+
+<b>Score keeper</b>
+<ul>
+<li>Type each player's sum or simply tap the remaining cards; the app adds them up.</li>
+<li>Running totals, ranking, shared places on ties.</li>
+<li>Works without an account and offline.</li>
+</ul>
+
+<b>Play on one device</b>
+<ul>
+<li>Full rules-based Rommé. The device is passed around; only the player whose turn it is sees their hand.</li>
+<li>One "Lay" button: the app recognises by itself whether the cards are a run or a set.</li>
+<li>All optional house rules: robber rummy, instant-hand bonus, turn timer, joker rules and more.</li>
+</ul>
+
+<b>Computer opponents</b>
+<ul>
+<li>Three levels: easy, medium and hard. Computer opponents never look at other hands or the draw pile.</li>
+<li>Also without an account and offline.</li>
+</ul>
+
+<b>Practice mode</b>
+<ul>
+<li>All hands open, with hints right on the cards.</li>
+</ul>
+
+<b>Online play (optional)</b>
+<ul>
+<li>Private and public tables, live or leisurely over days.</li>
+<li>Notifications via UnifiedPush, without Google services.</li>
+<li>Friends, rankings, crossplay with partner servers.</li>
+<li>End-to-end encrypted device sync.</li>
+<li>Your account lives on a server of your choice. The server is free software too (AGPL-3.0) and can be self-hosted.</li>
+</ul>
+
+<b>Languages:</b> German and English, plus ten more as drafts. Colour-blind mode and optional classic card faces.
