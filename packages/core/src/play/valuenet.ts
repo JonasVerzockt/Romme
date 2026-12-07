@@ -16,12 +16,16 @@ import { layoffTargets } from './hints';
 import type { MeldRules } from './melds';
 
 /** Raised whenever the features change: weights trained on other features do not fit. */
-export const FEATURE_VERSION = 1;
+export const FEATURE_VERSION = 2;
 const SEATS = 8;
 const GLOBAL = 22;
 const PER_SEAT = 10;
-const FACES = 53;
-export const FEATURE_COUNT = GLOBAL + SEATS * PER_SEAT + FACES;
+/** 52 faces (suit × 13 + rank, as `id % 52`) and the joker. */
+export const FACES = 53;
+/** Where the face blocks start: the own hand, then the cards everyone can see. */
+export const OWN_FACES = GLOBAL + SEATS * PER_SEAT;
+export const SEEN_FACES = OWN_FACES + FACES;
+export const FEATURE_COUNT = SEEN_FACES + FACES;
 
 /**
  * The table from the view of `playerId` as numbers, seats counted clockwise from that player.
@@ -76,12 +80,18 @@ export function features(game: PlayGame, playerId: string): Float32Array {
     x[o + 9] = layoff / 15;
   }
   // Own hand by face (two decks: up to 2 of each face; up to 6 jokers)
-  const f = GLOBAL + SEATS * PER_SEAT;
-  for (const c of round.hands[playerId] ?? []) {
-    if (isJoker(c)) x[f + 52]! += 1 / 6;
-    else x[f + (c % 52)]! += 0.5;
-  }
+  addFaces(x, OWN_FACES, round.hands[playerId] ?? []);
+  // Cards everyone can see, so they will not come any more: discard pile and table
+  addFaces(x, SEEN_FACES, round.discardPile);
+  for (const m of round.melds) addFaces(x, SEEN_FACES, m.cards);
   return x;
+}
+
+function addFaces(x: Float32Array, at: number, cards: readonly number[]): void {
+  for (const c of cards) {
+    if (isJoker(c)) x[at + 52]! += 1 / 6;
+    else x[at + (c % 52)]! += 0.5;
+  }
 }
 
 /** Weights as written by training/train.py. */

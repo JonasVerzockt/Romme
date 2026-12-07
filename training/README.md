@@ -23,7 +23,11 @@ wie bei „schwer“.
    (`features()` in `valuenet.ts`), am Rundenende dazu, wie die Runde für diesen Platz ausging:
    Durchschnittspunkte der anderen minus eigene Punkte.
 2. **Netz trainieren** (`train.py`, PyTorch auf der CPU): Das Netz lernt, aus der Zahlenreihe
-   den Rundenausgang vorherzusagen. Die Gewichte werden als JSON gespeichert.
+   den Rundenausgang vorherzusagen. Die Gewichte werden als JSON gespeichert. Damit es die
+   Daten nicht auswendig lernt, zählt jede Runde gleich viel, egal wie viele Züge sie hatte, und
+   die vier Farben werden beim Training zufällig vertauscht: In welcher Farbe eine Folge liegt,
+   ändert nichts daran, wie gut eine Hand ist. So gibt es jede Zeile in bis zu 24 Formen. Dieselbe
+   Idee nutzte AlphaGo Zero mit den Symmetrien des Bretts (Silver et al. 2017, *Nature* 550).
 3. **Messen** (`duel.ts`): Gespiegelte Partien zu viert, zwei „Experte“ gegen zwei „schwer“, mit
    gleicher Bedenkzeit. Jede Verteilung wird zweimal gespielt, mit getauschten Plätzen. Weniger
    Punkte heißt besser.
@@ -54,6 +58,19 @@ Die Daten landen in `training/data/` auf dem Server. Das Ergebnis einer Generati
 `result-<Generation>.json`, das Netz in `weights-<Generation>.json`. Eine Generation mit diesen
 Werten dauert grob zwei bis drei Stunden. Mit `screen` oder `tmux` läuft sie auch weiter, wenn
 die SSH-Verbindung abbricht. Abbrechen geht mit Strg+C oder `docker stop`.
+
+### Wenn sich die Merkmale ändern
+
+Die Zahlenreihe hat eine Version (`FEATURE_VERSION` in `valuenet.ts`). Version 2 zählt zusätzlich
+die Karten, die alle sehen können (Ablagestapel und Tisch), weil sie nicht mehr kommen können.
+Ändert sich die Version, passen alte Partien und Netze nicht mehr: `train.py` und die App
+verweigern sie. Dann die alten Daten beiseitelegen und wieder mit Generation 0 beginnen:
+
+```sh
+git pull && docker compose build
+mv data data-v1                                   # alte Daten aufheben oder löschen
+docker compose run -d --rm trainer 0 4 200 80 100
+```
 
 ## Einrichten ohne Docker
 
