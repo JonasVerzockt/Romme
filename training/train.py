@@ -4,7 +4,7 @@ The network rates a round that is not over yet from the view of one seat: how it
 end (average points of the others minus own points). It is a small multilayer perceptron with
 ReLU; packages/core/src/play/valuenet.ts computes it in the app and on the server.
 
-Usage: python train.py <weights.json> <data.bin> [<data.bin> …] [--epochs N] [--hidden 128,64]
+Usage: python train.py <weights.json> <data.bin> [<data.bin> …] [--epochs N] [--hidden 32,32]
 Needs PyTorch and NumPy (see requirements.txt). Runs on the CPU.
 """
 
@@ -33,7 +33,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("data", nargs="+")
     ap.add_argument("--epochs", type=int, default=30)
-    ap.add_argument("--hidden", default="128,64")
+    ap.add_argument("--hidden", default="32,32", help="hidden layer sizes; larger only with much data (overfits otherwise)")
     ap.add_argument("--threads", type=int, default=0, help="CPU threads (0: PyTorch default)")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
