@@ -1,0 +1,80 @@
+# Stufe „Experte“ – Training (experimentell, Branch `nightly`)
+
+Die Stufe „Experte“ soll stärker spielen als „schwer“. Sie denkt wie „schwer“ voraus
+(Monte-Carlo mit Determinisierung, siehe `packages/core/src/play/bot.ts`), bewertet die
+gedachten Tische aber mit einem kleinen **neuronalen Netz**, statt jede Variante mit „mittel“
+weit durchzuspielen. So schafft sie in derselben Bedenkzeit mehr Varianten und bewertet
+genauer.
+
+Dieser Ordner enthält nur Werkzeuge zum Trainieren. In der App und auf dem Server läuft nur das
+fertige Netz: `packages/core/src/play/valuenet.ts`. Es ist in TypeScript geschrieben, ohne
+Bibliothek, und läuft auch offline.
+
+## Fairness
+
+Das Netz bewertet nur Tische, die sich der Computergegner selbst ausgedacht hat. Dafür verteilt
+er die Karten, die er nicht sieht, zufällig. Die echten Hände der anderen sieht er nie, genau
+wie bei „schwer“.
+
+## Ablauf (Expert Iteration)
+
+1. **Partien sammeln** (`selfplay.ts`): Computergegner spielen ohne Bildschirm gegeneinander.
+   Nach jedem Zug wird der Tisch aus Sicht jedes Platzes als Zahlenreihe gespeichert
+   (`features()` in `valuenet.ts`), am Rundenende dazu, wie die Runde für diesen Platz ausging:
+   Durchschnittspunkte der anderen minus eigene Punkte.
+2. **Netz trainieren** (`train.py`, PyTorch auf der CPU): Das Netz lernt, aus der Zahlenreihe
+   den Rundenausgang vorherzusagen. Die Gewichte werden als JSON gespeichert.
+3. **Messen** (`duel.ts`): Gespiegelte Partien zu viert, zwei „Experte“ gegen zwei „schwer“, mit
+   gleicher Bedenkzeit. Jede Verteilung wird zweimal gespielt, mit getauschten Plätzen. Weniger
+   Punkte heißt besser.
+4. **Wiederholen**: Die nächste Generation sammelt Partien, in denen das Netz mitdenkt, und
+   lernt daraus.
+
+Vorbild ist das Verfahren *Expert Iteration*: Anthony, Tian, Barber (2017), „Thinking Fast and
+Slow with Deep Learning and Tree Search“, NeurIPS. Das Vorausdenken stammt aus Cowling,
+Powley, Whitehouse (2012), „Information Set Monte Carlo Tree Search“, IEEE TCIAIG 4(2).
+
+## Einrichten (einmalig)
+
+Gebraucht werden Node.js wie für das Projekt (`npm ci` im Hauptordner) und Python 3 mit
+PyTorch und NumPy, nur für die CPU:
+
+```sh
+python3 -m venv ~/romme-train
+~/romme-train/bin/pip install -r training/requirements.txt \
+  --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+```
+
+## Eine Generation rechnen
+
+```sh
+PYTHON=~/romme-train/bin/python training/cycle.sh 0 8 50 80 40
+#                                                  │ │  │  │  └ Verteilungen im Duell (×2 Partien)
+#                                                  │ │  │  └ Bedenkzeit je Entscheidung in ms
+#                                                  │ │  └ Partien je Prozess
+#                                                  │ └ Prozesse (= CPU-Kerne)
+#                                                  └ Generation
+```
+
+Danach geht es mit Generation 1, 2 … weiter. Alles landet in `training/data/` und ist nicht in
+git. Die Ergebnisse stehen in `result-<Generation>.json`. Alles läuft mit niedriger Priorität
+(`nice`), damit ein Server mit laufenden Partien flüssig bleibt.
+
+Grobe Rechenzeit: Eine Partie „schwer gegen schwer“ mit 80 ms Bedenkzeit dauert auf einem Kern
+etwa 30 Sekunden und liefert etwa 600 Trainingszeilen. 8 Kerne schaffen also grob
+900 000 Zeilen pro Stunde.
+
+## Lizenzen
+
+Die Trainingswerkzeuge werden nicht mit der App ausgeliefert.
+
+- PyTorch: BSD-3-Clause (mit Teilen unter weiteren freien Lizenzen wie Apache-2.0, MIT und
+  Zlib), siehe <https://github.com/pytorch/pytorch/blob/main/LICENSE>.
+- NumPy: BSD-3-Clause, siehe <https://numpy.org/doc/stable/license.html>.
+
+Die trainierten Gewichte entstehen aus diesem Projekt und stehen unter der Lizenz des Projekts.
+
+## Stand
+
+Experimentell. Die Stufe „Experte“ kommt erst in die App, wenn sie im Duell messbar besser
+ist als „schwer“. Bisher trainiert das Netz nur mit den Standardregeln, ohne Zusatzoptionen.

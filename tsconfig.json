@@ -22,6 +22,7 @@
   "include": [
     "packages/*/src/**/*",
     "apps/web/src/**/*",
-    "server/src/**/*"
+    "server/src/**/*",
+    "training/**/*.ts"
   ]
 }

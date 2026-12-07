@@ -62,7 +62,7 @@ function context(game: PlayGame, playerId: string) {
  * Higher = keep. Jokers most, then cards in complete combinations, then cards with a partner.
  * With `unseen` (hard level) a partner counts by how many completing cards are still unseen.
  */
-function usefulness(hand: readonly CardId[], rules: MeldRules, unseen?: Map<number, number>): Map<CardId, number> {
+export function usefulness(hand: readonly CardId[], rules: MeldRules, unseen?: Map<number, number>): Map<CardId, number> {
   const out = new Map<CardId, number>();
   const cands = candidates(hand, rules);
   for (const c of hand) {
@@ -499,6 +499,14 @@ export interface BotThinking {
   maxSamples: number;
   /** How many of the best discards (by the quick rating) are compared. */
   discardChoices: number;
+  /** Laps played on per imagined table before the outcome is rated (default 5). */
+  playOnLaps?: number;
+  /**
+   * Expert level (nightly): rates a round that is not over yet, for `playerId`, on the same scale
+   * as a finished round (average points of the others minus own points). Without it, the hands
+   * are rated by `handEstimate`. The imagined table is complete, so it may look at every hand.
+   */
+  leafValue?: (game: PlayGame, playerId: string) => number;
 }
 
 // Measured (4.0.0, 45 games hard against medium, 4 players): 16 imagined tables per decision
@@ -556,7 +564,7 @@ function imagine(game: PlayGame, playerId: string, rng: RandomSource): PlayGame 
  * 4.2.0: a round not over yet: what the hand will probably cost. Cards in complete combinations will
  * likely be laid (a fifth of their value), cards with a partner half, single cards fully.
  */
-function handEstimate(hand: readonly CardId[], cameOut: boolean, rules: MeldRules): number {
+export function handEstimate(hand: readonly CardId[], cameOut: boolean, rules: MeldRules): number {
   const use = usefulness(hand, rules);
   let s = 0;
   for (const c of hand) {
@@ -574,7 +582,8 @@ const PLAY_ON_LAPS = 5;
 function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
   let g = game;
   const seats = g.players.filter((p) => p.leftInRound === undefined).length;
-  for (let turns = 0; g.round!.phase !== 'over' && turns < seats * PLAY_ON_LAPS; ) {
+  const laps = thinking.playOnLaps ?? PLAY_ON_LAPS;
+  for (let turns = 0; g.round!.phase !== 'over' && turns < seats * laps; ) {
     const r = g.round!;
     const p = g.players[r.current]!;
     if (r.phase === 'draw') g = draw(g, p.id, botDraw(g, p.id, rng), rng);
@@ -584,6 +593,7 @@ function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
     }
   }
   const r = g.round!;
+  if (r.phase !== 'over' && thinking.leafValue) return thinking.leafValue(g, playerId);
   let points: Record<string, number>;
   if (r.phase === 'over') points = scoreRound(g, r).points;
   else {
