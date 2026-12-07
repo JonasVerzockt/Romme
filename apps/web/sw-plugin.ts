@@ -28,8 +28,11 @@ export function serviceWorker(version: string): Plugin {
         }
       };
       walk(outDir);
-      // Optional classic card faces are cached only once they are used.
-      const assets = files.filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !f.startsWith('cards-classic/')).sort();
+      // Optional classic card faces are cached only once they are used; the screenshots are only
+      // for the browser's install dialog (manifest.webmanifest) and never cached.
+      const assets = files
+        .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !f.startsWith('cards-classic/') && !f.startsWith('screenshots/'))
+        .sort();
       const hash = createHash('sha256');
       for (const f of assets) hash.update(f).update(readFileSync(join(outDir, f)));
       const cache = `romme-${version}-${hash.digest('hex').slice(0, 12)}`;
