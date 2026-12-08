@@ -3,7 +3,10 @@
  * and two hard bots, each deal played twice with the seats swapped, same thinking time per
  * decision. Fewer points = better.
  *
- * Usage: training/run.sh duel <weights.json> <first seed> <deals> [ms per decision] [laps]
+ * Usage: training/run.sh duel <weights.json> <first seed> <deals> [ms per decision] [laps] [tables]
+ * laps: how far the expert plays on before asking the network (default 1).
+ * tables: the expert's limit of imagined tables per decision (default 160, as for "hard"); the
+ * expert needs less time per table, so a higher limit lets it use the same thinking time.
  * Prints one JSON line per game and a summary at the end.
  */
 import { readFileSync } from 'node:fs';
@@ -21,11 +24,11 @@ import {
   type PlayGame,
 } from '../packages/core/src/play';
 
-const [weightsPath, firstSeed, deals, ms, laps] = process.argv.slice(2);
-if (!weightsPath) throw new Error('usage: run.sh duel <weights.json> <first seed> <deals> [ms] [laps]');
+const [weightsPath, firstSeed, deals, ms, laps, tables] = process.argv.slice(2);
+if (!weightsPath) throw new Error('usage: run.sh duel <weights.json> <first seed> <deals> [ms] [laps] [tables]');
 const leaf = valueNet(JSON.parse(readFileSync(weightsPath, 'utf8')));
 const base = { maxMs: Number(ms ?? 80), minSamples: 4, maxSamples: 160 };
-const expert = { ...base, leafValue: leaf, playOnLaps: Number(laps ?? 1) };
+const expert = { ...base, maxSamples: Number(tables ?? base.maxSamples), leafValue: leaf, playOnLaps: Number(laps ?? 1) };
 const hard = { ...base, leafValue: undefined, playOnLaps: undefined };
 
 let sumExpert = 0;
