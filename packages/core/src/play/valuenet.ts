@@ -99,6 +99,8 @@ export interface ValueNetWeights {
   featureVersion: number;
   /** Network output times this = points (others' average minus own). */
   yScale: number;
+  /** How the network was made (training settings and measurements), for anyone who trains it again. */
+  recipe?: Record<string, unknown>;
   layers: { w: number[][]; b: number[] }[];
 }
 

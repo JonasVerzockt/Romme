@@ -276,6 +276,7 @@ export const uk: Messages = {
   'bot.easy': 'легкий',
   'bot.medium': 'середній',
   'bot.hard': 'складний',
+  'bot.expert': 'експерт',
   'bot.turn': '{name} ходить …',
   'bot.tookDiscard': '{name} бере верхню карту зі скиду.',
   'bot.drew': '{name} бере карту з колоди.',

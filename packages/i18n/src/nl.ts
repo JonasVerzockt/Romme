@@ -276,6 +276,7 @@ export const nl: Messages = {
   'bot.easy': 'makkelijk',
   'bot.medium': 'gemiddeld',
   'bot.hard': 'moeilijk',
+  'bot.expert': 'expert',
   'bot.turn': '{name} is aan zet …',
   'bot.tookDiscard': '{name} heeft de bovenste kaart van de aflegstapel gepakt.',
   'bot.drew': '{name} heeft van de stapel getrokken.',

@@ -127,6 +127,25 @@ Grobe Rechenzeit: Eine Partie „schwer gegen schwer“ mit 80 ms Bedenkzeit dau
 etwa 30 Sekunden und liefert etwa 600 Trainingszeilen. 4 Kerne schaffen also grob
 300 000 Zeilen pro Stunde.
 
+## Das Netz im Server und nachtrainieren
+
+Der Server bringt ein fertiges Netz mit: `server/src/live/expert-net.json`. Damit spielen die
+Computergegner der Stufe „Experte“ an Online-Tischen. In der App (lokal) gibt es die Stufe noch
+nicht, weil sie mit der längeren Bedenkzeit der App bisher nicht stärker ist.
+
+Die Datei enthält unter `recipe` das Rezept: mit welchen Einstellungen das Netz entstand und wie
+es im Duell abschnitt. `training/reproduce.sh` trainiert nach genau diesem Rezept ein neues Netz:
+
+```sh
+docker compose run --rm --entrypoint sh trainer -c training/reproduce.sh
+```
+
+Das Ergebnis steht in `data/weights-<Generation>.json`. Gleich wird es nicht, nur ähnlich: Die
+Bedenkzeit zählt in Millisekunden, ein anderer Rechner denkt also mehr oder weniger Tische.
+Ein Server nimmt ein eigenes Netz mit `ROMME_EXPERT_WEIGHTS=/pfad/zum/netz.json`, mit `off`
+bietet er die Stufe nicht an (siehe `deploy/README.md`). Ein besseres Netz für alle gehört mit
+neuem Rezept und Messung in `expert-net.json`.
+
 ## Lizenzen
 
 Die Trainingswerkzeuge werden nicht mit der App ausgeliefert.

@@ -276,6 +276,7 @@ export const es: Messages = {
   'bot.easy': 'fácil',
   'bot.medium': 'medio',
   'bot.hard': 'difícil',
+  'bot.expert': 'experto',
   'bot.turn': '{name} está jugando …',
   'bot.tookDiscard': '{name} ha cogido la carta superior del descarte.',
   'bot.drew': '{name} ha robado del mazo.',

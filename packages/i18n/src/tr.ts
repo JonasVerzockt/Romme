@@ -276,6 +276,7 @@ export const tr: Messages = {
   'bot.easy': 'kolay',
   'bot.medium': 'orta',
   'bot.hard': 'zor',
+  'bot.expert': 'uzman',
   'bot.turn': 'Oynuyor: {name} …',
   'bot.tookDiscard': '{name}, atılan kartların en üstündekini aldı.',
   'bot.drew': '{name} desteden çekti.',

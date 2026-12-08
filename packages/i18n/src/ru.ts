@@ -276,6 +276,7 @@ export const ru: Messages = {
   'bot.easy': 'лёгкий',
   'bot.medium': 'средний',
   'bot.hard': 'сложный',
+  'bot.expert': 'эксперт',
   'bot.turn': '{name} ходит …',
   'bot.tookDiscard': '{name} берёт верхнюю карту из сброса.',
   'bot.drew': '{name} берёт карту из колоды.',

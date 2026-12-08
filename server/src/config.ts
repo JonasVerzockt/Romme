@@ -32,6 +32,8 @@ export interface ServerConfig {
   /** Trust every server of the public list servers.json (besides the operator's own partners). */
   trustPublicList: boolean;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+  /** Network of the expert bots: null = the one shipped with the server, "off" = no expert level, else a file. */
+  expertWeights?: string | null;
 }
 
 export class ConfigError extends Error {
@@ -106,5 +108,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     publicUrl,
     trustPublicList: env.ROMME_TRUST_PUBLIC_LIST === 'true',
     logLevel,
+    expertWeights: env.ROMME_EXPERT_WEIGHTS?.trim() || null,
   };
 }

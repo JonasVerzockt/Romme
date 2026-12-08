@@ -38,7 +38,15 @@ import { candidates, layoffTargets, type Candidate } from './hints';
 import type { Meld, MeldInput, MeldRules } from './melds';
 import { seededRandom, shuffle, type RandomSource } from './random';
 
+/** Levels for games in the app (the app plays the bots). */
 export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard'];
+/**
+ * Levels for online tables (the server plays the bots). `expert` only here for now: with the short
+ * thinking time of the server it plays clearly better than `hard`, with the app's time not yet.
+ */
+export const ONLINE_BOT_LEVELS: readonly BotLevel[] = [...BOT_LEVELS, 'expert'];
+/** Every level, e.g. for statistics. */
+export const ALL_BOT_LEVELS: readonly BotLevel[] = ONLINE_BOT_LEVELS;
 /** Fixed names of the computer opponents (shown with 🤖 and the level). */
 export const BOT_NAMES = ['Lotte', 'Anton', 'Greta', 'Emil', 'Frieda', 'Karl', 'Mila', 'Oskar'] as const;
 /** Time between two steps of a bot (draw, then lay down and discard). */
@@ -51,7 +59,9 @@ function context(game: PlayGame, playerId: string) {
   if (!round || game.finished) throw new TurnError('no_round');
   const player = game.players.find((p) => p.id === playerId);
   if (!player) throw new TurnError('unknown_player');
-  return { round, level: player.bot ?? 'medium', rules: rulesOf(game) };
+  // The expert plays like the hard level and only rates imagined tables differently.
+  const level: Exclude<BotLevel, 'expert'> = player.bot === 'expert' ? 'hard' : (player.bot ?? 'medium');
+  return { round, level, expert: player.bot === 'expert', rules: rulesOf(game) };
 }
 
 // ---------------------------------------------------------------------------
@@ -306,7 +316,7 @@ class Planner {
 }
 
 /** After coming out: more combinations, joker swaps, rearranging (hard), lay-offs. */
-function layMore(game: PlayGame, playerId: string, plan: Planner, level: BotLevel, rules: MeldRules) {
+function layMore(game: PlayGame, playerId: string, plan: Planner, level: Exclude<BotLevel, 'expert'>, rules: MeldRules) {
   const opts = game.options;
   // Joker swaps (rulebook 6.3): the joker comes into the hand.
   if (level !== 'easy' && !opts.swappedJokerMustBeMelded) {
@@ -524,6 +534,18 @@ export function setBotThinking(t: Partial<BotThinking>): void {
   Object.assign(thinking, t);
 }
 
+/** Laps the expert plays on before it asks the network (measured at 80 ms: 1 is best). */
+const EXPERT_LAPS = 1;
+let expertNet: ((game: PlayGame, playerId: string) => number) | null = null;
+
+/**
+ * The network of the expert level (`valueNet(weights)`), or null: then the expert plays exactly
+ * like the hard level. Set by whoever plays expert bots (the server).
+ */
+export function setExpertNet(net: ((game: PlayGame, playerId: string) => number) | null): void {
+  expertNet = net;
+}
+
 /**
  * The table as the bot could imagine it: its own hand, the table and the discard pile as they
  * are; the cards it cannot see dealt at random to the others (cards they visibly took from the
@@ -579,10 +601,9 @@ export function handEstimate(hand: readonly CardId[], cameOut: boolean, rules: M
 const PLAY_ON_LAPS = 5;
 
 /** Plays on with medium bots for a few laps; how good the outcome is for `playerId`. */
-function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
+function playOn(game: PlayGame, playerId: string, rng: RandomSource, leaf: BotThinking['leafValue'], laps: number): number {
   let g = game;
   const seats = g.players.filter((p) => p.leftInRound === undefined).length;
-  const laps = thinking.playOnLaps ?? PLAY_ON_LAPS;
   for (let turns = 0; g.round!.phase !== 'over' && turns < seats * laps; ) {
     const r = g.round!;
     const p = g.players[r.current]!;
@@ -593,7 +614,7 @@ function playOn(game: PlayGame, playerId: string, rng: RandomSource): number {
     }
   }
   const r = g.round!;
-  if (r.phase !== 'over' && thinking.leafValue) return thinking.leafValue(g, playerId);
+  if (r.phase !== 'over' && leaf) return leaf(g, playerId);
   let points: Record<string, number>;
   if (r.phase === 'over') points = scoreRound(g, r).points;
   else {
@@ -619,6 +640,9 @@ const clock = () => (globalThis.performance ?? Date).now();
  */
 function thinkAhead(game: PlayGame, playerId: string, choices: ((g: PlayGame, rng: RandomSource) => PlayGame)[], rng: RandomSource): number {
   const sums = choices.map(() => 0);
+  const net = context(game, playerId).expert ? expertNet : null;
+  const leaf = thinking.leafValue ?? net ?? undefined;
+  const laps = thinking.playOnLaps ?? (net && !thinking.leafValue ? EXPERT_LAPS : PLAY_ON_LAPS);
   const start = clock();
   let n = 0;
   while (n < thinking.maxSamples && (n < thinking.minSamples || clock() - start < thinking.maxMs)) {
@@ -627,7 +651,7 @@ function thinkAhead(game: PlayGame, playerId: string, choices: ((g: PlayGame, rn
     choices.forEach((choose, i) => {
       const r = seededRandom(seed);
       try {
-        sums[i]! += playOn(choose(table, r), playerId, r);
+        sums[i]! += playOn(choose(table, r), playerId, r, leaf, laps);
       } catch {
         sums[i]! -= 1000;
       }
@@ -697,7 +721,7 @@ export function botDraw(game: PlayGame, playerId: string, rng: RandomSource): 'p
 }
 
 /** Out of 10: how likely a bot notices a wrong turn of a person (4.0.0). */
-const NOTICE: Record<BotLevel, number> = { easy: 3, medium: 7, hard: 10 };
+const NOTICE: Record<BotLevel, number> = { easy: 3, medium: 7, hard: 10, expert: 10 };
 
 /**
  * 4.0.0: whether a computer opponent challenges the last turn (rulebook 7, only without automatic

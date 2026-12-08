@@ -70,6 +70,8 @@ export interface LiveOptions {
   pushContact?: string;
   /** Crossplay (3.6); null when off. */
   federation?: () => Promise<import('../federation').Federation | null>;
+  /** Bot levels this server offers (expert only with a network); others become "hard". */
+  botLevels?: readonly play.BotLevel[];
 }
 
 export async function liveRoutes(
@@ -83,8 +85,11 @@ export async function liveRoutes(
     notifier: given,
     pushContact,
     federation = async () => null,
+    botLevels = play.BOT_LEVELS,
   }: LiveOptions,
 ) {
+  /** A level this server does not offer (expert without a network) is played as "hard". */
+  const offered = (level: play.BotLevel): play.BotLevel => (botLevels.includes(level) ? level : 'hard');
   const minAppVersion =
     minLiveAppVersion && compareVersions(minLiveAppVersion, minGeneral) > 0 ? minLiveAppVersion : minGeneral;
   const clients = new Set<Client>();
@@ -709,7 +714,7 @@ export async function liveRoutes(
         turn: w.turn,
         anyTime: !!w.anyTime,
         partners: true,
-        ...(typeof w.bots === 'string' && play.BOT_LEVELS.includes(w.bots) ? { bots: w.bots } : {}),
+        ...(typeof w.bots === 'string' && play.ALL_BOT_LEVELS.includes(w.bots as play.BotLevel) ? { bots: offered(w.bots as play.BotLevel) } : {}),
         value: 0,
         createdAt: now - Math.max(0, Math.min(Number(w.ageMs) || 0, MATCH.slowMaxMs)),
       });
@@ -976,7 +981,7 @@ export async function liveRoutes(
                 turn: msg.turn,
                 anyTime: msg.anyTime,
                 partners: !!msg.partners,
-                ...(msg.bots ? { bots: msg.bots } : {}),
+                ...(msg.bots ? { bots: offered(msg.bots) } : {}),
               },
               Math.round(values.reduce((a, b) => a + b, 0) / values.length),
               now,
@@ -1075,10 +1080,10 @@ export async function liveRoutes(
             manager.kick(msg.tableId, uid, msg.userId, now);
             return;
           case 'addBot':
-            manager.addBot(msg.tableId, uid, msg.level, now);
+            manager.addBot(msg.tableId, uid, offered(msg.level), now);
             return;
           case 'botLevel':
-            manager.botLevel(msg.tableId, uid, msg.botId, msg.level, now);
+            manager.botLevel(msg.tableId, uid, msg.botId, offered(msg.level), now);
             return;
           case 'settings':
             manager.settings(

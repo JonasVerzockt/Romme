@@ -274,6 +274,7 @@ export const en = {
   'bot.easy': 'easy',
   'bot.medium': 'medium',
   'bot.hard': 'hard',
+  'bot.expert': 'expert',
   'bot.turn': '{name} is playing …',
   'bot.tookDiscard': '{name} took the top card of the discard pile.',
   'bot.drew': '{name} drew from the pile.',

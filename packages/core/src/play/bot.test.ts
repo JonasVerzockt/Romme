@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultOptions, type RuleOptions } from '../options';
-import { botChallenger, botDraw, botName, botTurn, setBotThinking } from './bot';
+import { botChallenger, botDraw, botName, botTurn, setBotThinking, setExpertNet } from './bot';
 import { computeStats } from './stats';
 import { claimGame, isClaimable, LOCAL_ME, localSummaries, summarizeGame } from './summary';
 import { checkTurn, draw, finishRound, newPlayGame, playStandings, playTurn, previewActions, type BotLevel, type PlayGame } from './game';
@@ -80,7 +80,7 @@ describe('computer opponents (3.8.0)', () => {
   it('the levels differ in strength', () => {
     // Without thinking ahead (quick, the same on every machine); its gain is measured separately.
     setBotThinking({ maxSamples: 0 });
-    const total: Record<BotLevel, number> = { easy: 0, medium: 0, hard: 0 };
+    const total: Record<BotLevel, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
     for (let seed = 100; seed < 130; seed++) {
       // Rotate seats both ways so no level profits from whom it sits behind.
       const levels: BotLevel[] = seed % 2 ? ['easy', 'medium', 'hard'] : ['hard', 'medium', 'easy'];
@@ -245,4 +245,24 @@ describe('no endless rounds (4.3.1)', () => {
     // Seed 31 hung for ever before 4.3.1.
     for (const seed of [31, 3, 5]) expect(playOut(['medium', 'medium'], {}, seed).game.finished).toBe(true);
   }, 120_000);
+});
+
+describe('expert level (online)', () => {
+  it('plays like hard and asks the network on imagined tables; without a network it plays like hard', () => {
+    let calls = 0;
+    setExpertNet(() => (calls++, 0));
+    try {
+      const { game } = playOut(['expert', 'hard', 'medium'], {}, 7);
+      expect(game.finished).toBe(true);
+      expect(calls).toBeGreaterThan(0);
+      // Hard bots never ask it.
+      calls = 0;
+      playOut(['hard', 'medium'], {}, 7);
+      expect(calls).toBe(0);
+    } finally {
+      setExpertNet(null);
+    }
+    const { game } = playOut(['expert', 'medium'], {}, 8);
+    expect(game.finished).toBe(true);
+  });
 });

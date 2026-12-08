@@ -47,7 +47,8 @@ export interface PlayPlayer {
   me?: true;
 }
 
-export type BotLevel = 'easy' | 'medium' | 'hard';
+/** `expert` (nightly): plays like `hard` and rates imagined tables with a neural network (valuenet.ts). */
+export type BotLevel = 'easy' | 'medium' | 'hard' | 'expert';
 
 /** Penalty for leaving (rulebook 8.1): this much more than the worst remaining player. */
 export const LEAVE_PENALTY = 500;

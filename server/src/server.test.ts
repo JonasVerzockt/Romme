@@ -81,7 +81,12 @@ describe('app version compatibility', () => {
     const info = InfoResponse.parse((await app.inject('/api/v1/info')).json());
     expect(info.minAppVersion).toBe(MIN_APP_VERSION);
     expect(info.recommendedAppVersion).toBe(RECOMMENDED_APP_VERSION);
+    // The network ships with the server: online tables offer the expert level.
+    expect(info.botLevels).toEqual(['easy', 'medium', 'hard', 'expert']);
     await app.close();
+    const off = buildApp({ config: { registration: 'open', logLevel: 'silent', expertWeights: 'off' }, db, tls: null });
+    expect(InfoResponse.parse((await off.inject('/api/v1/info')).json()).botLevels).toEqual(['easy', 'medium', 'hard']);
+    await off.close();
   });
 
   it('refuses too old apps on everything but /info; apps without header count as 1.5.0', async () => {

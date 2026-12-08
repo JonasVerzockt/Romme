@@ -152,7 +152,7 @@
     {#if botsOn}
       <label class="inline">
         {app.t('search.botsLevel')}
-        <select bind:value={botLevel}>{#each play.BOT_LEVELS as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}</select>
+        <select bind:value={botLevel}>{#each app.onlineBotLevels as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}</select>
       </label>
       <p class="hint">{app.t(mode === 'live' ? 'search.botsHintLive' : 'search.botsHintSlow')}</p>
     {/if}

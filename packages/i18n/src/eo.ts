@@ -276,6 +276,7 @@ export const eo: Messages = {
   'bot.easy': 'facila',
   'bot.medium': 'meza',
   'bot.hard': 'malfacila',
+  'bot.expert': 'eksperta',
   'bot.turn': '{name} ludas …',
   'bot.tookDiscard': '{name} prenis la supran karton de la forĵetstako.',
   'bot.drew': '{name} tiris karton el la stako.',
