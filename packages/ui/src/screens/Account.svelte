@@ -26,6 +26,8 @@
   /** null until loaded (older servers do not know it). */
   let rankingOptOut = $state<boolean | null>(null);
   let hideOnline = $state<boolean | null>(null);
+  /** Badges visible to others (nightly); null on older servers. */
+  let badgesPublic = $state<boolean | null>(null);
   /** Left online games in the counted period and the mark (3.7.1). */
   let leaves = $state<{ n: number; marked: boolean } | null>(null);
   /** Blocked accounts (3.3); null on older servers. */
@@ -64,6 +66,7 @@
       if (!nameEdited) displayName = me.displayName;
       rankingOptOut = me.rankingOptOut;
       hideOnline = me.hideOnline;
+      badgesPublic = me.badgesPublic ?? null;
       leaves = { n: me.leftGames, marked: me.leaverMark };
       blocks = await app
         .client(app.account!.serverUrl)
@@ -215,6 +218,28 @@
           <span>{app.t('follow.hideOnline')}</span>
         </label>
         <p class="hint">{app.t('follow.hideOnlineHint')}</p>
+      </section>
+    {/if}
+
+    {#if badgesPublic !== null}
+      <section>
+        <h2>{app.t('badges.title')}</h2>
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={badgesPublic}
+            disabled={busy}
+            onchange={(e) => {
+              const pub = (e.currentTarget as HTMLInputElement).checked;
+              void run(async () => {
+                await app.client(app.account!.serverUrl).setBadgesPublic(pub);
+                badgesPublic = pub;
+              });
+            }}
+          />
+          <span>{app.t('badges.public')}</span>
+        </label>
+        <p class="hint">{app.t('badges.publicHint')}</p>
       </section>
     {/if}
 

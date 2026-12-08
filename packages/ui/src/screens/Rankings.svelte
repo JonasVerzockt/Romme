@@ -3,6 +3,7 @@
   import { RANKING_LISTS, type RankingList } from '@romme/core';
   import type { MessageKey } from '@romme/i18n';
   import { onMount } from 'svelte';
+  import BadgeProfile from '../components/BadgeProfile.svelte';
   import FollowButton from '../components/FollowButton.svelte';
   import OwnerBadge from '../components/OwnerBadge.svelte';
   import TopBar from '../components/TopBar.svelte';
@@ -41,6 +42,8 @@
     return s === data?.currentSeason ? app.t('ranking.currentSeason', { season: label }) : label;
   };
   const me = $derived(app.account?.accountId);
+  /** The account whose badges are shown in a small profile. */
+  let profile = $state<{ accountId: string; name: string } | null>(null);
 </script>
 
 <TopBar {app} title={app.t('ranking.title')} />
@@ -107,7 +110,8 @@
                 <tr class:me={e.accountId === me}>
                   <td>{e.place}.</td>
                   <td>
-                    {e.displayName}
+                    <button class="link" onclick={() => (profile = { accountId: e.accountId, name: e.displayName })}>{e.displayName}</button>
+                    {#if e.badges}<span title={app.t('badges.count', { n: e.badges })}> 🏅{e.badges}</span>{/if}
                     {#if e.role === 'owner'}<OwnerBadge {app} />{/if}
                     {#if e.seasonWins}<span title={app.t('ranking.seasonWins', { n: e.seasonWins })}> 🏆{e.seasonWins > 1 ? e.seasonWins : ''}</span>{/if}
                     {#if e.podiums - e.seasonWins > 0}<span title={app.t('ranking.podiums', { n: e.podiums })}> 🥉</span>{/if}
@@ -125,3 +129,7 @@
     {/if}
   {/if}
 </main>
+
+{#if profile}
+  <BadgeProfile {app} accountId={profile.accountId} name={profile.name} onclose={() => (profile = null)} />
+{/if}

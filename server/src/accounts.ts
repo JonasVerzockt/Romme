@@ -32,6 +32,7 @@ import {
   needsRehash,
   verifySecret,
 } from './secrets';
+import { badgeRoutes } from './badges';
 import { gameRoutes, loadSummaries } from './games';
 import { blockRoutes, blocksOf } from './blocks';
 import { followRoutes, followsOf } from './follows';
@@ -197,7 +198,7 @@ export async function accountRoutes(
   const me = async (userId: string): Promise<MeResponse> => {
     const u = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out', 'hide_online'])
+      .select(['id', 'display_name', 'created_at', 'role', 'ranking_opt_out', 'hide_online', 'badges_public'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     const leftGames = (await onlineLeaves(db, [userId])).get(userId) ?? 0;
@@ -210,6 +211,7 @@ export async function accountRoutes(
       hideOnline: u.hide_online,
       leftGames,
       leaverMark: leftGames > LEAVE_MARK_LIMIT,
+      badgesPublic: u.badges_public,
     };
   };
 
@@ -258,7 +260,7 @@ export async function accountRoutes(
     const userId = req.userId!;
     const user = await db
       .selectFrom('users')
-      .select(['id', 'display_name', 'created_at', 'updated_at', 'role'])
+      .select(['id', 'display_name', 'created_at', 'updated_at', 'role', 'badges_public'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     const sessions = await db
@@ -286,6 +288,7 @@ export async function accountRoutes(
         createdAt: iso(user.created_at),
         updatedAt: iso(user.updated_at),
         role: user.role,
+        badgesPublic: user.badges_public,
       },
       sessions: sessions.map((s) => ({
         createdAt: iso(s.created_at),
@@ -332,6 +335,7 @@ export async function accountRoutes(
 
   // ---- statistics (phase 2.6) and joining games (2.7) ----
   await gameRoutes(app, db, authed);
+  await badgeRoutes(app, db, authed);
   // ---- rankings (phase 3.2) ----
   await rankingRoutes(app, db, authed);
   // ---- blocking (phase 3.3) ----

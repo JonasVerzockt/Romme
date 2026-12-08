@@ -704,6 +704,12 @@ export class AppState {
     return at ? uid : `${uid}@${server}`;
   }
 
+  /** Levels of computer opponents at online tables: the expert only where the server offers it. */
+  get onlineBotLevels(): play.BotLevel[] {
+    const offered = this.compat?.botLevels;
+    return offered ? play.ONLINE_BOT_LEVELS.filter((l) => offered.includes(l)) : [...play.BOT_LEVELS];
+  }
+
   /** "Anna · other.example.de" for players of other servers. */
   playerLabel(key: string, uid: string, name: string): string {
     // Computer opponents (3.9.0): "🤖 Lotte (mittel)" in the app's language.

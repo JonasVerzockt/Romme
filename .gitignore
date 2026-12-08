@@ -25,3 +25,8 @@ deploy/certs/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 *.key
+
+# Expert level training (data, builds, weights in progress)
+training/build/
+training/data/
+training/*.bin

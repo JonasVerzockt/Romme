@@ -4,6 +4,7 @@
  */
 import { CONTRACTS } from '../rounds';
 import { cardOf } from './cards';
+import type { BotLevel } from './game';
 import type { GameSummary } from './summary';
 
 export type Period = 'all' | 'year' | '3months';
@@ -37,6 +38,16 @@ export interface OpponentFigures {
   behind: number;
 }
 
+/** Games against computer opponents of one level. */
+export interface BotLevelFigures {
+  level: BotLevel;
+  /** Games with at least one computer opponent of this level. */
+  games: number;
+  /** Games where I finished ahead of every computer opponent of this level. */
+  ahead: number;
+  avgPlace: number;
+}
+
 export interface PlayerStats {
   games: number;
   wins: number;
@@ -68,6 +79,8 @@ export interface PlayerStats {
   longestRun: number;
   /** Card faces most often left in hand, e.g. "K♠". */
   commonLeftovers: { card: string; count: number }[];
+  /** Per level of computer opponents (only levels I played against). */
+  botLevels: BotLevelFigures[];
 }
 
 export interface Badge {
@@ -92,7 +105,32 @@ export type BadgeId =
   | 'cleanGame'
   | 'fairPlay'
   | 'seasonWinner'
-  | 'seasonPodium';
+  | 'seasonPodium'
+  | 'beatEasy'
+  | 'beatMedium'
+  | 'beatHard'
+  | 'beatExpert';
+
+const LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard', 'expert'];
+const BEAT: Record<BotLevel, BadgeId> = { easy: 'beatEasy', medium: 'beatMedium', hard: 'beatHard', expert: 'beatExpert' };
+
+/** Per level: games against it and games finished ahead of all its bots (not counting left games). */
+function againstBots(games: readonly GameSummary[], accountId: string): BotLevelFigures[] {
+  return LEVELS.map((level) => {
+    let n = 0;
+    let ahead = 0;
+    const places: number[] = [];
+    for (const g of games) {
+      const bots = g.players.filter((p) => p.bot === level);
+      const me = g.players.find((p) => p.accountId === accountId);
+      if (!bots.length || !me) continue;
+      n += 1;
+      places.push(me.place);
+      if (!me.left && bots.every((b) => me.place < b.place)) ahead += 1;
+    }
+    return { level, games: n, ahead, avgPlace: avg(places) };
+  }).filter((f) => f.games > 0);
+}
 
 const SYMBOL = { clubs: '♣', spades: '♠', hearts: '♥', diamonds: '♦' } as const;
 
@@ -253,6 +291,7 @@ export function computeStats(summaries: readonly GameSummary[], accountId: strin
       .map(([card, count]) => ({ card, count }))
       .sort((a, b) => b.count - a.count || a.card.localeCompare(b.card))
       .slice(0, 5),
+    botLevels: againstBots(games, accountId),
   };
 }
 
@@ -268,6 +307,10 @@ const TIERS: Record<BadgeId, number[]> = {
   fairPlay: [50],
   seasonWinner: [1],
   seasonPodium: [1],
+  beatEasy: [1, 10, 50],
+  beatMedium: [1, 10, 50],
+  beatHard: [1, 10, 50],
+  beatExpert: [1, 10, 50],
 };
 
 /** All badges with progress (all time, all rule sets). */
@@ -306,7 +349,12 @@ export function computeBadges(
     fairPlay: longestFair,
     seasonWinner: season?.winner ?? 0,
     seasonPodium: season?.podium ?? 0,
+    beatEasy: 0,
+    beatMedium: 0,
+    beatHard: 0,
+    beatExpert: 0,
   };
+  for (const f of all.botLevels) values[BEAT[f.level]] = f.ahead;
   return (Object.keys(TIERS) as BadgeId[]).map((id) => {
     const tiers = TIERS[id];
     return {

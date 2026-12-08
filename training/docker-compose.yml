@@ -1,0 +1,23 @@
+# Training of the expert level, next to the Rommé server on the same host.
+# No network (not reachable from outside, no ports), at most 4 CPU cores and 8 GB memory.
+#
+#   cd training
+#   docker compose build
+#   docker compose run --rm trainer 0 4 100 80 100    # generation 0
+#   docker compose run --rm trainer 1 4 100 80 100    # generation 1, and so on
+#
+# Results: training/data/result-<generation>.json, network: training/data/weights-<generation>.json
+name: romme-training
+
+services:
+  trainer:
+    build:
+      context: ..
+      dockerfile: training/Dockerfile
+    image: romme-training:local
+    network_mode: none
+    cpus: 4
+    mem_limit: 8g
+    restart: "no"
+    volumes:
+      - ./data:/app/training/data

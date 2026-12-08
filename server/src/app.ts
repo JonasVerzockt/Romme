@@ -12,6 +12,7 @@ import { isAppTooOld, MIN_APP_VERSION, MIN_LIVE_APP_VERSION, RECOMMENDED_APP_VER
 import { findOwner } from './owner';
 import { Federation, loadIdentity } from './federation';
 import { redirectPlainHttp } from './redirect';
+import { setupExpert } from './live/expert';
 import { liveRoutes } from './live/socket';
 import { accountRoutes, ValidationError } from './accounts';
 import type { ServerConfig } from './config';
@@ -21,7 +22,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'musicDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'musicDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList' | 'expertWeights'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -81,6 +82,10 @@ export function buildApp({
     bodyLimit: 64 * 1024,
   }) as unknown as FastifyInstance;
 
+  // Expert bots (online only): the network shipped with the server, an own one, or off.
+  const expert = setupExpert(config.expertWeights ?? null);
+  app.log.info({ expert: expert.source }, 'Expert level');
+
   if (tls) {
     // http:// on the HTTPS port → 308 to https:// (same host, port and path).
     redirectPlainHttp(app.server as HttpsServer);
@@ -136,6 +141,7 @@ export function buildApp({
           .catch(() => null),
         minAppVersion,
         recommendedAppVersion: RECOMMENDED_APP_VERSION,
+        botLevels: expert.levels,
       };
       return body;
     });
@@ -164,6 +170,7 @@ export function buildApp({
       minLiveAppVersion: MIN_LIVE_APP_VERSION,
       pushContact: config.pushContact ?? config.privacyUrl ?? undefined,
       federation,
+      botLevels: expert.levels,
     });
   });
 

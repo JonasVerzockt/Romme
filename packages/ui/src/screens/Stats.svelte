@@ -178,6 +178,21 @@
           {/if}
         </section>
 
+        {#if s.botLevels?.length}
+          <section>
+            <h2>{app.t('stats.botLevels')}</h2>
+            <table class="scores">
+              <thead><tr><th>{app.t('stats.botLevel')}</th><th class="num">{app.t('stats.games')}</th><th class="num">{app.t('stats.aheadOfBots')}</th><th class="num">{app.t('stats.avgPlace')}</th></tr></thead>
+              <tbody>
+                {#each s.botLevels as b (b.level)}
+                  <tr><td>{app.t(`bot.${b.level}`)}</td><td class="num">{b.games}</td><td class="num">{b.ahead}</td><td class="num">{num(b.avgPlace)}</td></tr>
+                {/each}
+              </tbody>
+            </table>
+            <p class="hint">{app.t('stats.aheadOfBotsHint')}</p>
+          </section>
+        {/if}
+
         <section>
           <h2>{app.t('stats.history')}</h2>
           <ul class="months">
