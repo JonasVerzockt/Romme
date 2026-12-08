@@ -36,16 +36,4 @@ done
 nice -n 15 "$py" -I "$here/train.py" "$data/weights-$gen.json" $files --threads "$procs" 2>"$data/train-$gen.log"
 tail -n 1 "$data/train-$gen.log"
 
-"$here/run.sh" duel "$data/weights-$gen.json" 0 0 >/dev/null # builds build/duel.cjs
-per=$(((deals + procs - 1) / procs))
-i=0
-while [ "$i" -lt "$procs" ]; do
-  nice -n 15 node "$here/build/duel.cjs" "$data/weights-$gen.json" $((i * per)) "$per" "$ms" >"$data/duel-$gen-$i.log" 2>&1 &
-  i=$((i + 1))
-done
-wait
-cat "$data"/duel-"$gen"-*.log | grep '"mirror"' | node -e '
-let e = 0, h = 0, n = 0;
-for (const l of require("fs").readFileSync(0, "utf8").trim().split("\n")) { const r = JSON.parse(l); e += r.expert; h += r.hard; n++; }
-console.log(JSON.stringify({ generation: '"$gen"', games: n, expertPerGame: +(e / n).toFixed(1), hardPerGame: +(h / n).toFixed(1), change: ((e - h) / h * 100).toFixed(1) + " %" }));
-' | tee "$data/result-$gen.json"
+"$here/duel.sh" "$data/weights-$gen.json" "$gen" "$procs" "$deals" "$ms"

@@ -72,6 +72,32 @@ mv data data-v1                                   # alte Daten aufheben oder lö
 docker compose run -d --rm trainer 0 4 200 80 100
 ```
 
+### Einzelne Messungen (ohne neues Selbstspiel)
+
+Ein Netz neu trainieren oder unter anderen Bedingungen messen, mit den Daten, die schon in
+`data/` liegen. Der Container startet dafür mit `sh` statt mit `cycle.sh`:
+
+```sh
+# Neu trainieren, jede Zeile zählt gleich (statt jede Runde), dann messen
+docker compose run -d --rm --entrypoint sh trainer -c \
+  '/opt/venv/bin/python -I training/train.py training/data/weights-0-nrw.json training/data/gen0-*.bin \
+     --no-round-weights --threads 4 2> training/data/train-0-nrw.log \
+   && training/duel.sh training/data/weights-0-nrw.json 0-nrw 4 100 80'
+
+# Ein vorhandenes Netz mit der Bedenkzeit der App messen (1500 ms statt 80 ms)
+docker compose run -d --rm --entrypoint sh trainer -c \
+  'training/duel.sh training/data/weights-0.json 0-app 4 50 1500'
+```
+
+`duel.sh <Netz> <Name> [Prozesse] [Verteilungen] [ms]` schreibt `result-<Name>.json`, mit
+Vertrauensbereich (`ci95`), t-Wert und der Zahl der Verteilungen, in denen der Experte besser war.
+
+**Bedenkzeit:** Computergegner denken in der App etwa 1500 ms pro Entscheidung, auf dem Server
+80 ms; höchstens 160 gedachte Tische. `training/run.sh speed [Netz]` misst die Zeit pro Tisch.
+Hier im Test: „schwer“ etwa 6 ms, „Experte“ etwa 2,7 ms (Version 1 und 2 gleich schnell). Mit
+80 ms schafft „schwer“ also etwa 13 Tische, der Experte etwa 30. Mit 1500 ms erreichen beide die
+Grenze von 160: Dann zählt nur noch, wie gut das Netz bewertet, nicht mehr, wie schnell.
+
 ## Einrichten ohne Docker
 
 Gebraucht werden Node.js wie für das Projekt (`npm ci` im Hauptordner) und Python 3 mit

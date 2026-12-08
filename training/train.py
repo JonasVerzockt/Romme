@@ -5,7 +5,7 @@ end (average points of the others minus own points). It is a small multilayer pe
 ReLU; packages/core/src/play/valuenet.ts computes it in the app and on the server.
 
 Two things against learning the data by heart (rows of one round all share one outcome):
-- every round counts the same, however many turns (rows) it had;
+- every round counts the same, however many turns (rows) it had (--no-round-weights: every row);
 - suits are swapped at random while training: which suit a run is in does not change how good a
   hand is, so each row is seen in up to 24 forms.
 
@@ -73,6 +73,7 @@ def main():
     ap.add_argument("--hidden", default="32,32", help="hidden layer sizes; larger only with much data (overfits otherwise)")
     ap.add_argument("--threads", type=int, default=0, help="CPU threads (0: PyTorch default)")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--no-round-weights", action="store_true", help="every row counts the same (as the bot asks the network once per turn)")
     args = ap.parse_args()
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
@@ -84,7 +85,7 @@ def main():
     ids = np.unique(rounds)
     val_ids = set(rng.choice(ids, size=max(1, len(ids) // 10), replace=False).tolist())
     is_val = np.array([r in val_ids for r in rounds])
-    row_w = round_weights(rounds)
+    row_w = np.ones(len(rounds), dtype=np.float32) if args.no_round_weights else round_weights(rounds)
     xt, yt = torch.from_numpy(x[~is_val]), torch.from_numpy(y[~is_val]).unsqueeze(1)
     xv, yv = torch.from_numpy(x[is_val]), torch.from_numpy(y[is_val]).unsqueeze(1)
     wt, wv = torch.from_numpy(row_w[~is_val]).unsqueeze(1), torch.from_numpy(row_w[is_val]).unsqueeze(1)
