@@ -24,8 +24,7 @@ wie bei „schwer“.
    Durchschnittspunkte der anderen minus eigene Punkte.
 2. **Netz trainieren** (`train.py`, PyTorch auf der CPU): Das Netz lernt, aus der Zahlenreihe
    den Rundenausgang vorherzusagen. Die Gewichte werden als JSON gespeichert. Damit es die
-   Daten nicht auswendig lernt, zählt jede Runde gleich viel, egal wie viele Züge sie hatte, und
-   die vier Farben werden beim Training zufällig vertauscht: In welcher Farbe eine Folge liegt,
+   Daten nicht auswendig lernt, werden die vier Farben beim Training zufällig vertauscht: In welcher Farbe eine Folge liegt,
    ändert nichts daran, wie gut eine Hand ist. So gibt es jede Zeile in bis zu 24 Formen. Dieselbe
    Idee nutzte AlphaGo Zero mit den Symmetrien des Bretts (Silver et al. 2017, *Nature* 550).
 3. **Messen** (`duel.ts`): Gespiegelte Partien zu viert, zwei „Experte“ gegen zwei „schwer“, mit
@@ -78,11 +77,11 @@ Ein Netz neu trainieren oder unter anderen Bedingungen messen, mit den Daten, di
 `data/` liegen. Der Container startet dafür mit `sh` statt mit `cycle.sh`:
 
 ```sh
-# Neu trainieren, jede Zeile zählt gleich (statt jede Runde), dann messen
+# Neu trainieren (hier mit gleichem Gewicht je Runde statt je Zeile), dann messen
 docker compose run -d --rm --entrypoint sh trainer -c \
-  '/opt/venv/bin/python -I training/train.py training/data/weights-0-nrw.json training/data/gen0-*.bin \
-     --no-round-weights --threads 4 2> training/data/train-0-nrw.log \
-   && training/duel.sh training/data/weights-0-nrw.json 0-nrw 4 100 80'
+  '/opt/venv/bin/python -I training/train.py training/data/weights-0-rw.json training/data/gen0-*.bin \
+     --round-weights --threads 4 2> training/data/train-0-rw.log \
+   && training/duel.sh training/data/weights-0-rw.json 0-rw 4 100 80'
 
 # Ein vorhandenes Netz mit der Bedenkzeit der App messen (1500 ms statt 80 ms)
 docker compose run -d --rm --entrypoint sh trainer -c \
@@ -137,6 +136,19 @@ Die Trainingswerkzeuge werden nicht mit der App ausgeliefert.
 - NumPy: BSD-3-Clause, siehe <https://numpy.org/doc/stable/license.html>.
 
 Die trainierten Gewichte entstehen aus diesem Projekt und stehen unter der Lizenz des Projekts.
+
+## Messungen
+
+Je 100 gespiegelte Verteilungen zu viert gegen „schwer“, 80 ms Bedenkzeit, Generation 0:
+
+| Netz | Punkte pro Partie | Veränderung | Verteilungen besser |
+|---|---|---|---|
+| Version 1 (ohne sichtbare Karten) | −104,6 | −14,2 % | 70 / 100 |
+| Version 2, jede Runde gleich gewichtet | −62,4 | −8,6 % | 64 / 100 |
+| Version 2, jede Zeile gleich gewichtet | −128,7 | −16,9 % | 77 / 100 |
+
+Seitdem ist „jede Zeile gleich“ der Standard. Die Messung mit der Bedenkzeit der App (1500 ms)
+steht noch aus.
 
 ## Stand
 
