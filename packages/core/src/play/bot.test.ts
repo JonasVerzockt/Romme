@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultOptions, type RuleOptions } from '../options';
 import { botChallenger, botDraw, botName, botTurn, setBotThinking, setExpertNet } from './bot';
-import { computeStats } from './stats';
+import { computeBadges, computeStats } from './stats';
 import { claimGame, isClaimable, LOCAL_ME, localSummaries, summarizeGame } from './summary';
 import { checkTurn, draw, finishRound, newPlayGame, playStandings, playTurn, previewActions, type BotLevel, type PlayGame } from './game';
 import { isJoker } from './cards';
@@ -173,6 +173,23 @@ describe('taking local games into an account (4.0.0)', () => {
     const s = summarizeGame(claimed)!;
     expect(s.players[0]!.accountId).toBe('acc-1');
     expect(computeStats([s], 'acc-1', { period: 'all', ruleSet: 'all', opponents: 'bots' }).games).toBe(1);
+  }, 60_000);
+
+  it('counts games against each bot level and badges for finishing ahead of all its bots', () => {
+    const { game } = playOut(['medium', 'easy', 'easy'], {}, 12);
+    const s = summarizeGame(claimGame({ ...game, players: [{ ...game.players[0]!, bot: undefined, name: 'Ich', me: true }, ...game.players.slice(1)] }, 'acc-1', 'https://s.test', 'Jonas'))!;
+    // Two copies with fixed places: once ahead of both easy bots, once between them.
+    const placed = (id: string, places: number[]) => ({ ...s, gameId: id, players: s.players.map((p, i) => ({ ...p, place: places[i]! })) });
+    const games = [placed('a', [1, 2, 3]), placed('b', [2, 1, 3]), { ...placed('c', [1, 2, 3]), players: placed('c', [1, 2, 3]).players.map((p, i) => (i ? { ...p, bot: 'expert' as const } : p)) }];
+    const st = computeStats(games, 'acc-1', { period: 'all', ruleSet: 'all' });
+    expect(st.botLevels).toEqual([
+      { level: 'easy', games: 2, ahead: 1, avgPlace: 1.5 },
+      { level: 'expert', games: 1, ahead: 1, avgPlace: 1 },
+    ]);
+    const badges = computeBadges(games, 'acc-1');
+    expect(badges.find((b) => b.id === 'beatEasy')).toMatchObject({ value: 1, reached: 1 });
+    expect(badges.find((b) => b.id === 'beatExpert')).toMatchObject({ value: 1, reached: 1 });
+    expect(badges.find((b) => b.id === 'beatHard')).toMatchObject({ value: 0, reached: 0 });
   }, 60_000);
 });
 
