@@ -206,6 +206,8 @@ export const MeResponse = z.object({
   /** Left online games in the last LEAVE_MARK_MONTHS months, and whether others see the mark (3.7.1). */
   leftGames: z.number().int().min(0).default(0),
   leaverMark: z.boolean().default(false),
+  /** Others see the badges (nightly). */
+  badgesPublic: z.boolean().default(false),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 
@@ -227,7 +229,17 @@ export const RankingEntry = z.object({
   /** Season badges (all lists). */
   seasonWins: z.number().int(),
   podiums: z.number().int(),
+  /** Reached badge levels, only for accounts that show their badges (nightly). */
+  badges: z.number().int().optional(),
 });
+
+/** Badges of an account that shows them publicly (nightly). */
+export const PublicBadgesResponse = z.object({
+  accountId: z.string(),
+  displayName: z.string(),
+  badges: z.array(z.object({ id: z.string(), tiers: z.array(z.number()), value: z.number(), reached: z.number() })),
+});
+export type PublicBadgesResponse = z.infer<typeof PublicBadgesResponse>;
 export type RankingEntry = z.infer<typeof RankingEntry>;
 
 export const RankingResponse = z.object({
@@ -310,6 +322,8 @@ export const ExportResponse = z.object({
     createdAt: z.string(),
     updatedAt: z.string(),
     role: AccountRole.optional(),
+    /** Badges shown to others (nightly). */
+    badgesPublic: z.boolean().optional(),
   }),
   sessions: z.array(
     z.object({ createdAt: z.string(), lastUsedAt: z.string(), expiresAt: z.string(), current: z.boolean() }),

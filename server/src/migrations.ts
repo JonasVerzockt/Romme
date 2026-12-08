@@ -352,4 +352,13 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable('leave_events').dropColumn('online').execute();
     },
   },
+  '0013_badges_public': {
+    // Public badges (nightly): others see them only when the account switches it on.
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable('users').addColumn('badges_public', 'boolean', (c) => c.notNull().defaultTo(false)).execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.alterTable('users').dropColumn('badges_public').execute();
+    },
+  },
 };

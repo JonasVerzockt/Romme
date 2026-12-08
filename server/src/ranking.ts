@@ -21,6 +21,7 @@ import type { FastifyInstance, RouteShorthandOptions } from 'fastify';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { rate, rating } from 'openskill';
 import type { Database } from './db';
+import { publicBadgeCounts } from './badges';
 
 export interface RatedPlayer {
   userId: string;
@@ -208,6 +209,7 @@ export async function rankingRoutes(app: FastifyInstance, db: Kysely<Database>, 
     const season = RankingSeason.catch(ALL_TIME).parse(q.season);
     const all = await listed(db, list, season, now);
     const top = all.slice(0, 100);
+    const badgeCounts = await publicBadgeCounts(db, top.map((e) => e.row.user_id));
     const ids = top.map((e) => e.row.user_id);
     const places = ids.length
       ? await db.selectFrom('season_places').select(['user_id', 'place']).where('user_id', 'in', ids).execute()
@@ -231,6 +233,7 @@ export async function rankingRoutes(app: FastifyInstance, db: Kysely<Database>, 
       seasons: [...new Set([currentSeason, ...seasons])].sort().reverse(),
       rankedAfter: season === ALL_TIME ? RANKED_AFTER.all : RANKED_AFTER.season,
       entries: top.map((e) => ({
+        ...(badgeCounts.has(e.row.user_id) ? { badges: badgeCounts.get(e.row.user_id)! } : {}),
         place: e.place,
         accountId: e.row.user_id,
         displayName: e.row.display_name,

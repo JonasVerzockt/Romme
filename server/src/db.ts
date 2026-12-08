@@ -20,6 +20,8 @@ export interface UsersTable {
   time_zone: ColumnType<string | null, string | null | undefined, string | null>;
   /** Show the online status to nobody (3.4). */
   hide_online: ColumnType<boolean, boolean | undefined, boolean>;
+  /** Others may see the badges (nightly; off by default). */
+  badges_public: ColumnType<boolean, boolean | undefined, boolean>;
   /** Notification choices, e.g. {"turn":false}; missing = on. */
   notify: ColumnType<Record<string, boolean>, string | undefined, string>;
   created_at: Timestamp;
