@@ -4,7 +4,7 @@
 Categories:
   - Games
 License: MIT
-AuthorName: Beier
+AuthorName: JonasVerzockt
 SourceCode: https://github.com/JonasVerzockt/Romme
 IssueTracker: https://github.com/JonasVerzockt/Romme/issues
 Changelog: https://github.com/JonasVerzockt/Romme/releases
@@ -17,7 +17,7 @@ Repo: https://github.com/JonasVerzockt/Romme.git
 Builds:
   - versionName: 4.5.1
     versionCode: 40501
-    commit: v4.5.1
+    commit: 7079d2361f0696f2d404037e1da1817708da04c1
     subdir: apps/android/android/app
     sudo:
       - apt-get update
