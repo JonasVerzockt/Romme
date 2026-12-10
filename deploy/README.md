@@ -74,6 +74,7 @@ another channel. Details: PROXMOX guide, section "Crossplay".
 | `ROMME_PUBLIC_URL` | – | crossplay (from 3.5.0): this server's public `https://host:port`; empty = crossplay off |
 | `ROMME_TRUST_PUBLIC_LIST` | `false` | crossplay: also trust every server of [`servers.json`](../servers.json) (fingerprint checked) |
 | `ROMME_WEB_DIR` | `/app/public` (in the image) | directory of the web app served at `/`; unset = API only |
+| `ROMME_EXPERT_WEIGHTS` | – (network shipped with the server) | computer opponents of the level "expert" at online tables: `off` = level not offered, or the path of an own network trained with [training/](../training/README.md) (mount the file into the container) |
 
 Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,
 `ROMME_TLS_KEY_FILE`, `ROMME_LISTEN_PORT` (port inside the container, 7843),

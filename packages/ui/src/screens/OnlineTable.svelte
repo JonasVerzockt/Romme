@@ -376,7 +376,7 @@
                     value={s.bot}
                     onchange={(e) => app.tableSend(id, { t: 'botLevel', tableId: id, botId: s.userId, level: (e.currentTarget as HTMLSelectElement).value })}
                   >
-                    {#each play.BOT_LEVELS as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}
+                    {#each app.onlineBotLevels as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}
                   </select>
                   <button class="link" onclick={() => app.tableSend(id, { t: 'kick', tableId: id, userId: s.userId })}>{app.t('live.botRemove')}</button>
                 </span>
@@ -407,7 +407,7 @@
         {#if table.seats.length < 6}
           <div class="row wrap">
             <select bind:value={botLevelNew} aria-label={app.t('live.botLevelNew')}>
-              {#each play.BOT_LEVELS as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}
+              {#each app.onlineBotLevels as l (l)}<option value={l}>{app.t(`bot.${l}`)}</option>{/each}
             </select>
             <button class="secondary" onclick={() => app.tableSend(id, { t: 'addBot', tableId: id, level: botLevelNew })}>+ {app.t('playSetup.addBot')}</button>
           </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BadgeProfile from '../components/BadgeProfile.svelte';
   import LeaverMark from '../components/LeaverMark.svelte';
   import { MAX_FOLLOWS } from '@romme/api';
   import type { MessageKey } from '@romme/i18n';
@@ -15,6 +16,8 @@
   let addId = $state('');
   let message = $state<{ ok: boolean; text: string } | null>(null);
   let busy = $state(false);
+  /** The friend whose badges are shown in a small profile. */
+  let profile = $state<{ accountId: string; name: string } | null>(null);
 
   onMount(() => {
     void app.loadFollows().catch((e) => (message = { ok: false, text: app.errorText(e) }));
@@ -65,7 +68,7 @@
         <ul class="seats">
           {#each app.liveFriends as f (f.accountId)}
             <li>
-              <span><strong>{f.displayName}</strong>{#if f.leaver}<LeaverMark {app} />{/if} <span class="muted">({f.accountId})</span></span>
+              <span><strong>{#if f.accountId.includes('@')}{f.displayName}{:else}<button class="link" onclick={() => (profile = { accountId: f.accountId, name: f.displayName })}>{f.displayName}</button>{/if}</strong>{#if f.leaver}<LeaverMark {app} />{/if} <span class="muted">({f.accountId})</span></span>
               <span class="friend-status {f.status}">{app.t(`follow.status.${f.status}` as MessageKey)}</span>
               <span class="seat-actions">
                 {#if f.tableId}
@@ -134,3 +137,7 @@
     </section>
   {/if}
 </main>
+
+{#if profile}
+  <BadgeProfile {app} accountId={profile.accountId} name={profile.name} onclose={() => (profile = null)} />
+{/if}

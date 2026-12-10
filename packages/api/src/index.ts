@@ -37,6 +37,10 @@ export function compareVersions(a: string, b: string): number {
 /** "1.6.0"-style version (also accepted with a "v" prefix in tags elsewhere). */
 export const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
+/** Levels of computer opponents; `expert` (online only) is played by servers that report it in /info. */
+export const BotLevelSchema = z.enum(['easy', 'medium', 'hard', 'expert']);
+export type BotLevelSchema = z.infer<typeof BotLevelSchema>;
+
 export const InfoResponse = z.object({
   name: z.literal('romme-server'),
   version: z.string(),
@@ -50,6 +54,8 @@ export const InfoResponse = z.object({
   minAppVersion: z.string().optional(),
   /** Older apps work but should be updated (since server 1.6.0). */
   recommendedAppVersion: z.string().optional(),
+  /** Levels of computer opponents at online tables (missing: easy, medium, hard). */
+  botLevels: z.array(z.string()).optional(),
 });
 export type InfoResponse = z.infer<typeof InfoResponse>;
 
@@ -200,6 +206,8 @@ export const MeResponse = z.object({
   /** Left online games in the last LEAVE_MARK_MONTHS months, and whether others see the mark (3.7.1). */
   leftGames: z.number().int().min(0).default(0),
   leaverMark: z.boolean().default(false),
+  /** Others see the badges (nightly). */
+  badgesPublic: z.boolean().default(false),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 
@@ -221,7 +229,17 @@ export const RankingEntry = z.object({
   /** Season badges (all lists). */
   seasonWins: z.number().int(),
   podiums: z.number().int(),
+  /** Reached badge levels, only for accounts that show their badges (nightly). */
+  badges: z.number().int().optional(),
 });
+
+/** Badges of an account that shows them publicly (nightly). */
+export const PublicBadgesResponse = z.object({
+  accountId: z.string(),
+  displayName: z.string(),
+  badges: z.array(z.object({ id: z.string(), tiers: z.array(z.number()), value: z.number(), reached: z.number() })),
+});
+export type PublicBadgesResponse = z.infer<typeof PublicBadgesResponse>;
 export type RankingEntry = z.infer<typeof RankingEntry>;
 
 export const RankingResponse = z.object({
@@ -304,6 +322,8 @@ export const ExportResponse = z.object({
     createdAt: z.string(),
     updatedAt: z.string(),
     role: AccountRole.optional(),
+    /** Badges shown to others (nightly). */
+    badgesPublic: z.boolean().optional(),
   }),
   sessions: z.array(
     z.object({ createdAt: z.string(), lastUsedAt: z.string(), expiresAt: z.string(), current: z.boolean() }),
@@ -368,7 +388,7 @@ export const GameSummarySchema = z.object({
         total: z.number().int().min(0).max(1_000_000),
         left: z.boolean(),
         /** A computer opponent (3.8.0). */
-        bot: z.enum(['easy', 'medium', 'hard']).optional(),
+        bot: BotLevelSchema.optional(),
       }),
     )
     .min(2)
@@ -501,7 +521,7 @@ export interface SearchState {
     anyTime: boolean;
     partners?: boolean;
     /** 3.9.0: computer opponents fill up. */
-    bots?: 'easy' | 'medium' | 'hard';
+    bots?: BotLevelSchema;
   };
   since?: string;
   range?: number | null;
@@ -616,7 +636,7 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
     /** Crossplay (3.6): also search on partner servers (off by default; such games are not rated). */
     partners: z.boolean().optional(),
     /** 3.9.0: fill up with computer opponents of this level if nobody comes. */
-    bots: z.enum(['easy', 'medium', 'hard']).optional(),
+    bots: BotLevelSchema.optional(),
   }),
   z.object({ t: z.literal('cancelSearch') }),
   z.object({ t: z.literal('accept'), matchId: z.string().max(40) }),
@@ -639,8 +659,8 @@ export const LiveClientMessage = z.discriminatedUnion('t', [
   /** Host only, before the start. */
   z.object({ t: z.literal('kick'), tableId: TableId, userId: z.string().min(1).max(300) }),
   /** Host only, before the start (3.9.0): a computer opponent takes a free seat, or gets another level. */
-  z.object({ t: z.literal('addBot'), tableId: TableId, level: z.enum(['easy', 'medium', 'hard']) }),
-  z.object({ t: z.literal('botLevel'), tableId: TableId, botId: z.string().min(1).max(40), level: z.enum(['easy', 'medium', 'hard']) }),
+  z.object({ t: z.literal('addBot'), tableId: TableId, level: BotLevelSchema }),
+  z.object({ t: z.literal('botLevel'), tableId: TableId, botId: z.string().min(1).max(40), level: BotLevelSchema }),
   z.object({
     t: z.literal('settings'),
     tableId: TableId,

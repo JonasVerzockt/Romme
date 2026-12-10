@@ -1,0 +1,1 @@
+New level "expert" for computer opponents at online tables and in the search (learned network, about 17 % fewer points than "hard"). Statistics per computer level, new badges per level; your badges can be made public in the account and then show in the rankings.

@@ -287,6 +287,16 @@ export class RommeClient {
   setRankingOptOut(optOut: boolean) {
     return this.request('PUT', '/me/ranking', null, { optOut }, true);
   }
+  /** Show one's badges to others (rankings and profile) or keep them private. */
+  setBadgesPublic(pub: boolean) {
+    return this.request('PUT', '/me/badges', null, { public: pub }, true);
+  }
+  /** The reached badges of an account that shows them publicly (404 otherwise). */
+  userBadges(accountId: string) {
+    return this.request('GET', `/users/${encodeURIComponent(accountId)}/badges`, null, undefined, true) as Promise<
+      import('@romme/api').PublicBadgesResponse
+    >;
+  }
 }
 
 /** Answer of GET /me/stats (computed with @romme/core). */

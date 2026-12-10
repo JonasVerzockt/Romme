@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultOptions, type RuleOptions } from '../options';
-import { botChallenger, botDraw, botName, botTurn, setBotThinking } from './bot';
-import { computeStats } from './stats';
+import { botChallenger, botDraw, botName, botTurn, setBotThinking, setExpertNet } from './bot';
+import { computeBadges, computeStats } from './stats';
 import { claimGame, isClaimable, LOCAL_ME, localSummaries, summarizeGame } from './summary';
 import { checkTurn, draw, finishRound, newPlayGame, playStandings, playTurn, previewActions, type BotLevel, type PlayGame } from './game';
 import { isJoker } from './cards';
@@ -80,7 +80,7 @@ describe('computer opponents (3.8.0)', () => {
   it('the levels differ in strength', () => {
     // Without thinking ahead (quick, the same on every machine); its gain is measured separately.
     setBotThinking({ maxSamples: 0 });
-    const total: Record<BotLevel, number> = { easy: 0, medium: 0, hard: 0 };
+    const total: Record<BotLevel, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
     for (let seed = 100; seed < 130; seed++) {
       // Rotate seats both ways so no level profits from whom it sits behind.
       const levels: BotLevel[] = seed % 2 ? ['easy', 'medium', 'hard'] : ['hard', 'medium', 'easy'];
@@ -174,6 +174,23 @@ describe('taking local games into an account (4.0.0)', () => {
     expect(s.players[0]!.accountId).toBe('acc-1');
     expect(computeStats([s], 'acc-1', { period: 'all', ruleSet: 'all', opponents: 'bots' }).games).toBe(1);
   }, 60_000);
+
+  it('counts games against each bot level and badges for finishing ahead of all its bots', () => {
+    const { game } = playOut(['medium', 'easy', 'easy'], {}, 12);
+    const s = summarizeGame(claimGame({ ...game, players: [{ ...game.players[0]!, bot: undefined, name: 'Ich', me: true }, ...game.players.slice(1)] }, 'acc-1', 'https://s.test', 'Jonas'))!;
+    // Two copies with fixed places: once ahead of both easy bots, once between them.
+    const placed = (id: string, places: number[]) => ({ ...s, gameId: id, players: s.players.map((p, i) => ({ ...p, place: places[i]! })) });
+    const games = [placed('a', [1, 2, 3]), placed('b', [2, 1, 3]), { ...placed('c', [1, 2, 3]), players: placed('c', [1, 2, 3]).players.map((p, i) => (i ? { ...p, bot: 'expert' as const } : p)) }];
+    const st = computeStats(games, 'acc-1', { period: 'all', ruleSet: 'all' });
+    expect(st.botLevels).toEqual([
+      { level: 'easy', games: 2, ahead: 1, avgPlace: 1.5 },
+      { level: 'expert', games: 1, ahead: 1, avgPlace: 1 },
+    ]);
+    const badges = computeBadges(games, 'acc-1');
+    expect(badges.find((b) => b.id === 'beatEasy')).toMatchObject({ value: 1, reached: 1 });
+    expect(badges.find((b) => b.id === 'beatExpert')).toMatchObject({ value: 1, reached: 1 });
+    expect(badges.find((b) => b.id === 'beatHard')).toMatchObject({ value: 0, reached: 0 });
+  }, 60_000);
 });
 
 describe('jokers (4.0.2)', () => {
@@ -245,4 +262,24 @@ describe('no endless rounds (4.3.1)', () => {
     // Seed 31 hung for ever before 4.3.1.
     for (const seed of [31, 3, 5]) expect(playOut(['medium', 'medium'], {}, seed).game.finished).toBe(true);
   }, 120_000);
+});
+
+describe('expert level (online)', () => {
+  it('plays like hard and asks the network on imagined tables; without a network it plays like hard', () => {
+    let calls = 0;
+    setExpertNet(() => (calls++, 0));
+    try {
+      const { game } = playOut(['expert', 'hard', 'medium'], {}, 7);
+      expect(game.finished).toBe(true);
+      expect(calls).toBeGreaterThan(0);
+      // Hard bots never ask it.
+      calls = 0;
+      playOut(['hard', 'medium'], {}, 7);
+      expect(calls).toBe(0);
+    } finally {
+      setExpertNet(null);
+    }
+    const { game } = playOut(['expert', 'medium'], {}, 8);
+    expect(game.finished).toBe(true);
+  });
 });

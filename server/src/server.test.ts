@@ -81,7 +81,12 @@ describe('app version compatibility', () => {
     const info = InfoResponse.parse((await app.inject('/api/v1/info')).json());
     expect(info.minAppVersion).toBe(MIN_APP_VERSION);
     expect(info.recommendedAppVersion).toBe(RECOMMENDED_APP_VERSION);
+    // The network ships with the server: online tables offer the expert level.
+    expect(info.botLevels).toEqual(['easy', 'medium', 'hard', 'expert']);
     await app.close();
+    const off = buildApp({ config: { registration: 'open', logLevel: 'silent', expertWeights: 'off' }, db, tls: null });
+    expect(InfoResponse.parse((await off.inject('/api/v1/info')).json()).botLevels).toEqual(['easy', 'medium', 'hard']);
+    await off.close();
   });
 
   it('refuses too old apps on everything but /info; apps without header count as 1.5.0', async () => {
@@ -156,7 +161,7 @@ describe.skipIf(!TEST_DB)('with database (ROMME_TEST_DATABASE_URL)', () => {
   });
 
   it('applies migrations once and is idempotent', async () => {
-    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries', '0004_join_codes', '0005_ranking', '0006_blocks', '0007_slow_and_push', '0008_push_session', '0009_crossplay', '0010_remote_follows', '0011_device_sync', '0012_leave_online']);
+    expect(await migrateToLatest(db)).toEqual(['0001_initial', '0002_owner_role', '0003_game_summaries', '0004_join_codes', '0005_ranking', '0006_blocks', '0007_slow_and_push', '0008_push_session', '0009_crossplay', '0010_remote_follows', '0011_device_sync', '0012_leave_online', '0013_badges_public']);
     expect(await migrateToLatest(db)).toEqual([]);
     const tables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables where table_schema = 'public' order by table_name`.execute(db);

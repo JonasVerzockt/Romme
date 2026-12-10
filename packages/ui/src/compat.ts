@@ -22,6 +22,8 @@ export interface Compat {
   liveServerTooOld: boolean;
   /** The server has an older major or minor version than this app: rules and display may differ. */
   serverOlder: boolean;
+  /** Levels of computer opponents at this server's online tables (older servers: easy, medium, hard). */
+  botLevels: string[];
 }
 
 /** "3.5.4" -> "3.5.0": compares only major and minor. */
@@ -41,5 +43,6 @@ export function compareCompat(appVersion: string, serverUrl: string, info: InfoR
     serverTooOld: compareVersions(info.version, MIN_SERVER_VERSION) < 0,
     liveServerTooOld: compareVersions(info.version, MIN_LIVE_SERVER_VERSION) < 0,
     serverOlder: compareVersions(minorOf(info.version), minorOf(appVersion)) < 0,
+    botLevels: info.botLevels ?? ['easy', 'medium', 'hard'],
   };
 }
