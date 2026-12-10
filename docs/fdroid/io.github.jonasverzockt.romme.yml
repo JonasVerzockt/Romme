@@ -2,7 +2,7 @@
 # Copy into a fork of https://gitlab.com/fdroid/fdroiddata and open a merge request.
 # Texts, icon and changelogs come from fastlane/metadata/android in this repository.
 Categories:
-  - Games
+  - Card Game
 License: MIT
 AuthorName: JonasVerzockt
 SourceCode: https://github.com/JonasVerzockt/Romme
