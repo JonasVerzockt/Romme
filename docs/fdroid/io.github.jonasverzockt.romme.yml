@@ -15,9 +15,9 @@ RepoType: git
 Repo: https://github.com/JonasVerzockt/Romme.git
 
 Builds:
-  - versionName: 4.3.2
-    versionCode: 40302
-    commit: v4.3.2
+  - versionName: 4.5.1
+    versionCode: 40501
+    commit: v4.5.1
     subdir: apps/android/android/app
     sudo:
       - apt-get update
@@ -36,5 +36,5 @@ Builds:
 # Open question for the reviewers: how checkupdates should derive it.
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
-CurrentVersion: 4.3.2
-CurrentVersionCode: 40302
+CurrentVersion: 4.5.1
+CurrentVersionCode: 40501
