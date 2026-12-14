@@ -68,6 +68,8 @@ export interface LiveOptions {
   minLiveAppVersion?: string;
   /** Contact for push services (VAPID). */
   pushContact?: string;
+  /** Access token for the operator's ntfy server (4.5.2). */
+  ntfyToken?: string | null;
   /** Crossplay (3.6); null when off. */
   federation?: () => Promise<import('../federation').Federation | null>;
   /** Bot levels this server offers (expert only with a network); others become "hard". */
@@ -84,6 +86,7 @@ export async function liveRoutes(
     pingIntervalMs = LIVE_PING_INTERVAL_MS,
     notifier: given,
     pushContact,
+    ntfyToken = null,
     federation = async () => null,
     botLevels = play.BOT_LEVELS,
   }: LiveOptions,
@@ -93,7 +96,7 @@ export async function liveRoutes(
   const minAppVersion =
     minLiveAppVersion && compareVersions(minLiveAppVersion, minGeneral) > 0 ? minLiveAppVersion : minGeneral;
   const clients = new Set<Client>();
-  const notifier = given ?? new Notifier(db, app.log, pushContact);
+  const notifier = given ?? new Notifier(db, app.log, pushContact, undefined, ntfyToken);
   /** Time zones of players (night rest of leisurely games). */
   const timeZones = new Map<string, string>();
   /** A player sees this table live right now (no push needed). */

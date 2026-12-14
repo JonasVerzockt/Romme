@@ -55,7 +55,7 @@ export async function runAdmin(
       if (!user) return { exitCode: 1, output: `No account with ID ${id.data}.` };
       const count = await db.selectFrom('push_subscriptions').select('endpoint').where('user_id', '=', user.id).execute();
       if (!count.length) return { exitCode: 1, output: `No push subscriptions for ${user.id}. Open the app and enable push notifications first.` };
-      const notifier = new Notifier(db, console as never);
+      const notifier = new Notifier(db, console as never, undefined, undefined, process.env.ROMME_NTFY_TOKEN?.trim() || null);
       const sentTo = await notifier.sendTestPush(user.id);
       return { exitCode: 0, output: `Test push attempted for ${user.id} (${sentTo} subscription${sentTo === 1 ? '' : 's'}).
 The existing app displays it as a game-start notification with the table name “Push-Test”.` };

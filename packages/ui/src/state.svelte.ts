@@ -288,6 +288,9 @@ export class AppState {
     if (this.pushEndpoint && this.account && (!account || account.accountId !== this.account.accountId)) {
       await this.disablePush().catch(() => {});
     }
+    if (this.ntfyEndpoint && this.account && (!account || account.accountId !== this.account.accountId)) {
+      await this.disableNtfy().catch(() => {});
+    }
     const signedIn = !this.account && !!account;
     // Device sync belongs to the account: off when signing out or switching (3.7.0).
     if (this.sync.on && (!account || account.accountId !== this.account?.accountId || account.serverUrl !== this.account?.serverUrl)) {
@@ -367,6 +370,7 @@ export class AppState {
     const s = await this.store.getSettings();
     this.applySettings(s);
     this.pushEndpoint = s.pushEndpoint ?? null;
+    this.ntfyEndpoint = s.ntfyEndpoint ?? null;
     this.handOrders = s.handOrders ?? [];
     if (s.serverUrl) this.serverUrl = s.serverUrl;
     this.serverChosen = !!s.serverUrl;
@@ -508,6 +512,8 @@ export class AppState {
   livePartyInvites = $state.raw<{ partyId: string; from: string }[]>([]);
   /** Push endpoint registered on the server (notifications on). */
   pushEndpoint = $state<string | null>(null);
+  /** Topic on the server's ntfy server (4.5.2): ntfy URL + "/" + topic, when ntfy notifications are on. */
+  ntfyEndpoint = $state<string | null>(null);
   /** No landscape hint during games (3.4.0). */
   landscapeHintOff = $state(false);
 
@@ -534,6 +540,39 @@ export class AppState {
     if (endpoint && this.account) await this.client(this.account.serverUrl).deletePush(endpoint).catch(() => {});
     this.pushEndpoint = null;
     await this.updateSettings({ pushEndpoint: null });
+  }
+
+  /** The web version may offer the ntfy app (4.5.2) when the server has an ntfy server. */
+  get ntfyOffered(): boolean {
+    return this.config.platform.kind === 'web' && !!this.account && !!this.compat?.ntfyUrl && this.compat.serverUrl === this.account.serverUrl;
+  }
+
+  /**
+   * Notifications via the ntfy app (4.5.2): a new random topic on the server's ntfy server.
+   * Only who knows the topic can read it, so it is long (144 random bits) and never reused.
+   */
+  async enableNtfy(): Promise<void> {
+    const ntfyUrl = this.compat?.ntfyUrl;
+    if (!this.account || !ntfyUrl) throw new Error('unsupported');
+    const random = crypto.getRandomValues(new Uint8Array(18));
+    const topic = 'romme-' + btoa(String.fromCharCode(...random)).replace(/\+/g, '-').replace(/\//g, '_');
+    const endpoint = `${ntfyUrl}/${topic}`;
+    const here = typeof location !== 'undefined' && location.protocol === 'https:' ? location.origin + location.pathname : undefined;
+    await this.client(this.account.serverUrl).savePush({
+      kind: 'ntfy',
+      endpoint,
+      lang: this.lang === 'de' ? 'de' : 'en',
+      ...(here ? { openUrl: here } : {}),
+    });
+    this.ntfyEndpoint = endpoint;
+    await this.updateSettings({ ntfyEndpoint: endpoint });
+  }
+
+  async disableNtfy(): Promise<void> {
+    const endpoint = this.ntfyEndpoint;
+    if (endpoint && this.account) await this.client(this.account.serverUrl).deletePush(endpoint).catch(() => {});
+    this.ntfyEndpoint = null;
+    await this.updateSettings({ ntfyEndpoint: null });
   }
 
   /** Accounts this user follows (3.4), loaded on demand. */

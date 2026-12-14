@@ -128,6 +128,15 @@ Expected: `{"status":"ok","database":"ok"}`. Typing `http://` instead of `https:
   5. On the phone, enter your server in the ntfy app – according to the
      [ntfy docs](https://docs.ntfy.sh/subscribe/phone/) you can choose your own server for
      UnifiedPush.
+  6. **Web version and iPhone (from 4.5.2):** in `.env` also set
+     `ROMME_NTFY_URL=https://romme.example.de:7844` (the same address as `NTFY_BASE_URL`) and
+     `NTFY_UPSTREAM_BASE_URL=https://ntfy.sh`, then `docker compose --profile ntfy up -d`.
+     Players can switch on "Notifications via the ntfy app" in the web version and subscribe to
+     the shown topic in the ntfy app. Without `NTFY_UPSTREAM_BASE_URL`, messages reach iPhones
+     only late, according to the [ntfy docs](https://docs.ntfy.sh/config/#ios-instant-notifications)
+     sometimes after hours. Your ntfy server then sends ntfy.sh only the message ID and a checksum
+     of the topic, not the text. The texts themselves are not end-to-end encrypted: your ntfy
+     server sees them.
   Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
   ntfy picks up a renewed certificate by itself: the service checks the certificate file every
   5 seconds and briefly restarts ntfy inside the container when it changed (ntfy itself reads

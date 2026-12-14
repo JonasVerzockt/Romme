@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Plugin } from 'vite';
+// Relative path on purpose: the build loads this file directly (no imports in it).
+import { PUSH_TEXTS } from '../../packages/api/src/push-texts';
 
 /**
  * Writes dist/sw.js after the build: a small service worker that caches all
@@ -90,24 +92,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
 });
 
-const TEXTS = {
-  de: {
-    turn: (n) => 'Du bist am Zug (Tisch von ' + n + ')',
-    started: (n) => 'Die Partie hat begonnen (Tisch von ' + n + ')',
-    finished: (n) => 'Die Partie ist zu Ende (Tisch von ' + n + ')',
-    warn: (n) => 'Nur noch 1 Stunde für deinen Zug (Tisch von ' + n + ')',
-    invite: (n) => n + ' lädt dich an den Tisch ein',
-    match: () => 'Partie gefunden – jetzt annehmen',
-  },
-  en: {
-    turn: (n) => "It's your turn (" + n + "'s table)",
-    started: (n) => 'The game has started (' + n + "'s table)",
-    finished: (n) => 'The game is over (' + n + "'s table)",
-    warn: (n) => 'Only 1 hour left for your turn (' + n + "'s table)",
-    invite: (n) => n + ' invites you to their table',
-    match: () => 'Game found – accept it now',
-  },
-};
+const TEXTS = ${JSON.stringify(PUSH_TEXTS, null, 2)};
 
 self.addEventListener('push', (event) => {
   let data = null;
@@ -122,7 +107,7 @@ self.addEventListener('push', (event) => {
   if (!text) return;
   event.waitUntil(
     self.registration.showNotification('Rommé', {
-      body: text(String(data.name || '').slice(0, 40)),
+      body: text.replace('{name}', String(data.name || '').slice(0, 40)),
       tag: 'romme-' + data.tableId,
       icon: './icons/icon-192.png',
       data: { tableId: data.tableId },

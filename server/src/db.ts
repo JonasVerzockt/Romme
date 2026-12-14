@@ -120,9 +120,13 @@ export interface OnlineTablesTable {
 export interface PushSubscriptionsTable {
   endpoint: string;
   user_id: string;
-  /** 'webpush' | 'unifiedpush' */
+  /** 'webpush' | 'unifiedpush' | 'ntfy' (4.5.2) */
   kind: string;
   keys: ColumnType<{ p256dh: string; auth: string } | null, string | null, string | null>;
+  /** ntfy only: language of the texts ('de' | 'en'). */
+  lang: string | null;
+  /** ntfy only: address of the web app, opened by a tap. */
+  open_url: string | null;
   created_at: Generated<Date>;
   /** The sign-in it came from; deleted with it (ON DELETE CASCADE, 3.4.2). */
   session_hash: string | null;

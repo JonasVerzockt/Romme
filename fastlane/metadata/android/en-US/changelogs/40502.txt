@@ -1,0 +1,1 @@
+No gameplay changes in the Android app. The web version can now also send notifications via the ntfy app, e.g. for iPhones, if the server offers it. The Android version code is also stored as a number in package.json so that F-Droid can detect new versions.

@@ -22,7 +22,7 @@ import { VERSION } from './version';
 
 export interface AppOptions {
   config: Pick<ServerConfig, 'registration' | 'logLevel'> &
-    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'musicDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList' | 'expertWeights'>>;
+    Partial<Pick<ServerConfig, 'trustProxy' | 'privacyUrl' | 'webDir' | 'musicDir' | 'hsts' | 'pushContact' | 'publicUrl' | 'trustPublicList' | 'expertWeights' | 'ntfyUrl' | 'ntfyToken'>>;
   db: Kysely<Database>;
   /** TLS credentials; null serves plain HTTP (local testing only). */
   tls: TlsCredentials | null;
@@ -142,6 +142,7 @@ export function buildApp({
         minAppVersion,
         recommendedAppVersion: RECOMMENDED_APP_VERSION,
         botLevels: expert.levels,
+        ntfyUrl: config.ntfyUrl ?? null,
       };
       return body;
     });
@@ -161,6 +162,7 @@ export function buildApp({
       registration: config.registration,
       disableRateLimit,
       federation,
+      ntfyUrl: config.ntfyUrl ?? null,
     });
     await liveRoutes(scoped, {
       db,
@@ -169,6 +171,7 @@ export function buildApp({
       ...(liveNotifier ? { notifier: liveNotifier } : {}),
       minLiveAppVersion: MIN_LIVE_APP_VERSION,
       pushContact: config.pushContact ?? config.privacyUrl ?? undefined,
+      ntfyToken: config.ntfyToken ?? null,
       federation,
       botLevels: expert.levels,
     });

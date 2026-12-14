@@ -44,6 +44,9 @@ services:
       ROMME_TRUST_PUBLIC_LIST: ${ROMME_TRUST_PUBLIC_LIST:-false}
       # Expert computer opponents: empty = network shipped with the server, off, or an own file.
       ROMME_EXPERT_WEIGHTS: ${ROMME_EXPERT_WEIGHTS:-}
+      # Notifications via the ntfy app for the web version (from 4.5.2): your ntfy server; empty = off.
+      ROMME_NTFY_URL: ${ROMME_NTFY_URL:-}
+      ROMME_NTFY_TOKEN: ${ROMME_NTFY_TOKEN:-}
     volumes:
       # Certificate and key from the operator's own ACME tool (read-only).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro
@@ -95,6 +98,8 @@ services:
       NTFY_KEY_FILE: /certs/${ROMME_KEY_NAME:-privkey.pem}
       NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
       NTFY_CACHE_DURATION: 24h
+      # iPhones: forward a poll request (message ID only) to ntfy.sh, e.g. https://ntfy.sh
+      NTFY_UPSTREAM_BASE_URL: ${NTFY_UPSTREAM_BASE_URL:-}
     volumes:
       # The same certificate as the Rommé server (same host name, other port).
       - ${ROMME_CERT_DIR:-./certs}:/certs:ro

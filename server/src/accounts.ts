@@ -77,6 +77,8 @@ export interface AccountRoutesOptions {
   disableRateLimit?: boolean;
   /** Crossplay (3.6); resolves to null when it is off (no ROMME_PUBLIC_URL). */
   federation?: () => Promise<import('./federation').Federation | null>;
+  /** The operator's ntfy server (4.5.2), null = no ntfy notifications. */
+  ntfyUrl?: string | null;
 }
 
 /** Rate limits per IP address (see @fastify/rate-limit). */
@@ -91,7 +93,7 @@ const LIMITS = {
 
 export async function accountRoutes(
   app: FastifyInstance,
-  { db, registration, disableRateLimit = false, federation = async () => null }: AccountRoutesOptions,
+  { db, registration, disableRateLimit = false, federation = async () => null, ntfyUrl = null }: AccountRoutesOptions,
 ) {
   const limit = (l: { max: number; timeWindow: string }): RouteShorthandOptions => ({
     config: { rateLimit: disableRateLimit ? false : { ...l } },
@@ -352,7 +354,7 @@ export async function accountRoutes(
     },
     federation,
   );
-  await pushRoutes(app, db, authed);
+  await pushRoutes(app, db, authed, ntfyUrl);
   // ---- device sync (3.7.0) ----
   await syncRoutes(app, db, authed);
   // ---- crossplay (phase 3.6) ----

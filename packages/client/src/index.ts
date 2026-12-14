@@ -24,6 +24,7 @@ import {
   type RecoverRequest,
   type RegisterRequest,
   type UpdateMeRequest,
+  type PushSubscriptionRequest,
 } from '@romme/api';
 import type { z } from 'zod';
 
@@ -213,7 +214,8 @@ export class RommeClient {
   pushKey() {
     return this.request('GET', '/push/key', null) as Promise<{ publicKey: string }>;
   }
-  savePush(sub: { kind: 'webpush' | 'unifiedpush'; endpoint: string; keys: { p256dh: string; auth: string } }) {
+  /** Web Push, UnifiedPush or (4.5.2) a topic on the server's ntfy server. */
+  savePush(sub: PushSubscriptionRequest) {
     return this.request('PUT', '/me/push', null, sub, true);
   }
   deletePush(endpoint: string) {

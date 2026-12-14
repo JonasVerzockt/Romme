@@ -1,0 +1,1 @@
+Keine Änderung beim Spielen in der Android-App. In der Web-Version gibt es Benachrichtigungen jetzt auch über die ntfy-App, etwa für iPhones, wenn der Server das anbietet. Die Versionsnummer für Android steht zusätzlich als Zahl in der package.json, damit F-Droid neue Versionen erkennt.

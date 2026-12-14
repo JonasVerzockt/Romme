@@ -34,6 +34,10 @@ export interface ServerConfig {
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   /** Network of the expert bots: null = the one shipped with the server, "off" = no expert level, else a file. */
   expertWeights?: string | null;
+  /** The operator's ntfy server for notifications via the ntfy app (4.5.2), e.g. https://ntfy.example.de; null = off. */
+  ntfyUrl?: string | null;
+  /** Access token for publishing to that ntfy server, if it requires one. */
+  ntfyToken?: string | null;
 }
 
 export class ConfigError extends Error {
@@ -90,6 +94,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
 
   const logLevel = (env.ROMME_LOG_LEVEL ?? 'info') as ServerConfig['logLevel'];
+  const ntfyUrl = env.ROMME_NTFY_URL?.trim().replace(/\/+$/, '') || null;
+  if (ntfyUrl && !/^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(ntfyUrl)) {
+    problems.push('ROMME_NTFY_URL must be the https:// address of an ntfy server, e.g. https://ntfy.example.de');
+  }
   if (!LOG_LEVELS.includes(logLevel)) problems.push(`ROMME_LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}`);
 
   if (problems.length) throw new ConfigError(problems);
@@ -109,5 +117,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustPublicList: env.ROMME_TRUST_PUBLIC_LIST === 'true',
     logLevel,
     expertWeights: env.ROMME_EXPERT_WEIGHTS?.trim() || null,
+    ntfyUrl,
+    ntfyToken: env.ROMME_NTFY_TOKEN?.trim() || null,
   };
 }

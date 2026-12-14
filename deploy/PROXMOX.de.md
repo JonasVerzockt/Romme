@@ -156,6 +156,16 @@ nehmen sie von selbst IPv6, wenn es funktioniert, sonst IPv4 („Happy Eyeballs�
   5. Auf dem Handy in der ntfy-App deinen Server als eigenen Server eintragen – laut
      [ntfy-Doku](https://docs.ntfy.sh/subscribe/phone/) kann man für UnifiedPush den eigenen
      Server wählen.
+  6. **Web-Version und iPhone (ab 4.5.2):** In `.env` zusätzlich
+     `ROMME_NTFY_URL=https://romme.jonasverzocktserver.de:7844` (dieselbe Adresse wie
+     `NTFY_BASE_URL`) und `NTFY_UPSTREAM_BASE_URL=https://ntfy.sh` setzen, dann
+     `docker compose --profile ntfy up -d`. Spieler können in der Web-Version unter
+     Benachrichtigungen „Über die ntfy-App“ einschalten und das angezeigte Thema in der
+     ntfy-App abonnieren. Ohne `NTFY_UPSTREAM_BASE_URL` kommen Nachrichten auf dem iPhone laut
+     [ntfy-Doku](https://docs.ntfy.sh/config/#ios-instant-notifications) nur verzögert an, teils
+     erst nach Stunden. Dein ntfy-Server schickt ntfy.sh dabei nur die Nachrichten-ID und eine
+     Prüfsumme des Themas, nicht den Text. Die Texte selbst sind nicht Ende-zu-Ende
+     verschlüsselt: Dein ntfy-Server sieht sie.
   Updates: `docker compose --profile ntfy pull && docker compose --profile ntfy up -d`.
   Ein erneuertes Zertifikat übernimmt ntfy von selbst: Der Dienst prüft die Zertifikatsdatei
   alle 5 Sekunden und startet ntfy bei einer Änderung im Container kurz neu (ntfy selbst liest

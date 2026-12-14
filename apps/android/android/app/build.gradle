@@ -1,8 +1,15 @@
 apply plugin: 'com.android.application'
 
 // Single source of truth for the version: the root package.json.
-def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../../../package.json')).version
+// "versionCode" is kept there as a plain number (major*10000 + minor*100 + patch)
+// so that F-Droid's update check can read it; a test checks that it matches.
+def rootPackage = new groovy.json.JsonSlurper().parse(rootProject.file('../../../package.json'))
+def appVersion = rootPackage.version
+def appVersionCode = rootPackage.versionCode as int
 def (vMajor, vMinor, vPatch) = appVersion.tokenize('.').collect { it.toInteger() }
+if (appVersionCode != vMajor * 10000 + vMinor * 100 + vPatch) {
+    throw new GradleException("package.json: versionCode ${appVersionCode} does not match version ${appVersion}")
+}
 
 // Release signing from environment variables (set by the release workflow).
 def keystoreFile = System.getenv('ROMME_KEYSTORE_FILE')
@@ -14,7 +21,7 @@ android {
         applicationId "io.github.jonasverzockt.romme"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionCode appVersionCode
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

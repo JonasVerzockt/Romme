@@ -27,14 +27,17 @@ Builds:
         | sha256sum -c -
       - tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
       - rm /tmp/node.tar.xz
-    prebuild: cd ../../../.. && npm ci && npm run android:sync
     gradle:
       - yes
+    prebuild:
+      - cd ../../../..
+      - npm ci
+      - npm run android:sync
+    scandelete:
+      - node_modules
 
-# The version code is computed in app/build.gradle from the root package.json
-# (major*10000 + minor*100 + patch), so it is not a literal in Gradle.
-# Open question for the reviewers: how checkupdates should derive it.
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+UpdateCheckData: package.json|"versionCode":\s*(\d+)|.|"version":\s*"([\d.]+)"
 CurrentVersion: 4.5.1
 CurrentVersionCode: 40501

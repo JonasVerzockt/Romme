@@ -361,4 +361,14 @@ export const migrations: Record<string, Migration> = {
       await db.schema.alterTable('users').dropColumn('badges_public').execute();
     },
   },
+  '0014_push_ntfy': {
+    // Notifications via the ntfy app (4.5.2): the server writes those texts itself, so it needs
+    // the language and the address of the web app (opened by a tap).
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable('push_subscriptions').addColumn('lang', 'text').addColumn('open_url', 'text').execute();
+    },
+    async down(db: Kysely<unknown>) {
+      await db.schema.alterTable('push_subscriptions').dropColumn('lang').dropColumn('open_url').execute();
+    },
+  },
 };

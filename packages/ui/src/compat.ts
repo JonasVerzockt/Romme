@@ -24,6 +24,8 @@ export interface Compat {
   serverOlder: boolean;
   /** Levels of computer opponents at this server's online tables (older servers: easy, medium, hard). */
   botLevels: string[];
+  /** The server's ntfy server for notifications via the ntfy app (4.5.2), or null. */
+  ntfyUrl: string | null;
 }
 
 /** "3.5.4" -> "3.5.0": compares only major and minor. */
@@ -44,5 +46,6 @@ export function compareCompat(appVersion: string, serverUrl: string, info: InfoR
     liveServerTooOld: compareVersions(info.version, MIN_LIVE_SERVER_VERSION) < 0,
     serverOlder: compareVersions(minorOf(info.version), minorOf(appVersion)) < 0,
     botLevels: info.botLevels ?? ['easy', 'medium', 'hard'],
+    ntfyUrl: info.ntfyUrl ?? null,
   };
 }

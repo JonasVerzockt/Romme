@@ -47,6 +47,12 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
             exit 1
           fi
+          CODE=$(node -p "require('./package.json').versionCode")
+          EXPECTED=$(node -p "const [a,b,c]=require('./package.json').version.split('.').map(Number); a*10000+b*100+c")
+          if [ "$CODE" != "$EXPECTED" ]; then
+            echo "::error::package.json versionCode $CODE does not match version $VERSION (expected $EXPECTED)"
+            exit 1
+          fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Determine channel (main = release, otherwise pre-release)

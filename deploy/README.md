@@ -74,6 +74,8 @@ another channel. Details: PROXMOX guide, section "Crossplay".
 | `ROMME_PUBLIC_URL` | – | crossplay (from 3.5.0): this server's public `https://host:port`; empty = crossplay off |
 | `ROMME_TRUST_PUBLIC_LIST` | `false` | crossplay: also trust every server of [`servers.json`](../servers.json) (fingerprint checked) |
 | `ROMME_WEB_DIR` | `/app/public` (in the image) | directory of the web app served at `/`; unset = API only |
+| `ROMME_NTFY_URL` | – | notifications via the ntfy app for the web version (from 4.5.2), e.g. iPhones without Home Screen install: `https://` address of your ntfy server; empty = not offered. For instant notifications on iPhones set `NTFY_UPSTREAM_BASE_URL=https://ntfy.sh` for the ntfy service ([ntfy docs](https://docs.ntfy.sh/config/#ios-instant-notifications)) |
+| `ROMME_NTFY_TOKEN` | – | access token, only if your ntfy server requires one for publishing |
 | `ROMME_EXPERT_WEIGHTS` | – (network shipped with the server) | computer opponents of the level "expert" at online tables: `off` = level not offered, or the path of an own network trained with [training/](../training/README.md) (mount the file into the container) |
 
 Server-only variables (set by Compose): `DATABASE_URL`, `ROMME_TLS_CERT_FILE`,

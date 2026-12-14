@@ -44,6 +44,8 @@ export interface Settings {
   landscapeHintOff?: boolean;
   /** Push endpoint registered on the server (3.4), to remove it again. */
   pushEndpoint?: string | null;
+  /** Topic on the server's ntfy server (4.5.2): ntfy URL + "/" + topic, to remove it again. */
+  ntfyEndpoint?: string | null;
   /** Hand order when playing; 'custom' = dragged by the player (3.6.0). */
   handSort?: 'suit' | 'rank' | 'custom';
   /** Own hand orders per game, round and player (newest first, a few only). */

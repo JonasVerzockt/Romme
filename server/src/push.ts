@@ -4,11 +4,15 @@
  * and UnifiedPush for the Android app – UnifiedPush endpoints take the same
  * encrypted Web Push messages. No Firebase.
  *
+ * Since 4.5.2 also topics on the operator's own ntfy server (ROMME_NTFY_URL), shown by the
+ * ntfy app – e.g. on iPhones without the web app on the Home Screen. ntfy messages are not
+ * end-to-end encrypted: the server writes the text and the operator's ntfy server sees it.
+ *
  * Messages carry as little as possible: the kind, the table and a first name;
  * the app writes the text in its own language. Leisurely games hold back
  * notifications during the night rest (22–08 in the player's time zone).
  */
-import { API_PREFIX, NOTIFY_KINDS, PushSubscriptionRequest, type NotifyKind, type NotifySettings } from '@romme/api';
+import { API_PREFIX, NOTIFY_KINDS, NTFY_TOPIC_PATTERN, PushSubscriptionRequest, pushText, type NotifyKind, type NotifySettings } from '@romme/api';
 import { isNight, nextMorning, safeTimeZone } from '@romme/core';
 import type { FastifyInstance, RouteShorthandOptions } from 'fastify';
 import type { Kysely } from 'kysely';
@@ -46,6 +50,32 @@ export async function vapidKeys(db: Kysely<Database>): Promise<Vapid> {
   return vapidKeys(db);
 }
 
+/** One ntfy message (JSON publishing: POST to the server's root, https://docs.ntfy.sh/publish/#publish-as-json). */
+export interface NtfyRequest {
+  url: string;
+  body: { topic: string; title: string; message: string; priority: number; click?: string };
+}
+
+/** Builds the ntfy message for a subscription (endpoint = ntfy URL + "/" + topic). */
+export function ntfyRequest(sub: { endpoint: string; lang: string | null; open_url: string | null }, payload: PushPayload): NtfyRequest | null {
+  const cut = sub.endpoint.lastIndexOf('/');
+  const topic = sub.endpoint.slice(cut + 1);
+  if (cut < 'https://'.length || !NTFY_TOPIC_PATTERN.test(topic)) return null;
+  const lang = sub.lang === 'de' ? 'de' : 'en';
+  const body: NtfyRequest['body'] = {
+    topic,
+    title: 'Rommé',
+    message: pushText(lang, payload.kind, payload.name),
+    priority: payload.kind === 'turn' || payload.kind === 'warn' ? 4 : 3,
+  };
+  if (sub.open_url) {
+    const open = new URL(sub.open_url);
+    open.searchParams.set('open', payload.tableId);
+    body.click = open.toString();
+  }
+  return { url: sub.endpoint.slice(0, cut) + '/', body };
+}
+
 export function notifySettings(raw: unknown): NotifySettings {
   const stored = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return Object.fromEntries(NOTIFY_KINDS.map((k) => [k, stored[k] !== false])) as NotifySettings;
@@ -61,6 +91,8 @@ export class Notifier {
     private readonly contact: string = DEFAULT_CONTACT,
     /** Tests: collect instead of sending. */
     private readonly deliver?: (endpoint: string, payload: PushPayload) => void,
+    /** Access token for the operator's ntfy server, if it requires one (ROMME_NTFY_TOKEN). */
+    private readonly ntfyToken: string | null = null,
   ) {}
 
   start() {
@@ -116,12 +148,16 @@ export class Notifier {
   private async send(userId: string, payload: PushPayload) {
     const subs = await this.db.selectFrom('push_subscriptions').selectAll().where('user_id', '=', userId).execute();
     if (!subs.length) return;
-    this.vapid ??= await vapidKeys(this.db);
     for (const s of subs) {
       if (this.deliver) {
         this.deliver(s.endpoint, payload);
         continue;
       }
+      if (s.kind === 'ntfy') {
+        await this.sendNtfy(s, payload);
+        continue;
+      }
+      this.vapid ??= await vapidKeys(this.db);
       const keys = typeof s.keys === 'string' ? JSON.parse(s.keys) : s.keys;
       if (!keys) continue;
       try {
@@ -141,21 +177,47 @@ export class Notifier {
       }
     }
   }
+
+  private async sendNtfy(s: { endpoint: string; lang: string | null; open_url: string | null }, payload: PushPayload) {
+    const req = ntfyRequest(s, payload);
+    if (!req) return;
+    try {
+      const res = await fetch(req.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(this.ntfyToken ? { Authorization: `Bearer ${this.ntfyToken}` } : {}) },
+        body: JSON.stringify(req.body),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) this.log.warn({ status: res.status, kind: 'ntfy' }, 'Push failed');
+    } catch (err) {
+      this.log.warn({ err: (err as Error).message, kind: 'ntfy' }, 'Push failed');
+    }
+  }
 }
 
-export async function pushRoutes(app: FastifyInstance, db: Kysely<Database>, authed: RouteShorthandOptions) {
+export async function pushRoutes(app: FastifyInstance, db: Kysely<Database>, authed: RouteShorthandOptions, ntfyUrl: string | null = null) {
   app.get(`${API_PREFIX}/push/key`, async () => ({ publicKey: (await vapidKeys(db)).publicKey }));
 
   app.put(`${API_PREFIX}/me/push`, authed, async (req, reply) => {
     const parsed = PushSubscriptionRequest.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: 'validation_failed' });
-    const { kind, endpoint, keys } = parsed.data;
+    const sub = parsed.data;
+    let row: { kind: string; keys: string | null; lang: string | null; open_url: string | null };
+    if (sub.kind === 'ntfy') {
+      // Only topics on this operator's own ntfy server.
+      const topic = ntfyUrl && sub.endpoint.startsWith(`${ntfyUrl}/`) ? sub.endpoint.slice(ntfyUrl.length + 1) : '';
+      if (!NTFY_TOPIC_PATTERN.test(topic)) return reply.code(400).send({ error: 'validation_failed' });
+      row = { kind: 'ntfy', keys: null, lang: sub.lang, open_url: sub.openUrl ?? null };
+    } else {
+      row = { kind: sub.kind, keys: JSON.stringify(sub.keys), lang: null, open_url: null };
+    }
+    const endpoint = sub.endpoint;
     // Tied to this sign-in: signing out (here or everywhere) or its expiry removes it.
     const session_hash = hashToken(req.sessionToken!);
     await db
       .insertInto('push_subscriptions')
-      .values({ endpoint, user_id: req.userId!, kind, keys: JSON.stringify(keys), session_hash })
-      .onConflict((oc) => oc.column('endpoint').doUpdateSet({ user_id: req.userId!, kind, keys: JSON.stringify(keys), session_hash }))
+      .values({ endpoint, user_id: req.userId!, ...row, session_hash })
+      .onConflict((oc) => oc.column('endpoint').doUpdateSet({ user_id: req.userId!, ...row, session_hash }))
       .execute();
     // Keep the newest ones only.
     const old = await db

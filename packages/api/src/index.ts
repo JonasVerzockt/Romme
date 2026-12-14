@@ -56,6 +56,8 @@ export const InfoResponse = z.object({
   recommendedAppVersion: z.string().optional(),
   /** Levels of computer opponents at online tables (missing: easy, medium, hard). */
   botLevels: z.array(z.string()).optional(),
+  /** ntfy server of this operator for notifications via the ntfy app (4.5.2), if configured. */
+  ntfyUrl: z.string().url().nullable().optional(),
 });
 export type InfoResponse = z.infer<typeof InfoResponse>;
 
@@ -481,13 +483,33 @@ export const NOTIFY_KINDS = ['turn', 'started', 'finished', 'warn', 'invite', 'm
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 export type NotifySettings = Record<NotifyKind, boolean>;
 
-/** Web Push (browser) or UnifiedPush (Android) subscription. */
-export const PushSubscriptionRequest = z.object({
-  kind: z.enum(['webpush', 'unifiedpush']),
-  endpoint: z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'https only'),
-  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
-});
+const HttpsUrl = z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'https only');
+
+/** Topics of the ntfy app (4.5.2): long random names, as only who knows the name can read them. */
+export const NTFY_TOPIC_PATTERN = /^[A-Za-z0-9_-]{24,64}$/;
+
+/**
+ * Web Push (browser), UnifiedPush (Android) or – since 4.5.2 – a topic on the operator's
+ * ntfy server (`endpoint` = ntfy URL + "/" + topic), shown by the ntfy app (e.g. on iPhone).
+ * ntfy messages are written by the server, so they carry the language and the app's address.
+ */
+export const PushSubscriptionRequest = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.enum(['webpush', 'unifiedpush']),
+    endpoint: HttpsUrl,
+    keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+  }),
+  z.object({
+    kind: z.literal('ntfy'),
+    endpoint: HttpsUrl,
+    lang: z.enum(['de', 'en']),
+    /** Address of the web app; tapping the notification opens it. */
+    openUrl: HttpsUrl.optional(),
+  }),
+]);
 export type PushSubscriptionRequest = z.input<typeof PushSubscriptionRequest>;
+
+export { PUSH_TEXTS, pushText } from './push-texts';
 
 // ---------------------------------------------------------------------------
 // Following (phase 3.4)
